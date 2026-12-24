@@ -169,12 +169,16 @@ export async function loadRiwayaDataset(
   options: { forceReload?: boolean } = {},
 ): Promise<{ dataset: RiwayaDataset; report: ValidationReport; fromCache: boolean }> {
   if (!options.forceReload) {
-    const cached = await getCachedRiwaya(id);
-    if (cached) {
-      const report = validateRiwayaDataset(cached);
-      if (report.valid) {
-        return { dataset: cached, report, fromCache: true };
+    try {
+      const cached = await getCachedRiwaya(id);
+      if (cached) {
+        const report = validateRiwayaDataset(cached);
+        if (report.valid) {
+          return { dataset: cached, report, fromCache: true };
+        }
       }
+    } catch {
+      // Fall through to fetch from bundled ./data/riwayat/<id>.json
     }
   }
 
@@ -188,7 +192,11 @@ export async function loadRiwayaDataset(
     throw new Error(`Riwaya "${id}" failed validation: ${report.errors.join('; ')}`);
   }
 
-  await saveRiwayaToDb(dataset);
+  try {
+    await saveRiwayaToDb(dataset);
+  } catch {
+    // Non-fatal: dataset is already loaded in memory
+  }
   return { dataset, report, fromCache: false };
 }
 

@@ -316,40 +316,61 @@ export async function replaceAllNotebookData(
 }
 
 /**
- * Full Factory Reset: deletes the entire IndexedDB database, localStorage UI prefs,
- * and Service Worker caches so the app restarts in a completely clean initial state.
+ * Full Factory Reset: atomically clears all user data (settings, notebook categories,
+ * subgroups, saved verses, quiz sessions, custom imported Riwayat, and Gist sync config)
+ * without calling indexedDB.deleteDatabase() (avoids browser onblocked deadlocks) and
+ * without wiping the Service Worker offline app shell or built-in KFGQPC Riwayat cache.
  */
 export async function factoryResetAllStorage(): Promise<void> {
-  if (dbPromise) {
-    try {
-      const db = await dbPromise;
-      db.close();
-    } catch {
-      // ignore
-    }
-    dbPromise = null;
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(
+        [
+          STORE_SETTINGS,
+          STORE_LEGACY_COLLECTIONS,
+          STORE_CATEGORIES,
+          STORE_SUBGROUPS,
+          STORE_ENTRIES,
+          STORE_QUIZ_SESSIONS,
+          STORE_RIWAYAT,
+        ],
+        'readwrite',
+      );
+      tx.objectStore(STORE_SETTINGS).clear();
+      tx.objectStore(STORE_LEGACY_COLLECTIONS).clear();
+      tx.objectStore(STORE_CATEGORIES).clear();
+      tx.objectStore(STORE_SUBGROUPS).clear();
+      tx.objectStore(STORE_ENTRIES).clear();
+      tx.objectStore(STORE_QUIZ_SESSIONS).clear();
+
+      // Remove only custom user-imported Riwayat; keep built-in KFGQPC Riwayat cached for offline use
+      const riwayatStore = tx.objectStore(STORE_RIWAYAT);
+      const cursorReq = riwayatStore.openCursor();
+      cursorReq.onsuccess = () => {
+        const cursor = cursorReq.result;
+        if (!cursor) return;
+        const val = cursor.value as RiwayaDataset | undefined;
+        if (val?.meta?.isCustom) {
+          cursor.delete();
+        }
+        cursor.continue();
+      };
+
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('Factory reset transaction aborted'));
+    });
+  } catch {
+    // Fallback if DB wasn't initialized yet
   }
 
   try {
     localStorage.removeItem(LS_PREFS_KEY);
+    localStorage.removeItem('tathbit_gist_sync_v1');
+    localStorage.removeItem('tathbit_sync_meta_v1');
   } catch {
     // ignore
-  }
-
-  await new Promise<void>((resolve) => {
-    const req = indexedDB.deleteDatabase(DB_NAME);
-    req.onsuccess = () => resolve();
-    req.onerror = () => resolve();
-    req.onblocked = () => resolve();
-  });
-
-  if ('caches' in window) {
-    try {
-      const keys = await caches.keys();
-      await Promise.all(keys.map((k) => caches.delete(k)));
-    } catch {
-      // ignore
-    }
   }
 }
 

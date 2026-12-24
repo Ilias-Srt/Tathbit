@@ -114,6 +114,7 @@ export function QuizView({
   const [ayahFrom, setAyahFrom] = useState<number | null>(null);
   const [ayahTo, setAyahTo] = useState<number | null>(null);
   const [starterHint, setStarterHint] = useState<StarterHintMode>('one');
+  const [hideSurahAyah, setHideSurahAyah] = useState(false);
 
   // Active session state
   const [currentCard, setCurrentCard] = useState<QuizCandidate | null>(null);
@@ -361,7 +362,8 @@ export function QuizView({
         <div className="quiz-card-prompt-row">
           <span className="quiz-prompt-label">
             {quizType === 'guess_surah' && t.quiz.promptGuessSurah}
-            {quizType === 'guess_verse' && t.quiz.promptGuessVerse}
+            {quizType === 'guess_verse' &&
+              (hideSurahAyah ? t.quiz.promptGuessVerseHiddenRef : t.quiz.promptGuessVerse)}
             {quizType === 'next_verse' && t.quiz.promptNextVerse}
             {quizType === 'prev_verse' && t.quiz.promptPrevVerse}
             {quizType === 'fill_ending' && t.quiz.promptFillEnding}
@@ -436,14 +438,27 @@ export function QuizView({
 
         {quizType === 'guess_verse' && (
           <>
-            <div className="quiz-ref-hero">
-              <span className="surah-ref-badge" style={{ fontSize: '1.05rem', padding: '0.4rem 0.95rem' }}>
-                {surahTitle} · {formatNumber(v.surah, lang)}:{formatNumber(v.ayah, lang)}
-              </span>
-              <span className="meta-pill gold">{pageLabel}</span>
-              <span className="meta-pill">{juzLabel}</span>
-              <span className="meta-pill">{hizbLabel}</span>
-            </div>
+            {!hideSurahAyah || revealed.has('answer') || revealed.has('ref') ? (
+              <div className="quiz-ref-hero">
+                <span className="surah-ref-badge" style={{ fontSize: '1.05rem', padding: '0.4rem 0.95rem' }}>
+                  {surahTitle} · {formatNumber(v.surah, lang)}:{formatNumber(v.ayah, lang)}
+                </span>
+                <span className="meta-pill gold">{pageLabel}</span>
+                <span className="meta-pill">{juzLabel}</span>
+                <span className="meta-pill">{hizbLabel}</span>
+              </div>
+            ) : (
+              <div className="quiz-ref-hero">
+                <button
+                  type="button"
+                  className="quiz-answer-pill"
+                  onClick={() => toggleReveal('ref')}
+                >
+                  <Eye size={14} />
+                  <span>{t.quiz.revealSurah}</span>
+                </button>
+              </div>
+            )}
 
             {starterHint !== 'none' && !revealed.has('answer') && (
               <div className="quran-text quiz-starter-hint" dir="rtl" lang="ar">
@@ -859,7 +874,7 @@ export function QuizView({
             </div>
           )}
 
-          {/* Starter Hint selector for Recite Verse: None | 1st Word | First 3 Words */}
+          {/* Starter Hint selector for Recite Verse: None | 1st Word | First 3 Words + Hide Surah & Ayah */}
           {quizType === 'guess_verse' && (
             <div className="control-group">
               <span className="group-label">{t.quiz.starterHintLabel}</span>
@@ -874,11 +889,26 @@ export function QuizView({
                   key={opt.id}
                   type="button"
                   className={`pill-btn ${starterHint === opt.id ? 'active' : ''}`}
-                  onClick={() => setStarterHint(opt.id)}
+                  onClick={() => {
+                    setStarterHint(opt.id);
+                    if (opt.id === 'none') setHideSurahAyah(false);
+                  }}
                 >
                   {opt.label}
                 </button>
               ))}
+              <button
+                type="button"
+                className={`pill-btn ${hideSurahAyah ? 'active' : ''}`}
+                onClick={() => {
+                  const next = !hideSurahAyah;
+                  setHideSurahAyah(next);
+                  if (next && starterHint === 'none') setStarterHint('one');
+                }}
+              >
+                {hideSurahAyah ? <EyeOff size={13} /> : <Eye size={13} />}
+                <span>{t.quiz.hideSurahAyah}</span>
+              </button>
             </div>
           )}
         </div>
