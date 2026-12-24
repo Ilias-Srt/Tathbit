@@ -3173,7 +3173,16 @@ html[lang='ar'] .group-label {
 }
 
 /* === Clean @media print Study Sheet (PDF Export) === */
+.notebook-entry-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 190px;
+}
+
 @media print {
+  .notebook-entry-card {
+    content-visibility: visible;
+    contain-intrinsic-size: none;
+  }
   @page {
     size: A4 portrait;
     margin: 14mm 14mm 16mm 14mm;

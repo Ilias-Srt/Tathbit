@@ -351,7 +351,7 @@ export async function factoryResetAllStorage(): Promise<void> {
         const cursor = cursorReq.result;
         if (!cursor) return;
         const val = cursor.value as RiwayaDataset | undefined;
-        if (val?.meta?.isCustom) {
+        if (val?.meta && !val.meta.isBuiltIn) {
           cursor.delete();
         }
         cursor.continue();

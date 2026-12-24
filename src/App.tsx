@@ -139,6 +139,20 @@ export function App() {
   const [subgroups, setSubgroups] = useState<NotebookSubgroup[]>([]);
   const [savedEntries, setSavedEntries] = useState<SavedVerseEntry[]>([]);
   const [quizSessions, setQuizSessions] = useState<QuizSessionRecord[]>([]);
+  const [undoStack, setUndoStack] = useState<
+    Array<{
+      categories: NotebookCategory[];
+      subgroups: NotebookSubgroup[];
+      savedEntries: SavedVerseEntry[];
+    }>
+  >([]);
+  const [redoStack, setRedoStack] = useState<
+    Array<{
+      categories: NotebookCategory[];
+      subgroups: NotebookSubgroup[];
+      savedEntries: SavedVerseEntry[];
+    }>
+  >([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | 'ALL'>('ALL');
   const [selectedSubgroupFilter, setSelectedSubgroupFilter] = useState<'ALL' | 'NONE' | string>('ALL');
 
@@ -574,6 +588,118 @@ export function App() {
     setSelectedVerseIds(new Set(unassignedHitIds));
   };
 
+  const pushUndoSnapshot = useCallback(() => {
+    const snap = {
+      categories,
+      subgroups,
+      savedEntries,
+    };
+    setUndoStack((prev) => [...prev.slice(-29), snap]);
+    setRedoStack([]);
+  }, [categories, subgroups, savedEntries]);
+
+  const applyHistorySnapshot = useCallback(
+    async (target: {
+      categories: NotebookCategory[];
+      subgroups: NotebookSubgroup[];
+      savedEntries: SavedVerseEntry[];
+    }) => {
+      const sortedEntries = sortEntriesCanonically(target.savedEntries);
+      await replaceAllNotebookData(target.categories, target.subgroups, sortedEntries);
+
+      // Reconcile sync tombstones so restored items are not re-deleted by Gist Sync
+      const now = Date.now();
+      const restoredCatIds = new Set(target.categories.map((c) => c.id));
+      const restoredSgIds = new Set(target.subgroups.map((s) => s.id));
+      const restoredEntryIds = new Set(sortedEntries.map((e) => e.id));
+
+      setSyncMeta((prev) => {
+        const nextCatTombs = { ...prev.tombstones.categories };
+        const nextSgTombs = { ...prev.tombstones.subgroups };
+        const nextEntryTombs = { ...prev.tombstones.entries };
+        for (const id of restoredCatIds) delete nextCatTombs[id];
+        for (const id of restoredSgIds) delete nextSgTombs[id];
+        for (const id of restoredEntryIds) delete nextEntryTombs[id];
+        for (const c of categories) {
+          if (!restoredCatIds.has(c.id)) nextCatTombs[c.id] = now;
+        }
+        for (const s of subgroups) {
+          if (!restoredSgIds.has(s.id)) nextSgTombs[s.id] = now;
+        }
+        for (const e of savedEntries) {
+          if (!restoredEntryIds.has(e.id)) nextEntryTombs[e.id] = now;
+        }
+        const next: LocalSyncMeta = {
+          ...prev,
+          tombstones: {
+            ...prev.tombstones,
+            categories: nextCatTombs,
+            subgroups: nextSgTombs,
+            entries: nextEntryTombs,
+          },
+        };
+        saveLocalSyncMeta(next);
+        return next;
+      });
+
+      setCategories(target.categories);
+      setSubgroups(target.subgroups);
+      setSavedEntries(sortedEntries);
+    },
+    [categories, subgroups, savedEntries],
+  );
+
+  const handleUndo = useCallback(async () => {
+    if (undoStack.length === 0) return;
+    const previous = undoStack[undoStack.length - 1];
+    const currentSnap = { categories, subgroups, savedEntries };
+    setUndoStack((prev) => prev.slice(0, -1));
+    setRedoStack((prev) => [...prev.slice(-29), currentSnap]);
+    await applyHistorySnapshot(previous);
+    showToast(t.header.undoneToast);
+  }, [undoStack, categories, subgroups, savedEntries, applyHistorySnapshot, showToast, t.header.undoneToast]);
+
+  const handleRedo = useCallback(async () => {
+    if (redoStack.length === 0) return;
+    const nextSnap = redoStack[redoStack.length - 1];
+    const currentSnap = { categories, subgroups, savedEntries };
+    setRedoStack((prev) => prev.slice(0, -1));
+    setUndoStack((prev) => [...prev.slice(-29), currentSnap]);
+    await applyHistorySnapshot(nextSnap);
+    showToast(t.header.redoneToast);
+  }, [redoStack, categories, subgroups, savedEntries, applyHistorySnapshot, showToast, t.header.redoneToast]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'z' && !e.shiftKey) {
+          if (undoStack.length > 0) {
+            e.preventDefault();
+            void handleUndo();
+          }
+        } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+          if (redoStack.length > 0) {
+            e.preventDefault();
+            void handleRedo();
+          }
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleUndo, handleRedo, undoStack.length, redoStack.length]);
+
   const handleBulkAssign = async (categoryId: string, subgroupId: string | null) => {
     if (!searchResult || selectedVerseIds.size === 0) return;
     const chosenHits = searchResult.hits.filter((h) => selectedVerseIds.has(h.verse.id));
@@ -588,6 +714,7 @@ export function App() {
       subgroupId,
     );
     if (res.addedEntries.length > 0) {
+      pushUndoSnapshot();
       await putSavedEntriesBatch(res.addedEntries);
       setSavedEntries(res.nextEntries);
     }
@@ -617,6 +744,7 @@ export function App() {
       subgroupId,
     );
     if (res.addedEntries.length > 0) {
+      pushUndoSnapshot();
       await putSavedEntriesBatch(res.addedEntries);
       setSavedEntries(res.nextEntries);
     }
@@ -639,6 +767,7 @@ export function App() {
       subgroupId,
     );
     if (res.addedEntries.length > 0) {
+      pushUndoSnapshot();
       await putSavedEntriesBatch(res.addedEntries);
       setSavedEntries(res.nextEntries);
     }
@@ -648,6 +777,7 @@ export function App() {
   const handleUpdateEntryHighlights = async (entryId: string, indices: number[]) => {
     const target = savedEntries.find((e) => e.id === entryId);
     if (!target) return;
+    pushUndoSnapshot();
     const updated: SavedVerseEntry = {
       ...target,
       highlightedWordIndices: indices,
@@ -718,6 +848,7 @@ export function App() {
     color: string;
     icon: string;
   }) => {
+    pushUndoSnapshot();
     const now = Date.now();
     if (categoryModalState.editing) {
       const updated: NotebookCategory = {
@@ -763,6 +894,7 @@ export function App() {
     });
     if (!window.confirm(confirmText)) return;
 
+    pushUndoSnapshot();
     await deleteCategoryCascade(cat.id);
     const delTs = Date.now();
     const deletedSgIds = subgroups.filter((s) => s.categoryId === cat.id).map((s) => s.id);
@@ -800,11 +932,13 @@ export function App() {
     const existingIds = new Set(categories.map((c) => c.id));
     const missing = defaults.filter((d) => !existingIds.has(d.id));
     if (missing.length === 0) return;
+    pushUndoSnapshot();
     await putCategoriesBatch(missing);
     setCategories((prev) => [...prev, ...missing].sort((a, b) => a.order - b.order));
   };
 
   const handleQuickCreateSubgroup = async (categoryId: string, name: string) => {
+    pushUndoSnapshot();
     const now = Date.now();
     const sg: NotebookSubgroup = {
       id: `sg-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -820,6 +954,7 @@ export function App() {
   };
 
   const handleSaveSubgroup = async (name: string, description: string) => {
+    pushUndoSnapshot();
     const now = Date.now();
     if (subgroupModalState.editing) {
       const updated: NotebookSubgroup = {
@@ -856,6 +991,7 @@ export function App() {
   const handleDeleteSubgroup = async (sg: NotebookSubgroup) => {
     const confirmText = formatTemplate(t.notebook.deleteSubgroupConfirm, { name: sg.name });
     if (!window.confirm(confirmText)) return;
+    pushUndoSnapshot();
     await deleteSubgroupCascade(sg.id, false);
     const delTs = Date.now();
     setSyncMeta((prev) => {
@@ -906,6 +1042,7 @@ export function App() {
       return;
     }
 
+    pushUndoSnapshot();
     const updated: SavedVerseEntry = {
       ...target,
       categoryId: targetCategoryId,
@@ -919,6 +1056,7 @@ export function App() {
   };
 
   const handleDeleteEntry = async (entryId: string) => {
+    pushUndoSnapshot();
     await deleteSavedEntry(entryId);
     const delTs = Date.now();
     setSyncMeta((prev) => {
@@ -955,6 +1093,7 @@ export function App() {
       subgroups,
       entries: savedEntries,
     });
+    pushUndoSnapshot();
     await replaceAllNotebookData(result.categories, result.subgroups, result.entries);
     setCategories(result.categories);
     setSubgroups(result.subgroups);
@@ -1168,6 +1307,7 @@ export function App() {
   }, [performGistSync]);
 
   const handleResetNotebook = async () => {
+    pushUndoSnapshot();
     const cleanDefaults = createDefaultCategories();
     await replaceAllNotebookData(cleanDefaults, [], []);
     setCategories(cleanDefaults);
@@ -1197,6 +1337,10 @@ export function App() {
         onOpenHelp={() => setHelpOpen(true)}
         onOpenPersonalSpace={() => setPersonalSpaceOpen(true)}
         onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+        canUndo={undoStack.length > 0}
+        canRedo={redoStack.length > 0}
+        onUndo={() => void handleUndo()}
+        onRedo={() => void handleRedo()}
       />
 
       {toastMessage && (

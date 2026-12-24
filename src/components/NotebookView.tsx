@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRightLeft,
   BookOpen,
@@ -103,6 +103,7 @@ export function NotebookView({
   const [filters, setFilters] = useState<NotebookFilterState>(EMPTY_NOTEBOOK_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [surahSearch, setSurahSearch] = useState('');
+  const [visibleLimit, setVisibleLimit] = useState(60);
 
   const [studyMode, setStudyMode] = useState<StudyModeConfig>(INITIAL_STUDY_MODE);
   const [revealedKeys, setRevealedKeys] = useState<Set<string>>(new Set());
@@ -239,17 +240,47 @@ export function NotebookView({
     [entries, selectedCategoryId, selectedSubgroupFilter, filters, activeVerseLookup, activeByHafsRefLookup],
   );
 
+  // Reset rendered page size when switching category, subgroup, or filters
+  useEffect(() => {
+    setVisibleLimit(60);
+  }, [selectedCategoryId, selectedSubgroupFilter, filters, studyMode.enabled]);
+
+  // Expand all entries automatically before printing a study sheet to PDF
+  useEffect(() => {
+    const onBeforePrint = () => {
+      setVisibleLimit(Math.max(visibleEntries.length, 60));
+    };
+    window.addEventListener('beforeprint', onBeforePrint);
+    return () => window.removeEventListener('beforeprint', onBeforePrint);
+  }, [visibleEntries.length]);
+
+  const renderedEntries = useMemo(
+    () => visibleEntries.slice(0, visibleLimit),
+    [visibleEntries, visibleLimit],
+  );
+  const remainingEntriesCount = Math.max(0, visibleEntries.length - visibleLimit);
+
   const groupedStudySections = useMemo(() => {
     if (!studyMode.enabled || selectedCategoryId !== 'ALL') return null;
-    const sections: Array<{ category: NotebookCategory; entries: SavedVerseEntry[] }> = [];
+    const sections: Array<{
+      category: NotebookCategory;
+      entries: SavedVerseEntry[];
+      totalInCategory: number;
+    }> = [];
+    let budget = visibleLimit;
     for (const cat of categories) {
       const catEntries = visibleEntries.filter((e) => e.categoryId === cat.id);
-      if (catEntries.length > 0) sections.push({ category: cat, entries: catEntries });
+      if (catEntries.length > 0 && budget > 0) {
+        const sliced = catEntries.slice(0, budget);
+        sections.push({ category: cat, entries: sliced, totalInCategory: catEntries.length });
+        budget -= sliced.length;
+      }
     }
     return sections;
-  }, [studyMode.enabled, selectedCategoryId, categories, visibleEntries]);
+  }, [studyMode.enabled, selectedCategoryId, categories, visibleEntries, visibleLimit]);
 
   const compareItems: ComparableVerseItem[] = useMemo(() => {
+    if (!compareModal.open) return [];
     const sourceList = compareModal.categoryOverrideId
       ? visibleEntries.filter((e) => e.categoryId === compareModal.categoryOverrideId)
       : visibleEntries;
@@ -268,7 +299,7 @@ export function NotebookView({
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visibleEntries, compareModal.categoryOverrideId, activeVerseLookup, activeByHafsRefLookup]);
+  }, [compareModal.open, visibleEntries, compareModal.categoryOverrideId, activeVerseLookup, activeByHafsRefLookup]);
 
   const activeFilterCount = useMemo(() => {
     let c = 0;
@@ -315,6 +346,27 @@ export function NotebookView({
     }
     return m;
   }, [subgroups]);
+
+  const moveSelectOptions = useMemo(
+    () =>
+      categories.map((c) => {
+        const cName = getCategoryDisplayName(c, lang);
+        const cSgs = subgroupsByCat.get(c.id) ?? [];
+        return (
+          <optgroup key={c.id} label={cName}>
+            <option value={`${c.id}::`}>
+              {cName} — {t.selection.generalInCategory}
+            </option>
+            {cSgs.map((s) => (
+              <option key={s.id} value={`${c.id}::${s.id}`}>
+                {cName} › {s.name}
+              </option>
+            ))}
+          </optgroup>
+        );
+      }),
+    [categories, subgroupsByCat, lang, t.selection.generalInCategory],
+  );
 
   const toggleReveal = (key: string) => {
     setRevealedKeys((prev) => {
@@ -614,22 +666,7 @@ export function NotebookView({
                 }}
                 aria-label={t.notebook.moveEntry}
               >
-                {categories.map((c) => {
-                  const cName = getCategoryDisplayName(c, lang);
-                  const cSgs = subgroupsByCat.get(c.id) ?? [];
-                  return (
-                    <optgroup key={c.id} label={cName}>
-                      <option value={`${c.id}::`}>
-                        {cName} — {t.selection.generalInCategory}
-                      </option>
-                      {cSgs.map((s) => (
-                        <option key={s.id} value={`${c.id}::${s.id}`}>
-                          {cName} › {s.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  );
-                })}
+                {moveSelectOptions}
               </select>
             </div>
 
@@ -1279,45 +1316,115 @@ export function NotebookView({
           </p>
         </div>
       ) : groupedStudySections ? (
-        <div className="study-grouped-sections">
-          {groupedStudySections.map(({ category, entries: catEntries }) => (
-            <div key={category.id} className="study-category-section">
-              <div
-                className="study-section-banner"
-                style={{ borderInlineStart: `4px solid ${category.color}` }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <span className="cat-color-badge" style={{ backgroundColor: category.color }}>
-                    {category.icon || '•'}
-                  </span>
-                  <strong>{getCategoryDisplayName(category, lang)}</strong>
-                  <span className="sidebar-count">
-                    {formatNumber(catEntries.length, lang)}
-                  </span>
+        <>
+          <div className="study-grouped-sections">
+            {groupedStudySections.map(({ category, entries: catEntries, totalInCategory }) => (
+              <div key={category.id} className="study-category-section">
+                <div
+                  className="study-section-banner"
+                  style={{ borderInlineStart: `4px solid ${category.color}` }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <span className="cat-color-badge" style={{ backgroundColor: category.color }}>
+                      {category.icon || '•'}
+                    </span>
+                    <strong>{getCategoryDisplayName(category, lang)}</strong>
+                    <span className="sidebar-count">
+                      {formatNumber(totalInCategory, lang)}
+                    </span>
+                  </div>
+                  {totalInCategory >= 2 && (
+                    <button
+                      type="button"
+                      className="card-action-btn"
+                      onClick={() =>
+                        setCompareModal({
+                          open: true,
+                          tab: 'verses',
+                          categoryOverrideId: category.id,
+                        })
+                      }
+                    >
+                      <GitCompareArrows size={13} />
+                      <span>{t.compare.btnLabel}</span>
+                    </button>
+                  )}
                 </div>
-                {catEntries.length >= 2 && (
+                <div className="results-list">{catEntries.map(renderEntryCard)}</div>
+              </div>
+            ))}
+          </div>
+
+          {remainingEntriesCount > 0 && (
+            <div className="load-more-wrap no-print">
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: '0.5rem' }}>
+                {formatTemplate(t.search.showingCount, {
+                  shown: formatNumber(visibleEntries.length - remainingEntriesCount, lang),
+                  total: formatNumber(visibleEntries.length, lang),
+                })}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setVisibleLimit((n) => n + 60)}
+                >
+                  {formatTemplate(t.search.showMore, {
+                    count: formatNumber(Math.min(60, remainingEntriesCount), lang),
+                  })}
+                </button>
+                {remainingEntriesCount > 60 && (
                   <button
                     type="button"
-                    className="card-action-btn"
-                    onClick={() =>
-                      setCompareModal({
-                        open: true,
-                        tab: 'verses',
-                        categoryOverrideId: category.id,
-                      })
-                    }
+                    className="icon-btn"
+                    onClick={() => setVisibleLimit(visibleEntries.length)}
                   >
-                    <GitCompareArrows size={13} />
-                    <span>{t.compare.btnLabel}</span>
+                    {formatTemplate(t.search.showMore, {
+                      count: formatNumber(remainingEntriesCount, lang),
+                    })}
                   </button>
                 )}
               </div>
-              <div className="results-list">{catEntries.map(renderEntryCard)}</div>
             </div>
-          ))}
-        </div>
+          )}
+        </>
       ) : (
-        <div className="results-list">{visibleEntries.map(renderEntryCard)}</div>
+        <>
+          <div className="results-list">{renderedEntries.map(renderEntryCard)}</div>
+
+          {remainingEntriesCount > 0 && (
+            <div className="load-more-wrap no-print">
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: '0.5rem' }}>
+                {formatTemplate(t.search.showingCount, {
+                  shown: formatNumber(visibleEntries.length - remainingEntriesCount, lang),
+                  total: formatNumber(visibleEntries.length, lang),
+                })}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setVisibleLimit((n) => n + 60)}
+                >
+                  {formatTemplate(t.search.showMore, {
+                    count: formatNumber(Math.min(60, remainingEntriesCount), lang),
+                  })}
+                </button>
+                {remainingEntriesCount > 60 && (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => setVisibleLimit(visibleEntries.length)}
+                  >
+                    {formatTemplate(t.search.showMore, {
+                      count: formatNumber(remainingEntriesCount, lang),
+                    })}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {compareModal.open && (

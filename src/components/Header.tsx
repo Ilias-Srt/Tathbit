@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { HelpCircle, Languages, Menu, Palette, UserCircle2 } from 'lucide-react';
+import { HelpCircle, Languages, Menu, Palette, Redo2, Undo2, UserCircle2 } from 'lucide-react';
 import type { Language, RiwayaMeta, UserSettings } from '../types/quran';
 import type { TranslationDict } from '../i18n/en';
 import { SUPPORTED_LANGUAGES } from '../i18n';
@@ -17,6 +17,10 @@ interface HeaderProps {
   onOpenHelp: () => void;
   onOpenPersonalSpace: () => void;
   onOpenMobileSidebar: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
 }
 
 export function Header({
@@ -29,6 +33,10 @@ export function Header({
   onOpenHelp,
   onOpenPersonalSpace,
   onOpenMobileSidebar,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
 }: HeaderProps) {
   const [openPopover, setOpenPopover] = useState<'none' | 'theme' | 'display'>('none');
   const controlsRef = useRef<HTMLDivElement>(null);
@@ -89,6 +97,33 @@ export function Header({
                 </option>
               ))}
             </select>
+          </div>
+
+          {/* Undo / Redo History Arrows */}
+          <div className="zoom-quick-group" aria-label="History">
+            <button
+              type="button"
+              className="zoom-step-btn touch-target"
+              title={t.header.undoBtn}
+              aria-label={t.header.undoBtn}
+              disabled={!canUndo}
+              onClick={onUndo}
+              style={{ opacity: canUndo ? 1 : 0.36 }}
+            >
+              <Undo2 size={15} />
+            </button>
+            <span className="zoom-divider" />
+            <button
+              type="button"
+              className="zoom-step-btn touch-target"
+              title={t.header.redoBtn}
+              aria-label={t.header.redoBtn}
+              disabled={!canRedo}
+              onClick={onRedo}
+              style={{ opacity: canRedo ? 1 : 0.36 }}
+            >
+              <Redo2 size={15} />
+            </button>
           </div>
 
           {/* Theme Studio Palette Button + Display & Size (Aa) Group */}

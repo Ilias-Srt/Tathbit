@@ -30,7 +30,7 @@ import { isSearchableToken, tokenizeVerse } from '../search/arabicNormalize';
 
 type QuizSource = 'notebook' | 'quran';
 type QuizType = 'guess_surah' | 'guess_verse' | 'next_verse' | 'prev_verse' | 'fill_ending';
-type StarterHintMode = 'none' | 'one' | 'three';
+type StarterHintMode = 'none' | 'one' | 'two' | 'three';
 
 interface QuizCandidate {
   key: string;
@@ -115,6 +115,8 @@ export function QuizView({
   const [ayahTo, setAyahTo] = useState<number | null>(null);
   const [starterHint, setStarterHint] = useState<StarterHintMode>('one');
   const [hideSurahAyah, setHideSurahAyah] = useState(false);
+  const [showPrevHint, setShowPrevHint] = useState(false);
+  const [extraAfterCount, setExtraAfterCount] = useState(0);
 
   // Active session state
   const [currentCard, setCurrentCard] = useState<QuizCandidate | null>(null);
@@ -130,6 +132,14 @@ export function QuizView({
     () => new Map((activeDataset?.surahs ?? []).map((s) => [s.number, s])),
     [activeDataset],
   );
+  const verseIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    const list = activeDataset?.verses ?? [];
+    for (let i = 0; i < list.length; i++) {
+      map.set(`${list[i].surah}:${list[i].ayah}`, i);
+    }
+    return map;
+  }, [activeDataset]);
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
   const totalAnswered = knownCount + missedCount;
@@ -205,6 +215,8 @@ export function QuizView({
   const drawNextCard = useCallback(
     (avoidKey?: string) => {
       setRevealed(new Set());
+      setShowPrevHint(false);
+      setExtraAfterCount(0);
       if (pool.length === 0) {
         setCurrentCard(null);
         return;
@@ -297,6 +309,8 @@ export function QuizView({
     setReviewQueue([]);
     setSessionItems([]);
     setRevealed(new Set());
+    setShowPrevHint(false);
+    setExtraAfterCount(0);
     drawNextCard();
   };
 
@@ -356,6 +370,76 @@ export function QuizView({
     const nextVerse = activeVerseLookup.get(`${v.surah}:${v.ayah + 1}`);
     const prevVerse = activeVerseLookup.get(`${v.surah}:${v.ayah - 1}`);
     const tokens = tokenizeVerse(v.text);
+    const starterWordCount =
+      starterHint === 'one' ? 1 : starterHint === 'two' ? 2 : starterHint === 'three' ? 3 : 0;
+
+    const getExtraAfterVerses = (anchorSurah: number, anchorAyah: number): QuranVerse[] => {
+      if (extraAfterCount <= 0 || !activeDataset) return [];
+      const startIdx = verseIndexMap.get(`${anchorSurah}:${anchorAyah}`);
+      if (startIdx === undefined) return [];
+      return activeDataset.verses.slice(startIdx + 1, startIdx + 1 + extraAfterCount);
+    };
+
+    const hasMoreAfter = (anchorSurah: number, anchorAyah: number): boolean => {
+      if (!activeDataset) return false;
+      const startIdx = verseIndexMap.get(`${anchorSurah}:${anchorAyah}`);
+      if (startIdx === undefined) return false;
+      return startIdx + 1 + extraAfterCount < activeDataset.verses.length;
+    };
+
+    const renderExtraContinuation = (anchorSurah: number, anchorAyah: number) => {
+      const extras = getExtraAfterVerses(anchorSurah, anchorAyah);
+      const canLoadMore = hasMoreAfter(anchorSurah, anchorAyah);
+      return (
+        <>
+          {extras.length > 0 && (
+            <div style={{ marginTop: '0.7rem', paddingTop: '0.65rem', borderTop: '1px dashed var(--border)' }}>
+              {extras.map((ev) => {
+                const evSurah = surahMap.get(ev.surah);
+                const crossedSurah = ev.ayah === 1 && ev.surah !== anchorSurah;
+                return (
+                  <div key={ev.id} style={{ marginBottom: '0.45rem' }}>
+                    {crossedSurah && evSurah && (
+                      <div className="field-label" style={{ marginBottom: '0.25rem' }}>
+                        {lang === 'ar' ? `سورة ${evSurah.nameAr}` : `${evSurah.nameEn} · ${evSurah.nameAr}`}
+                      </div>
+                    )}
+                    <div className="quran-text" dir="rtl" lang="ar">
+                      {ev.text}
+                      <span className="ayah-end-ornament">﴿{toArabicDigits(ev.ayah)}﴾</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginTop: '0.65rem' }}>
+            {canLoadMore && (
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() => setExtraAfterCount((c) => c + 1)}
+              >
+                <span>{t.quiz.readMoreAfterBtn}</span>
+              </button>
+            )}
+            {extraAfterCount > 0 && (
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() => setExtraAfterCount(0)}
+              >
+                <EyeOff size={13} />
+                <span>{t.quiz.hideExtraAfterBtn}</span>
+              </button>
+            )}
+          </div>
+        </>
+      );
+    };
+
+    const canShowPrevHint = Boolean(prevVerse) && quizType !== 'prev_verse';
 
     return (
       <div className="quiz-card">
@@ -369,15 +453,44 @@ export function QuizView({
             {quizType === 'fill_ending' && t.quiz.promptFillEnding}
           </span>
 
-          <button
-            type="button"
-            className="card-action-btn"
-            onClick={() => onCompareRiwayat(v)}
-          >
-            <Languages size={14} />
-            <span>{t.verse.compareRiwayatBtn}</span>
-          </button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+            {canShowPrevHint && (
+              <button
+                type="button"
+                className={`card-action-btn ${showPrevHint ? 'active' : ''}`}
+                onClick={() => setShowPrevHint((prev) => !prev)}
+              >
+                {showPrevHint ? <EyeOff size={14} /> : <Eye size={14} />}
+                <span>{showPrevHint ? t.quiz.hidePrevAyahHintBtn : t.quiz.prevAyahHintBtn}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="card-action-btn"
+              onClick={() => onCompareRiwayat(v)}
+            >
+              <Languages size={14} />
+              <span>{t.verse.compareRiwayatBtn}</span>
+            </button>
+          </div>
         </div>
+
+        {canShowPrevHint && showPrevHint && prevVerse && (
+          <div
+            className="quiz-answer-reveal-box"
+            style={{ marginBottom: '0.75rem', opacity: 0.92 }}
+          >
+            <div className="field-label">
+              {t.quiz.prevAyahHintLabel}
+              {(!hideSurahAyah || revealed.has('answer') || revealed.has('ref') || revealed.has('surah')) &&
+                ` (${formatNumber(prevVerse.surah, lang)}:${formatNumber(prevVerse.ayah, lang)})`}
+            </div>
+            <div className="quran-text" dir="rtl" lang="ar">
+              {prevVerse.text}
+              <span className="ayah-end-ornament">﴿{toArabicDigits(prevVerse.ayah)}﴾</span>
+            </div>
+          </div>
+        )}
 
         {quizType === 'guess_surah' && (
           <>
@@ -433,6 +546,8 @@ export function QuizView({
                 <strong>{t.quiz.yourNoteLabel}</strong> {currentCard.entry.note}
               </div>
             )}
+
+            {renderExtraContinuation(v.surah, v.ayah)}
           </>
         )}
 
@@ -460,9 +575,9 @@ export function QuizView({
               </div>
             )}
 
-            {starterHint !== 'none' && !revealed.has('answer') && (
+            {starterWordCount > 0 && !revealed.has('answer') && (
               <div className="quran-text quiz-starter-hint" dir="rtl" lang="ar">
-                {tokens.slice(0, starterHint === 'one' ? 1 : 3).join(' ')} ...
+                {tokens.slice(0, starterWordCount).join(' ')} ...
               </div>
             )}
 
@@ -472,6 +587,7 @@ export function QuizView({
                   {v.text}
                   <span className="ayah-end-ornament">﴿{toArabicDigits(v.ayah)}﴾</span>
                 </div>
+                {renderExtraContinuation(v.surah, v.ayah)}
                 <button
                   type="button"
                   className="mini-btn"
@@ -518,6 +634,7 @@ export function QuizView({
                   {nextVerse.text}
                   <span className="ayah-end-ornament">﴿{toArabicDigits(nextVerse.ayah)}﴾</span>
                 </div>
+                {renderExtraContinuation(nextVerse.surah, nextVerse.ayah)}
                 <button
                   type="button"
                   className="mini-btn"
@@ -585,6 +702,7 @@ export function QuizView({
               {v.text}
               <span className="ayah-end-ornament">﴿{toArabicDigits(v.ayah)}﴾</span>
             </div>
+            {revealed.has('answer') && renderExtraContinuation(v.surah, v.ayah)}
           </>
         )}
 
@@ -619,6 +737,7 @@ export function QuizView({
               )}
               <span className="ayah-end-ornament">﴿{toArabicDigits(v.ayah)}﴾</span>
             </div>
+            {revealed.has('answer') && renderExtraContinuation(v.surah, v.ayah)}
           </>
         )}
 
@@ -874,7 +993,7 @@ export function QuizView({
             </div>
           )}
 
-          {/* Starter Hint selector for Recite Verse: None | 1st Word | First 3 Words + Hide Surah & Ayah */}
+          {/* Starter Hint selector for Recite Verse: None | 1st Word | 2 Words | 3 Words + Hide Surah & Ayah */}
           {quizType === 'guess_verse' && (
             <div className="control-group">
               <span className="group-label">{t.quiz.starterHintLabel}</span>
@@ -882,6 +1001,7 @@ export function QuizView({
                 [
                   { id: 'none', label: t.quiz.starterNone },
                   { id: 'one', label: t.quiz.starterOneWord },
+                  { id: 'two', label: t.quiz.starterTwoWords },
                   { id: 'three', label: t.quiz.starterThreeWords },
                 ] as const
               ).map((opt) => (
