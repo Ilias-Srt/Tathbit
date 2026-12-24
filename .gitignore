@@ -1,0 +1,11 @@
+node_modules/
+dist/
+build-sea/
+release/
+Tathbit-PC-Offline/
+Tathbit-PC-Offline.zip
+.env
+.env.*
+.DS_Store
+Thumbs.db
+*.log

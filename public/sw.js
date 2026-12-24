@@ -1,0 +1,100 @@
+const CACHE_NAME = 'tathbit-v5';
+
+function scopeUrl(rel) {
+  return new URL(rel, self.registration.scope).href;
+}
+
+function getCoreAssets() {
+  return [
+    scopeUrl('./'),
+    scopeUrl('./index.html'),
+    scopeUrl('./manifest.json'),
+    scopeUrl('./fonts/fonts.css'),
+    scopeUrl('./icons/app-icon.svg'),
+    scopeUrl('./icons/icon-192.png'),
+    scopeUrl('./icons/icon-512.png'),
+  ];
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(getCoreAssets()))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  const scopePath = new URL(self.registration.scope).pathname;
+  if (!url.pathname.startsWith(scopePath)) return;
+  const relPath = url.pathname.slice(scopePath.length);
+
+  // Always network-first (bypassing HTTP cache) for Riwayat manifest so updates appear immediately
+  if (relPath === 'data/riwayat/manifest.json') {
+    const manifestKey = scopeUrl('./data/riwayat/manifest.json');
+    event.respondWith(
+      fetch(request, { cache: 'no-store' })
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(manifestKey, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(manifestKey)),
+    );
+    return;
+  }
+
+  // Cache-first for local fonts, icons, and heavy Riwayat JSON files
+  if (
+    relPath.startsWith('fonts/') ||
+    relPath.startsWith('data/') ||
+    relPath.startsWith('icons/')
+  ) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        });
+      }),
+    );
+    return;
+  }
+
+  // Network-first with offline fallback for app shell & JS/CSS bundles
+  event.respondWith(
+    fetch(request)
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() =>
+        caches.match(request).then((cached) => cached || caches.match(scopeUrl('./index.html'))),
+      ),
+  );
+});

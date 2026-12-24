@@ -1,0 +1,325 @@
+import { useMemo } from 'react';
+import {
+  BookMarked,
+  BookOpen,
+  Database,
+  Download,
+  Edit3,
+  FolderPlus,
+  GraduationCap,
+  HelpCircle,
+  Layers,
+  RotateCcw,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type {
+  ActiveView,
+  Language,
+  NotebookCategory,
+  NotebookSubgroup,
+  SavedVerseEntry,
+} from '../types/quran';
+import type { TranslationDict } from '../i18n/en';
+import { formatNumber } from '../i18n';
+import { getCategoryDisplayName } from '../notebook/notebookLogic';
+
+interface AppSidebarProps {
+  activeView: ActiveView;
+  categories: NotebookCategory[];
+  subgroups: NotebookSubgroup[];
+  entries: SavedVerseEntry[];
+  selectedCategoryId: string | 'ALL';
+  selectedSubgroupFilter: 'ALL' | 'NONE' | string;
+  mobileOpen: boolean;
+  lang: Language;
+  t: TranslationDict;
+  onSelectSearch: () => void;
+  onSelectBrowse: () => void;
+  onSelectQuiz: () => void;
+  onSelectNotebookCategory: (catId: string | 'ALL', sgFilter?: 'ALL' | 'NONE' | string) => void;
+  onOpenNewCategory: () => void;
+  onOpenEditCategory: (cat: NotebookCategory) => void;
+  onDeleteCategory: (cat: NotebookCategory) => void;
+  onRestoreDefaultCategories: () => void;
+  onOpenRiwayatManager: () => void;
+  onOpenBackup: () => void;
+  onOpenHelp: () => void;
+  onCloseMobile: () => void;
+}
+
+export function AppSidebar({
+  activeView,
+  categories,
+  subgroups,
+  entries,
+  selectedCategoryId,
+  selectedSubgroupFilter,
+  mobileOpen,
+  lang,
+  t,
+  onSelectSearch,
+  onSelectBrowse,
+  onSelectQuiz,
+  onSelectNotebookCategory,
+  onOpenNewCategory,
+  onOpenEditCategory,
+  onDeleteCategory,
+  onRestoreDefaultCategories,
+  onOpenRiwayatManager,
+  onOpenBackup,
+  onOpenHelp,
+  onCloseMobile,
+}: AppSidebarProps) {
+  const categoryCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const e of entries) map.set(e.categoryId, (map.get(e.categoryId) ?? 0) + 1);
+    return map;
+  }, [entries]);
+
+  const subgroupCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const e of entries) {
+      if (e.subgroupId) map.set(e.subgroupId, (map.get(e.subgroupId) ?? 0) + 1);
+    }
+    return map;
+  }, [entries]);
+
+  const subgroupsByCat = useMemo(() => {
+    const map = new Map<string, NotebookSubgroup[]>();
+    for (const sg of subgroups) {
+      const list = map.get(sg.categoryId) ?? [];
+      list.push(sg);
+      map.set(sg.categoryId, list);
+    }
+    return map;
+  }, [subgroups]);
+
+  return (
+    <>
+      {mobileOpen && <div className="sidebar-mobile-backdrop no-print" onClick={onCloseMobile} />}
+
+      <aside
+        className={`app-sidebar no-print ${mobileOpen ? 'mobile-open' : ''}`}
+        aria-label={t.nav.categoriesMenu}
+      >
+        <div className="sidebar-mobile-header">
+          <strong>{t.app.name}</strong>
+          <button type="button" className="mini-btn" onClick={onCloseMobile} aria-label={t.notebook.close}>
+            <X size={15} />
+          </button>
+        </div>
+
+        {/* Primary Navigation Links */}
+        <nav className="sidebar-primary-nav" data-tour="sidebar-nav">
+          <button
+            type="button"
+            className={`sidebar-nav-btn ${activeView === 'search' ? 'active' : ''}`}
+            onClick={() => {
+              onSelectSearch();
+              onCloseMobile();
+            }}
+          >
+            <Search size={17} />
+            <span>{t.nav.searchCollect}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-btn ${activeView === 'browse' ? 'active' : ''}`}
+            onClick={() => {
+              onSelectBrowse();
+              onCloseMobile();
+            }}
+          >
+            <BookOpen size={17} />
+            <span>{t.nav.browseQuran}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-btn ${activeView === 'notebook' && selectedCategoryId === 'ALL' ? 'active' : ''}`}
+            onClick={() => {
+              onSelectNotebookCategory('ALL', 'ALL');
+              onCloseMobile();
+            }}
+          >
+            <BookMarked size={17} />
+            <span style={{ flex: 1, textAlign: 'start' }}>{t.nav.myNotebook}</span>
+            <span className="sidebar-count">{formatNumber(entries.length, lang)}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-btn ${activeView === 'quiz' ? 'active' : ''}`}
+            onClick={() => {
+              onSelectQuiz();
+              onCloseMobile();
+            }}
+          >
+            <GraduationCap size={17} />
+            <span>{t.nav.quizMode}</span>
+          </button>
+        </nav>
+
+        <div className="sidebar-divider" />
+
+        {/* Categories Tree with color dots & verse counts */}
+        <div data-tour="sidebar-categories">
+        <div className="sidebar-section-header">
+          <span className="sidebar-section-title">{t.notebook.categoriesHeading}</span>
+        </div>
+
+        <button
+          type="button"
+          className={`sidebar-cat-item ${activeView === 'notebook' && selectedCategoryId === 'ALL' ? 'active' : ''}`}
+          onClick={() => {
+            onSelectNotebookCategory('ALL', 'ALL');
+            onCloseMobile();
+          }}
+        >
+          <span className="sidebar-cat-label">
+            <Layers size={14} />
+            <span>{t.notebook.allVerses}</span>
+          </span>
+          <span className="sidebar-count">{formatNumber(entries.length, lang)}</span>
+        </button>
+
+        <div className="sidebar-cat-list">
+          {categories.map((cat) => {
+            const isSelected = activeView === 'notebook' && selectedCategoryId === cat.id;
+            const catCount = categoryCounts.get(cat.id) ?? 0;
+            const catSgs = subgroupsByCat.get(cat.id) ?? [];
+            const catName = getCategoryDisplayName(cat, lang);
+            return (
+              <div key={cat.id} className="sidebar-cat-group">
+                <div className={`sidebar-cat-row ${isSelected ? 'active' : ''}`}>
+                  <button
+                    type="button"
+                    className="sidebar-cat-main-btn"
+                    onClick={() => {
+                      onSelectNotebookCategory(cat.id, 'ALL');
+                      onCloseMobile();
+                    }}
+                  >
+                    <span className="cat-color-badge" style={{ backgroundColor: cat.color }}>
+                      {cat.icon || '•'}
+                    </span>
+                    <span className="sidebar-cat-name">{catName}</span>
+                    <span className="sidebar-count">{formatNumber(catCount, lang)}</span>
+                  </button>
+
+                  <div className="sidebar-cat-actions">
+                    <button
+                      type="button"
+                      className="tiny-icon-btn"
+                      title={t.notebook.editCategory}
+                      onClick={() => onOpenEditCategory(cat)}
+                    >
+                      <Edit3 size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      className="tiny-icon-btn danger"
+                      title={t.notebook.deleteCategory}
+                      onClick={() => onDeleteCategory(cat)}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                </div>
+
+                {catSgs.length > 0 && isSelected && (
+                  <div className="sidebar-subgroups">
+                    {catSgs.map((sg) => (
+                      <button
+                        key={sg.id}
+                        type="button"
+                        className={`sidebar-sg-item ${selectedSubgroupFilter === sg.id ? 'active' : ''}`}
+                        onClick={() => {
+                          onSelectNotebookCategory(cat.id, sg.id);
+                          onCloseMobile();
+                        }}
+                      >
+                        <span>› {sg.name}</span>
+                        <span className="sidebar-count">
+                          {formatNumber(subgroupCounts.get(sg.id) ?? 0, lang)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          className="sidebar-add-cat-btn"
+          onClick={() => {
+            onOpenNewCategory();
+            onCloseMobile();
+          }}
+        >
+          <FolderPlus size={14} />
+          <span>{t.notebook.newCategory}</span>
+        </button>
+
+        {categories.length < 7 && (
+          <button
+            type="button"
+            className="sidebar-add-cat-btn"
+            onClick={onRestoreDefaultCategories}
+          >
+            <RotateCcw size={13} />
+            <span>{t.notebook.restoreDefaults}</span>
+          </button>
+        )}
+        </div>
+
+        <div className="sidebar-divider" />
+
+        {/* Secondary Tools: Riwayat & Backup */}
+        <div className="sidebar-secondary-nav" data-tour="sidebar-tools">
+          <button
+            type="button"
+            className="sidebar-nav-btn subtle"
+            onClick={() => {
+              onOpenRiwayatManager();
+              onCloseMobile();
+            }}
+          >
+            <Database size={16} />
+            <span>{t.nav.riwayat}</span>
+          </button>
+
+          <button
+            type="button"
+            className="sidebar-nav-btn subtle"
+            onClick={() => {
+              onOpenBackup();
+              onCloseMobile();
+            }}
+          >
+            <Download size={16} />
+            <span>{t.nav.backupSettings}</span>
+          </button>
+
+          <button
+            type="button"
+            className="sidebar-nav-btn subtle"
+            onClick={() => {
+              onOpenHelp();
+              onCloseMobile();
+            }}
+          >
+            <HelpCircle size={16} />
+            <span>{t.nav.helpTutorial}</span>
+          </button>
+        </div>
+      </aside>
+    </>
+  );
+}

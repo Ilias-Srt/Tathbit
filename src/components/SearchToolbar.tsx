@@ -1,0 +1,530 @@
+import { useMemo, useRef, useState } from 'react';
+import { BookA, Filter, HelpCircle, Keyboard, Search, X } from 'lucide-react';
+import type {
+  Language,
+  MatchPosition,
+  NavigationUnit,
+  SearchFilterScope,
+  SearchMode,
+  SearchOptions,
+  SurahMeta,
+} from '../types/quran';
+import type { TranslationDict } from '../i18n/en';
+import { formatNumber, formatTemplate } from '../i18n';
+import type { LatinPhraseSuggestion } from '../search/latinTransliteration';
+import { ArabicKeyboard } from './ArabicKeyboard';
+import { LatinGuideModal } from './LatinGuideModal';
+
+interface SearchToolbarProps {
+  query: string;
+  isLatinInput: boolean;
+  latinSuggestions: LatinPhraseSuggestion[];
+  activeArabicQuery: string;
+  options: SearchOptions;
+  preferredFilterUnits: NavigationUnit[];
+  surahs: SurahMeta[];
+  lang: Language;
+  t: TranslationDict;
+  onQueryChange: (q: string) => void;
+  onSelectLatinSuggestion: (arabic: string) => void;
+  onOptionsChange: (patch: Partial<SearchOptions>) => void;
+  onScopeChange: (patch: Partial<SearchFilterScope>) => void;
+  onClearScope: () => void;
+  onChangePreferredFilterUnits: (units: NavigationUnit[]) => void;
+}
+
+const QUICK_EXAMPLES = [
+  'الصلاة',
+  'الرحمن',
+  'السماوات',
+  'يا أيها',
+  'ذلك',
+  'إبراهيم',
+  'غفور رحيم',
+];
+
+export function SearchToolbar({
+  query,
+  isLatinInput,
+  latinSuggestions,
+  activeArabicQuery,
+  options,
+  preferredFilterUnits,
+  surahs,
+  lang,
+  t,
+  onQueryChange,
+  onSelectLatinSuggestion,
+  onOptionsChange,
+  onScopeChange,
+  onClearScope,
+  onChangePreferredFilterUnits,
+}: SearchToolbarProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [scopeOpen, setScopeOpen] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [latinGuideOpen, setLatinGuideOpen] = useState(false);
+  const [surahFilterText, setSurahFilterText] = useState('');
+
+  const activeFilterCount = useMemo(() => {
+    const s = options.scope;
+    let c = 0;
+    if (s.surahs.length > 0) c++;
+    if (s.juzFrom !== null || s.juzTo !== null) c++;
+    if (s.hizbFrom !== null || s.hizbTo !== null) c++;
+    if (s.pageFrom !== null || s.pageTo !== null) c++;
+    return c;
+  }, [options.scope]);
+
+  const filteredSurahs = useMemo(() => {
+    const q = surahFilterText.trim().toLowerCase();
+    if (!q) return surahs;
+    return surahs.filter(
+      (s) =>
+        String(s.number) === q ||
+        s.nameAr.includes(q) ||
+        s.nameEn.toLowerCase().includes(q) ||
+        s.englishMeaning.toLowerCase().includes(q),
+    );
+  }, [surahs, surahFilterText]);
+
+  const toggleSurah = (num: number) => {
+    const exists = options.scope.surahs.includes(num);
+    const next = exists
+      ? options.scope.surahs.filter((n) => n !== num)
+      : [...options.scope.surahs, num].sort((a, b) => a - b);
+    onScopeChange({ surahs: next });
+  };
+
+  const parseBound = (raw: string, min: number, max: number): number | null => {
+    if (raw.trim() === '') return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return null;
+    return Math.min(max, Math.max(min, Math.trunc(n)));
+  };
+
+  const handleKeyboardInsert = (ch: string) => {
+    const el = inputRef.current;
+    if (!el) {
+      onQueryChange(query + ch);
+      return;
+    }
+    const start = el.selectionStart ?? query.length;
+    const end = el.selectionEnd ?? query.length;
+    const next = query.slice(0, start) + ch + query.slice(end);
+    onQueryChange(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      const pos = start + ch.length;
+      el.setSelectionRange(pos, pos);
+    });
+  };
+
+  const handleKeyboardBackspace = () => {
+    const el = inputRef.current;
+    if (!el) {
+      onQueryChange(query.slice(0, -1));
+      return;
+    }
+    const start = el.selectionStart ?? query.length;
+    const end = el.selectionEnd ?? query.length;
+    if (start !== end) {
+      const next = query.slice(0, start) + query.slice(end);
+      onQueryChange(next);
+      requestAnimationFrame(() => {
+        el.focus();
+        el.setSelectionRange(start, start);
+      });
+    } else if (start > 0) {
+      const next = query.slice(0, start - 1) + query.slice(end);
+      onQueryChange(next);
+      requestAnimationFrame(() => {
+        el.focus();
+        el.setSelectionRange(start - 1, start - 1);
+      });
+    }
+  };
+
+  return (
+    <section className="search-panel" aria-label={t.search.modeLabel}>
+      {/* Main Search Input + Optional Arabic Keyboard & Latin Guide Buttons */}
+      <div className="search-input-row" data-tour="search-box">
+        <div className="search-input-wrap" style={{ flex: 1 }}>
+          <Search size={20} className="search-input-icon" />
+          <input
+            ref={inputRef}
+            type="search"
+            className="search-input"
+            dir="auto"
+            value={query}
+            placeholder={t.search.placeholder}
+            onChange={(e) => onQueryChange(e.target.value)}
+            autoFocus
+          />
+          {query && (
+            <button
+              type="button"
+              className="search-clear-btn"
+              onClick={() => onQueryChange('')}
+              aria-label={t.search.clear}
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        <div className="search-input-extras">
+          <button
+            type="button"
+            className={`icon-btn touch-target ${keyboardOpen ? 'active' : ''}`}
+            title={t.search.keyboardBtn}
+            onClick={() => setKeyboardOpen((v) => !v)}
+          >
+            <Keyboard size={16} />
+            <span className="hide-on-xs">{t.search.keyboardBtn}</span>
+          </button>
+
+          <button
+            type="button"
+            className="icon-btn touch-target"
+            title={t.tooltips.latinSearch}
+            onClick={() => setLatinGuideOpen(true)}
+          >
+            <BookA size={16} />
+            <span className="hide-on-xs">{t.search.latinGuideBtn}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Live Latin / Maghreb-Arabizi -> Arabic Suggestion Bar */}
+      {isLatinInput && (
+        <div className="latin-suggestions-bar">
+          <span className="latin-detected-label">{t.search.latinDetectedLabel}</span>
+          {latinSuggestions.length > 0 ? (
+            <div className="latin-chips-list">
+              {latinSuggestions.map((s) => (
+                <button
+                  key={s.arabicQuery}
+                  type="button"
+                  dir="rtl"
+                  lang="ar"
+                  className={`latin-suggestion-chip ${activeArabicQuery === s.arabicQuery ? 'active' : ''}`}
+                  onClick={() => onSelectLatinSuggestion(s.arabicQuery)}
+                >
+                  {s.arabicQuery}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className="latin-no-match">
+              {t.search.latinNoMatch}{' '}
+              <button
+                type="button"
+                className="inline-link-btn"
+                onClick={() => setLatinGuideOpen(true)}
+              >
+                {t.search.latinGuideBtn}
+              </button>
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Collapsible On-Screen Arabic Keyboard */}
+      {keyboardOpen && (
+        <ArabicKeyboard
+          t={t}
+          onInsert={handleKeyboardInsert}
+          onBackspace={handleKeyboardBackspace}
+          onClear={() => onQueryChange('')}
+          onClose={() => setKeyboardOpen(false)}
+        />
+      )}
+
+      {/* Quick Example Chips */}
+      <div className="quick-examples">
+        <span>{t.search.quickExamples}</span>
+        {QUICK_EXAMPLES.map((ex) => (
+          <button
+            key={ex}
+            type="button"
+            className="example-chip"
+            dir="rtl"
+            lang="ar"
+            onClick={() => onQueryChange(ex)}
+          >
+            {ex}
+          </button>
+        ))}
+      </div>
+
+      {/* Search Mode, Match Position, Options, Scope Toggle */}
+      <div className="controls-grid">
+        <div className="control-group">
+          <span className="group-label">{t.search.modeLabel}</span>
+          {(['tolerant', 'rasm', 'exact_tashkeel'] as SearchMode[]).map((mode) => {
+            const tip =
+              mode === 'rasm'
+                ? t.tooltips.rasm
+                : mode === 'exact_tashkeel'
+                  ? t.tooltips.tashkeel
+                  : t.search.modeHints.tolerant;
+            return (
+              <button
+                key={mode}
+                type="button"
+                title={tip}
+                className={`pill-btn ${options.mode === mode ? 'active' : ''}`}
+                onClick={() => onOptionsChange({ mode })}
+              >
+                <span>{t.search.modes[mode]}</span>
+                {mode !== 'tolerant' && (
+                  <HelpCircle size={12} style={{ marginInlineStart: 4, opacity: 0.75, verticalAlign: 'middle' }} />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="mode-hint">{t.search.modeHints[options.mode]}</p>
+
+        <div className="control-group">
+          <span className="group-label">{t.search.matchLabel}</span>
+          {(
+            [
+              'contains',
+              'whole_word',
+              'word_start',
+              'word_end',
+              'verse_start',
+              'verse_end',
+            ] as MatchPosition[]
+          ).map((mp) => (
+            <button
+              key={mp}
+              type="button"
+              className={`pill-btn ${options.matchPosition === mp ? 'active' : ''}`}
+              onClick={() => onOptionsChange({ matchPosition: mp })}
+            >
+              {t.search.matches[mp]}
+            </button>
+          ))}
+        </div>
+
+        <div className="control-group" style={{ justifyContent: 'space-between' }}>
+          <div className="control-group">
+            {options.mode === 'tolerant' && (
+              <>
+                <span className="group-label">{t.search.optionsLabel}</span>
+                <label className="toggle-chip">
+                  <input
+                    type="checkbox"
+                    checked={options.normalizeTaMarbuta}
+                    onChange={(e) => onOptionsChange({ normalizeTaMarbuta: e.target.checked })}
+                  />
+                  <span>{t.search.optTaMarbuta}</span>
+                </label>
+                <label className="toggle-chip">
+                  <input
+                    type="checkbox"
+                    checked={options.normalizeAlifMaqsura}
+                    onChange={(e) => onOptionsChange({ normalizeAlifMaqsura: e.target.checked })}
+                  />
+                  <span>{t.search.optAlifMaqsura}</span>
+                </label>
+              </>
+            )}
+          </div>
+
+          <div className="control-group">
+            {activeFilterCount > 0 && (
+              <button type="button" className="mini-btn" onClick={onClearScope}>
+                {t.search.scopeClear}
+              </button>
+            )}
+            <button
+              type="button"
+              className={`icon-btn ${scopeOpen || activeFilterCount > 0 ? 'active' : ''}`}
+              onClick={() => setScopeOpen((v) => !v)}
+            >
+              <Filter size={15} />
+              <span>{t.search.scopeToggle}</span>
+              {activeFilterCount > 0 && (
+                <span className="badge-count">{formatNumber(activeFilterCount, lang)}</span>
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Expandable Scope Filters */}
+      {scopeOpen && (
+        <div className="scope-drawer">
+          <div className="scope-units-bar">
+            <span className="group-label">{t.backup.filterPrefsShort}</span>
+            {(['surah', 'page', 'juz', 'hizb'] as NavigationUnit[]).map((unit) => {
+              const active = preferredFilterUnits.includes(unit);
+              const disabled = active && preferredFilterUnits.length <= 1;
+              return (
+                <button
+                  key={unit}
+                  type="button"
+                  disabled={disabled}
+                  className={`pill-btn ${active ? 'active' : ''}`}
+                  onClick={() => {
+                    if (active) {
+                      if (preferredFilterUnits.length <= 1) return;
+                      onChangePreferredFilterUnits(preferredFilterUnits.filter((u) => u !== unit));
+                      // Also clear hidden scope bounds so hidden filters don't unexpectedly restrict results
+                      if (unit === 'surah') onScopeChange({ surahs: [] });
+                      if (unit === 'juz') onScopeChange({ juzFrom: null, juzTo: null });
+                      if (unit === 'hizb') onScopeChange({ hizbFrom: null, hizbTo: null });
+                      if (unit === 'page') onScopeChange({ pageFrom: null, pageTo: null });
+                    } else {
+                      const order: NavigationUnit[] = ['surah', 'page', 'juz', 'hizb'];
+                      onChangePreferredFilterUnits(
+                        [...preferredFilterUnits, unit].sort(
+                          (a, b) => order.indexOf(a) - order.indexOf(b),
+                        ),
+                      );
+                    }
+                  }}
+                >
+                  {t.backup.filterUnits[unit]}
+                </button>
+              );
+            })}
+          </div>
+
+          {preferredFilterUnits.includes('juz') && (
+            <div className="scope-block">
+              <div className="scope-block-title">{t.search.scopeJuz}</div>
+              <div className="range-inputs">
+                <input
+                  type="number"
+                  className="range-input"
+                  min={1}
+                  max={30}
+                  placeholder={t.search.from}
+                  value={options.scope.juzFrom ?? ''}
+                  onChange={(e) => onScopeChange({ juzFrom: parseBound(e.target.value, 1, 30) })}
+                />
+                <input
+                  type="number"
+                  className="range-input"
+                  min={1}
+                  max={30}
+                  placeholder={t.search.to}
+                  value={options.scope.juzTo ?? ''}
+                  onChange={(e) => onScopeChange({ juzTo: parseBound(e.target.value, 1, 30) })}
+                />
+              </div>
+            </div>
+          )}
+
+          {preferredFilterUnits.includes('hizb') && (
+            <div className="scope-block">
+              <div className="scope-block-title">{t.search.scopeHizb}</div>
+              <div className="range-inputs">
+                <input
+                  type="number"
+                  className="range-input"
+                  min={1}
+                  max={60}
+                  placeholder={t.search.from}
+                  value={options.scope.hizbFrom ?? ''}
+                  onChange={(e) => onScopeChange({ hizbFrom: parseBound(e.target.value, 1, 60) })}
+                />
+                <input
+                  type="number"
+                  className="range-input"
+                  min={1}
+                  max={60}
+                  placeholder={t.search.to}
+                  value={options.scope.hizbTo ?? ''}
+                  onChange={(e) => onScopeChange({ hizbTo: parseBound(e.target.value, 1, 60) })}
+                />
+              </div>
+            </div>
+          )}
+
+          {preferredFilterUnits.includes('page') && (
+            <div className="scope-block">
+              <div className="scope-block-title" title={t.tooltips.madani}>
+                <span>{t.search.scopePage}</span>
+                <HelpCircle size={12} style={{ opacity: 0.7 }} />
+              </div>
+              <div className="range-inputs">
+                <input
+                  type="number"
+                  className="range-input"
+                  min={1}
+                  max={604}
+                  placeholder={t.search.from}
+                  value={options.scope.pageFrom ?? ''}
+                  onChange={(e) => onScopeChange({ pageFrom: parseBound(e.target.value, 1, 604) })}
+                />
+                <input
+                  type="number"
+                  className="range-input"
+                  min={1}
+                  max={604}
+                  placeholder={t.search.to}
+                  value={options.scope.pageTo ?? ''}
+                  onChange={(e) => onScopeChange({ pageTo: parseBound(e.target.value, 1, 604) })}
+                />
+              </div>
+            </div>
+          )}
+
+          {preferredFilterUnits.includes('surah') && (
+            <div className="scope-block surah-multiselect">
+              <div className="scope-block-title">
+                <span>{t.search.scopeSurahs}</span>
+                <span>
+                  {options.scope.surahs.length === 0
+                    ? t.search.scopeAll
+                    : formatTemplate(t.search.scopeSurahsSelected, {
+                        count: formatNumber(options.scope.surahs.length, lang),
+                      })}
+                </span>
+              </div>
+              <input
+                type="text"
+                className="range-input"
+                placeholder={t.search.scopeSurahSearch}
+                value={surahFilterText}
+                onChange={(e) => setSurahFilterText(e.target.value)}
+              />
+              <div className="surah-chips-scroll">
+                {filteredSurahs.map((s) => {
+                  const selected = options.scope.surahs.includes(s.number);
+                  return (
+                    <button
+                      key={s.number}
+                      type="button"
+                      className={`surah-chip ${selected ? 'selected' : ''}`}
+                      onClick={() => toggleSurah(s.number)}
+                    >
+                      <span>{formatNumber(s.number, lang)}.</span>
+                      <span>{lang === 'ar' ? s.nameAr : `${s.nameEn} (${s.nameAr})`}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {latinGuideOpen && (
+        <LatinGuideModal
+          lang={lang}
+          t={t}
+          onTryExample={(latin) => onQueryChange(latin)}
+          onClose={() => setLatinGuideOpen(false)}
+        />
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,969 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  BookOpen,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  FolderPlus,
+  Highlighter,
+  Languages,
+  Loader2,
+} from 'lucide-react';
+import type {
+  Language,
+  NavigationUnit,
+  NotebookCategory,
+  NotebookSubgroup,
+  QuranVerse,
+  RiwayaDataset,
+  RiwayaMeta,
+} from '../types/quran';
+import type { TranslationDict } from '../i18n/en';
+import { formatNumber, formatTemplate, toArabicDigits } from '../i18n';
+import { tokenizeVerse } from '../search/arabicNormalize';
+import { compareVersesDeterministic, type DiffPrecision } from '../search/verseDiff';
+import { buildAlignedRiwayaBlocks, loadRiwayaDataset } from '../data/riwayatRegistry';
+import { getCategoryDisplayName } from '../notebook/notebookLogic';
+import { BulkSelectionBar } from './BulkSelectionBar';
+import type { AssignedCategoryBadge } from './ResultCard';
+
+const QARI_PAIRS: Array<{ key: 'asim' | 'nafi' | 'abuAmr' | 'ibnKathir'; ids: string[] }> = [
+  { key: 'asim', ids: ['hafs', 'shubah'] },
+  { key: 'nafi', ids: ['warsh', 'qalun'] },
+  { key: 'abuAmr', ids: ['duri', 'susi'] },
+  { key: 'ibnKathir', ids: ['bazzi', 'qunbul'] },
+];
+
+interface QuranBrowserViewProps {
+  activeDataset: RiwayaDataset | null;
+  riwayatList: RiwayaMeta[];
+  activeRiwayaId: string;
+  preferredFilterUnits: NavigationUnit[];
+  categories: NotebookCategory[];
+  subgroups: NotebookSubgroup[];
+  assignedByVerseKey: Map<string, AssignedCategoryBadge[]>;
+  lang: Language;
+  t: TranslationDict;
+  onAssignSingleVerse: (verse: QuranVerse, highlightedWordIndices: number[]) => void;
+  onBulkAssignVerses: (
+    verses: Array<{ verse: QuranVerse; highlightedWordIndices: number[] }>,
+    categoryId: string,
+    subgroupId: string | null,
+  ) => void;
+  onCompareRiwayat: (verse: QuranVerse) => void;
+  onJumpToCategory: (categoryId: string, subgroupId: string | null) => void;
+  onOpenSettings: () => void;
+}
+
+export function QuranBrowserView({
+  activeDataset,
+  riwayatList,
+  activeRiwayaId,
+  preferredFilterUnits,
+  categories,
+  subgroups,
+  assignedByVerseKey,
+  lang,
+  t,
+  onAssignSingleVerse,
+  onBulkAssignVerses,
+  onCompareRiwayat,
+  onJumpToCategory,
+  onOpenSettings,
+}: QuranBrowserViewProps) {
+  // Mutually exclusive browse unit: ONLY ONE is active at a time
+  const [browseUnit, setBrowseUnit] = useState<NavigationUnit>(() =>
+    preferredFilterUnits.includes('surah') ? 'surah' : preferredFilterUnits[0] ?? 'surah',
+  );
+  const [selectedSurah, setSelectedSurah] = useState<number>(1);
+  const [selectedPage, setSelectedPage] = useState<number>(1);
+  const [selectedJuz, setSelectedJuz] = useState<number>(1);
+  const [selectedHizb, setSelectedHizb] = useState<number>(1);
+
+  const [selectedVerseIds, setSelectedVerseIds] = useState<Set<string>>(new Set());
+  const [markingVerseId, setMarkingVerseId] = useState<string | null>(null);
+  const [draftMarksByVerse, setDraftMarksByVerse] = useState<Record<string, number[]>>({});
+
+  // Exclusive to Browse Complete Quran: Full-Section Riwayat Comparison mode
+  const [sectionCompareOn, setSectionCompareOn] = useState<boolean>(false);
+  const [comparePrecision, setComparePrecision] = useState<DiffPrecision>('words');
+  const [includeWaqf, setIncludeWaqf] = useState<boolean>(false);
+  const [onlyShowDiffs, setOnlyShowDiffs] = useState<boolean>(false);
+  const [selectedRiwayatIds, setSelectedRiwayatIds] = useState<string[]>(() => {
+    const initial = new Set<string>([activeRiwayaId]);
+    if (activeRiwayaId !== 'warsh') initial.add('warsh');
+    else initial.add('hafs');
+    return [...initial];
+  });
+  const [loadedDatasets, setLoadedDatasets] = useState<Record<string, RiwayaDataset>>({});
+  const [loadingDatasets, setLoadingDatasets] = useState(false);
+
+  // Keep browseUnit valid if the user disables the current unit in Settings
+  useEffect(() => {
+    if (!preferredFilterUnits.includes(browseUnit)) {
+      setBrowseUnit(preferredFilterUnits[0] ?? 'surah');
+    }
+  }, [preferredFilterUnits, browseUnit]);
+
+  // Keep active dataset in cache map for instant comparison
+  useEffect(() => {
+    if (activeDataset) {
+      setLoadedDatasets((prev) =>
+        prev[activeDataset.meta.id] ? prev : { ...prev, [activeDataset.meta.id]: activeDataset },
+      );
+    }
+  }, [activeDataset]);
+
+  // Load any missing selected Riwayat when Section Compare is turned on
+  useEffect(() => {
+    if (!sectionCompareOn) return;
+    const missing = selectedRiwayatIds.filter((id) => !loadedDatasets[id]);
+    if (missing.length === 0) return;
+    let cancelled = false;
+    setLoadingDatasets(true);
+    Promise.all(
+      missing.map(async (id) => {
+        try {
+          const { dataset } = await loadRiwayaDataset(id);
+          return [id, dataset] as const;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((pairs) => {
+      if (cancelled) return;
+      setLoadedDatasets((prev) => {
+        const next = { ...prev };
+        for (const p of pairs) {
+          if (p) next[p[0]] = p[1];
+        }
+        return next;
+      });
+      setLoadingDatasets(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sectionCompareOn, selectedRiwayatIds, loadedDatasets]);
+
+  const surahs = activeDataset?.surahs ?? [];
+  const surahMap = useMemo(() => new Map(surahs.map((s) => [s.number, s])), [surahs]);
+  const riwayaMetaMap = useMemo(() => new Map(riwayatList.map((r) => [r.id, r])), [riwayatList]);
+
+  // Verses strictly matching ONLY the currently active unit (Surah OR Page OR Juz OR Hizb)
+  const sectionVerses = useMemo(() => {
+    if (!activeDataset) return [];
+    let filtered: QuranVerse[];
+    if (browseUnit === 'surah') {
+      filtered = activeDataset.verses.filter((v) => v.surah === selectedSurah);
+    } else if (browseUnit === 'page') {
+      filtered = activeDataset.verses.filter(
+        (v) => v.page === selectedPage || (v.pageEnd !== undefined && selectedPage >= v.page && selectedPage <= v.pageEnd),
+      );
+    } else if (browseUnit === 'juz') {
+      filtered = activeDataset.verses.filter((v) => v.juz === selectedJuz);
+    } else {
+      filtered = activeDataset.verses.filter((v) => v.hizb === selectedHizb);
+    }
+    return [...filtered].sort((a, b) => (a.surah !== b.surah ? a.surah - b.surah : a.ayah - b.ayah));
+  }, [activeDataset, browseUnit, selectedSurah, selectedPage, selectedJuz, selectedHizb]);
+
+  const unassignedCount = useMemo(
+    () => sectionVerses.filter((v) => !assignedByVerseKey.has(`${v.surah}:${v.ayah}`)).length,
+    [sectionVerses, assignedByVerseKey],
+  );
+
+  // Full-section cross-Riwayat comparison blocks (aligned on exact Quranic spans across split/merged verses)
+  const sectionCompareRows = useMemo(() => {
+    if (!sectionCompareOn || !activeDataset || selectedRiwayatIds.length < 2) return [];
+    const activeDatasets = selectedRiwayatIds
+      .map((id) => ({ id, meta: riwayaMetaMap.get(id), dataset: loadedDatasets[id] }))
+      .filter((x): x is { id: string; meta: RiwayaMeta; dataset: RiwayaDataset } =>
+        Boolean(x.meta && x.dataset),
+      );
+    if (activeDatasets.length < 2) return [];
+
+    const anchorIsKufi = activeDataset.meta.numberingSystem === 'Kufi';
+    const blocks = buildAlignedRiwayaBlocks(
+      sectionVerses,
+      anchorIsKufi,
+      activeDatasets.map((x) => x.dataset),
+    );
+
+    return blocks.map((block) => {
+      const nonEmpty = block.entries.filter((e) => e.verses.length > 0);
+      const diffByRiwaya = new Map<string, ReturnType<typeof compareVersesDeterministic>[number]>();
+      if (nonEmpty.length >= 2) {
+        const diffInputs = nonEmpty.map((e) => ({
+          id: e.riwayaId,
+          surah: block.surah,
+          ayah: e.verses[0].ayah,
+          text: e.combinedText,
+        }));
+        const diffs = compareVersesDeterministic(diffInputs, comparePrecision, { includeWaqf });
+        for (const d of diffs) diffByRiwaya.set(d.id, d);
+      }
+
+      const hasTextDiff = [...diffByRiwaya.values()].some((d) => d.diffCount > 0);
+      const hasDifference = hasTextDiff || nonEmpty.length !== block.entries.length;
+      const baseVerse =
+        block.entries.find((e) => e.riwayaId === activeDataset.meta.id)?.verses[0] ??
+        nonEmpty[0]?.verses[0] ??
+        sectionVerses[0];
+
+      return {
+        block,
+        baseVerse,
+        entries: block.entries.map((e) => ({
+          entry: e,
+          meta: riwayaMetaMap.get(e.riwayaId)!,
+          diff: diffByRiwaya.get(e.riwayaId) ?? null,
+        })),
+        hasDifference,
+        hasTextDiff,
+      };
+    });
+  }, [
+    sectionCompareOn,
+    selectedRiwayatIds,
+    riwayaMetaMap,
+    loadedDatasets,
+    sectionVerses,
+    activeDataset,
+    comparePrecision,
+    includeWaqf,
+  ]);
+
+  const diffVerseCount = useMemo(
+    () => sectionCompareRows.filter((r) => r.hasDifference).length,
+    [sectionCompareRows],
+  );
+
+  const visibleCompareRows = useMemo(
+    () => (onlyShowDiffs ? sectionCompareRows.filter((r) => r.hasDifference) : sectionCompareRows),
+    [sectionCompareRows, onlyShowDiffs],
+  );
+
+  const resetLocalSelection = () => {
+    setSelectedVerseIds(new Set());
+    setMarkingVerseId(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const activateSurah = (num: number) => {
+    setBrowseUnit('surah');
+    setSelectedSurah(Math.min(114, Math.max(1, num)));
+    resetLocalSelection();
+  };
+
+  const activatePage = (num: number) => {
+    setBrowseUnit('page');
+    setSelectedPage(Math.min(604, Math.max(1, num)));
+    resetLocalSelection();
+  };
+
+  const activateJuz = (num: number) => {
+    setBrowseUnit('juz');
+    setSelectedJuz(Math.min(30, Math.max(1, num)));
+    resetLocalSelection();
+  };
+
+  const activateHizb = (num: number) => {
+    setBrowseUnit('hizb');
+    setSelectedHizb(Math.min(60, Math.max(1, num)));
+    resetLocalSelection();
+  };
+
+  const unitBounds = useMemo(() => {
+    if (browseUnit === 'surah') {
+      return { value: selectedSurah, min: 1, max: 114, step: activateSurah };
+    }
+    if (browseUnit === 'page') {
+      return { value: selectedPage, min: 1, max: 604, step: activatePage };
+    }
+    if (browseUnit === 'juz') {
+      return { value: selectedJuz, min: 1, max: 30, step: activateJuz };
+    }
+    return { value: selectedHizb, min: 1, max: 60, step: activateHizb };
+  }, [browseUnit, selectedSurah, selectedPage, selectedJuz, selectedHizb]);
+
+  const sectionHeading = useMemo(() => {
+    if (browseUnit === 'surah') {
+      const sm = surahMap.get(selectedSurah);
+      if (!sm) return '';
+      return lang === 'ar'
+        ? `سورة ${sm.nameAr}`
+        : `${sm.number}. ${sm.nameEn} · سورة ${sm.nameAr}`;
+    }
+    if (browseUnit === 'page') {
+      return formatTemplate(t.verse.page, { page: formatNumber(selectedPage, lang) });
+    }
+    if (browseUnit === 'juz') {
+      return formatTemplate(t.verse.juz, { juz: formatNumber(selectedJuz, lang) });
+    }
+    return formatTemplate(t.verse.hizb, { hizb: formatNumber(selectedHizb, lang) });
+  }, [browseUnit, selectedSurah, selectedPage, selectedJuz, selectedHizb, surahMap, lang, t]);
+
+  const toggleSelect = (id: string) => {
+    setSelectedVerseIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleWordMark = (verseId: string, tokenIdx: number) => {
+    setDraftMarksByVerse((prev) => {
+      const cur = prev[verseId] ?? [];
+      const next = cur.includes(tokenIdx)
+        ? cur.filter((x) => x !== tokenIdx)
+        : [...cur, tokenIdx].sort((a, b) => a - b);
+      return { ...prev, [verseId]: next };
+    });
+  };
+
+  const handleBulkAssign = (categoryId: string, subgroupId: string | null) => {
+    const chosen = sectionVerses
+      .filter((v) => selectedVerseIds.has(v.id))
+      .map((v) => ({
+        verse: v,
+        highlightedWordIndices: draftMarksByVerse[v.id] ?? [],
+      }));
+    if (chosen.length === 0) return;
+    onBulkAssignVerses(chosen, categoryId, subgroupId);
+    setSelectedVerseIds(new Set());
+  };
+
+  const toggleRiwayaInCompare = (id: string) => {
+    setSelectedRiwayatIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const applyQariPair = (ids: string[]) => {
+    const avail = ids.filter((id) => riwayaMetaMap.has(id));
+    if (avail.length >= 2) setSelectedRiwayatIds(avail);
+  };
+
+  if (!activeDataset) return null;
+
+  const builtInIds = riwayatList.filter((r) => r.isBuiltIn).map((r) => r.id);
+
+  return (
+    <section className="browse-workspace">
+      <div className="notebook-top-card">
+        <div className="notebook-top-row">
+          <div>
+            <h2 className="notebook-view-title">
+              <BookOpen size={21} style={{ color: 'var(--accent)' }} />
+              <span>{t.browse.title}</span>
+            </h2>
+            <p className="notebook-view-desc">{t.browse.subtitle}</p>
+          </div>
+
+          <div className="browse-nav-arrows">
+            <button
+              type="button"
+              className={`icon-btn ${sectionCompareOn ? 'primary' : ''}`}
+              onClick={() => setSectionCompareOn((v) => !v)}
+            >
+              <Languages size={15} />
+              <span>{t.browse.sectionCompareToggle}</span>
+            </button>
+
+            <button
+              type="button"
+              className="icon-btn"
+              disabled={unitBounds.value <= unitBounds.min}
+              onClick={() => unitBounds.step(unitBounds.value - 1)}
+            >
+              {lang === 'ar' ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+              <span>{t.browse.prevSection}</span>
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              disabled={unitBounds.value >= unitBounds.max}
+              onClick={() => unitBounds.step(unitBounds.value + 1)}
+            >
+              <span>{t.browse.nextSection}</span>
+              {lang === 'ar' ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
+            </button>
+          </div>
+        </div>
+
+        {/* Mutually Exclusive Unit Selectors: Active unit is bright, inactive units are dimmed until clicked */}
+        <div className="browse-controls-row">
+          {preferredFilterUnits.includes('surah') && (
+            <div
+              className={`browse-control-card ${browseUnit === 'surah' ? 'active' : 'inactive'}`}
+              style={{ flex: 2 }}
+              onClick={() => {
+                if (browseUnit !== 'surah') activateSurah(selectedSurah);
+              }}
+            >
+              <label className="field-label browse-unit-label">
+                <span>{t.browse.surahLabel}</span>
+                {browseUnit === 'surah' && <span className="browse-active-dot">{t.browse.activeUnitBadge}</span>}
+              </label>
+              <select
+                className="select-full"
+                value={selectedSurah}
+                onFocus={() => {
+                  if (browseUnit !== 'surah') setBrowseUnit('surah');
+                }}
+                onChange={(e) => activateSurah(Number(e.target.value))}
+              >
+                {surahs.map((s) => (
+                  <option key={s.number} value={s.number}>
+                    {formatNumber(s.number, lang)}.{' '}
+                    {lang === 'ar' ? s.nameAr : `${s.nameEn} · ${s.nameAr}`} (
+                    {formatNumber(s.ayahCount, lang)})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {preferredFilterUnits.includes('page') && (
+            <div
+              className={`browse-control-card ${browseUnit === 'page' ? 'active' : 'inactive'}`}
+              onClick={() => {
+                if (browseUnit !== 'page') activatePage(selectedPage);
+              }}
+            >
+              <label className="field-label browse-unit-label">
+                <span>{t.browse.pageJump}</span>
+                {browseUnit === 'page' && <span className="browse-active-dot">{t.browse.activeUnitBadge}</span>}
+              </label>
+              <select
+                className="select-full"
+                value={selectedPage}
+                onFocus={() => {
+                  if (browseUnit !== 'page') setBrowseUnit('page');
+                }}
+                onChange={(e) => activatePage(Number(e.target.value))}
+              >
+                {Array.from({ length: 604 }, (_, i) => i + 1).map((p) => (
+                  <option key={p} value={p}>
+                    {formatTemplate(t.verse.page, { page: formatNumber(p, lang) })}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {preferredFilterUnits.includes('juz') && (
+            <div
+              className={`browse-control-card ${browseUnit === 'juz' ? 'active' : 'inactive'}`}
+              onClick={() => {
+                if (browseUnit !== 'juz') activateJuz(selectedJuz);
+              }}
+            >
+              <label className="field-label browse-unit-label">
+                <span>{t.browse.juzJump}</span>
+                {browseUnit === 'juz' && <span className="browse-active-dot">{t.browse.activeUnitBadge}</span>}
+              </label>
+              <select
+                className="select-full"
+                value={selectedJuz}
+                onFocus={() => {
+                  if (browseUnit !== 'juz') setBrowseUnit('juz');
+                }}
+                onChange={(e) => activateJuz(Number(e.target.value))}
+              >
+                {Array.from({ length: 30 }, (_, i) => i + 1).map((j) => (
+                  <option key={j} value={j}>
+                    {formatTemplate(t.verse.juz, { juz: formatNumber(j, lang) })}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {preferredFilterUnits.includes('hizb') && (
+            <div
+              className={`browse-control-card ${browseUnit === 'hizb' ? 'active' : 'inactive'}`}
+              onClick={() => {
+                if (browseUnit !== 'hizb') activateHizb(selectedHizb);
+              }}
+            >
+              <label className="field-label browse-unit-label">
+                <span>{t.browse.hizbJump}</span>
+                {browseUnit === 'hizb' && <span className="browse-active-dot">{t.browse.activeUnitBadge}</span>}
+              </label>
+              <select
+                className="select-full"
+                value={selectedHizb}
+                onFocus={() => {
+                  if (browseUnit !== 'hizb') setBrowseUnit('hizb');
+                }}
+                onChange={(e) => activateHizb(Number(e.target.value))}
+              >
+                {Array.from({ length: 60 }, (_, i) => i + 1).map((h) => (
+                  <option key={h} value={h}>
+                    {formatTemplate(t.verse.hizb, { hizb: formatNumber(h, lang) })}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+
+        <div className="browse-surah-banner">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: '1.15rem' }}>{sectionHeading}</strong>
+            <span className="meta-pill">
+              {formatTemplate(t.browse.versesInSection, {
+                count: formatNumber(sectionVerses.length, lang),
+              })}
+            </span>
+          </div>
+          <button type="button" className="mini-btn" onClick={onOpenSettings}>
+            {t.browse.customizeUnitsBtn}
+          </button>
+        </div>
+
+        {/* Full-Section Riwayat Comparison Controls (ONLY in Browse Complete Quran) */}
+        {sectionCompareOn && (
+          <div className="browse-section-compare-bar">
+            <div className="qari-pairs-bar">
+              <span className="group-label">{t.compare.qariPairsLabel}</span>
+              {QARI_PAIRS.map((pair) => {
+                const isExactMatch =
+                  selectedRiwayatIds.length === pair.ids.length &&
+                  pair.ids.every((id) => selectedRiwayatIds.includes(id));
+                return (
+                  <button
+                    key={pair.key}
+                    type="button"
+                    className={`pill-btn ${isExactMatch ? 'active' : ''}`}
+                    onClick={() => applyQariPair(pair.ids)}
+                  >
+                    {t.compare.qariPairs[pair.key]}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className={`pill-btn ${selectedRiwayatIds.length === builtInIds.length ? 'active' : ''}`}
+                onClick={() => setSelectedRiwayatIds(builtInIds)}
+              >
+                {t.compare.qariPairs.all8}
+              </button>
+            </div>
+
+            <div className="compare-picker-chips">
+              {riwayatList.map((r) => {
+                const active = selectedRiwayatIds.includes(r.id);
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    className={`compare-pick-chip ${active ? 'selected' : ''}`}
+                    onClick={() => toggleRiwayaInCompare(r.id)}
+                  >
+                    {active && <Check size={12} />}
+                    <span>{lang === 'ar' ? r.shortAr : r.shortEn}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="browse-compare-options-row">
+              <div className="control-group">
+                <span className="group-label">{t.compare.modeLabel}:</span>
+                <button
+                  type="button"
+                  className={`pill-btn ${comparePrecision === 'words' ? 'active' : ''}`}
+                  onClick={() => setComparePrecision('words')}
+                >
+                  {t.compare.modeWords}
+                </button>
+                <button
+                  type="button"
+                  className={`pill-btn ${comparePrecision === 'tashkeel' ? 'active' : ''}`}
+                  onClick={() => setComparePrecision('tashkeel')}
+                >
+                  {t.compare.modeTashkeel}
+                </button>
+                <label className="toggle-chip">
+                  <input
+                    type="checkbox"
+                    checked={includeWaqf}
+                    onChange={(e) => setIncludeWaqf(e.target.checked)}
+                  />
+                  <span>{t.compare.includeWaqfToggle}</span>
+                </label>
+              </div>
+
+              <div className="control-group">
+                <label className="toggle-chip">
+                  <input
+                    type="checkbox"
+                    checked={onlyShowDiffs}
+                    onChange={(e) => setOnlyShowDiffs(e.target.checked)}
+                  />
+                  <span>{t.browse.onlyDiffVersesToggle}</span>
+                </label>
+                {!loadingDatasets && selectedRiwayatIds.length >= 2 && (
+                  <span className="meta-pill gold">
+                    {formatTemplate(t.browse.diffSummaryBadge, {
+                      diffs: formatNumber(diffVerseCount, lang),
+                      total: formatNumber(sectionCompareRows.length, lang),
+                    })}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="compare-legend">
+              <span className="legend-item">
+                <span className="legend-swatch common" />
+                {t.compare.legendCommon}
+              </span>
+              <span className="legend-item">
+                <span className="legend-swatch partial" />
+                {t.compare.legendPartial}
+              </span>
+              <span className="legend-item">
+                <span className="legend-swatch unique" />
+                {t.compare.legendUnique}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Sticky Bulk Selection Bar (normal Browse mode) */}
+      {!sectionCompareOn && (
+        <BulkSelectionBar
+          totalHits={sectionVerses.length}
+          selectedCount={selectedVerseIds.size}
+          unassignedCount={unassignedCount}
+          categories={categories}
+          subgroups={subgroups}
+          lang={lang}
+          t={t}
+          onSelectAll={() => setSelectedVerseIds(new Set(sectionVerses.map((v) => v.id)))}
+          onSelectUnassigned={() =>
+            setSelectedVerseIds(
+              new Set(
+                sectionVerses
+                  .filter((v) => !assignedByVerseKey.has(`${v.surah}:${v.ayah}`))
+                  .map((v) => v.id),
+              ),
+            )
+          }
+          onClearSelection={() => setSelectedVerseIds(new Set())}
+          onBulkAssign={handleBulkAssign}
+        />
+      )}
+
+      {/* === MODE A: Full-Section Cross-Riwayat Comparison === */}
+      {sectionCompareOn ? (
+        selectedRiwayatIds.length < 2 ? (
+          <div className="state-card">
+            <p>{t.compare.needAtLeastTwo}</p>
+          </div>
+        ) : loadingDatasets ? (
+          <div className="state-card">
+            <Loader2 size={24} style={{ animation: 'spin 1s linear infinite', color: 'var(--accent)' }} />
+            <p>{t.compare.loadingRiwayat}</p>
+          </div>
+        ) : visibleCompareRows.length === 0 ? (
+          <div className="state-card">
+            <p>{t.browse.noDiffsInSection}</p>
+          </div>
+        ) : (
+          <div className="results-list">
+            {visibleCompareRows.map((row) => {
+              const { block } = row;
+              const sm = surahMap.get(block.surah);
+              const surahLabel = sm
+                ? lang === 'ar'
+                  ? `سورة ${sm.nameAr}`
+                  : `${sm.nameEn}`
+                : String(block.surah);
+              const spanRangeLabel =
+                block.hafsStart === block.hafsEnd
+                  ? `${formatNumber(block.surah, lang)}:${formatNumber(block.hafsStart, lang)}`
+                  : `${formatNumber(block.surah, lang)}:${formatNumber(block.hafsStart, lang)}–${formatNumber(block.hafsEnd, lang)}`;
+
+              return (
+                <article
+                  key={block.spanKey}
+                  className={`verse-card section-compare-card ${row.hasDifference ? 'has-riwaya-diff' : ''}`}
+                >
+                  <div className="verse-card-meta">
+                    <div className="meta-badges">
+                      <span className="surah-ref-badge">
+                        {surahLabel} {spanRangeLabel}
+                      </span>
+                      <span className="meta-pill gold">
+                        {formatTemplate(t.verse.page, {
+                          page: formatNumber(block.page, lang),
+                        })}
+                      </span>
+                      <span className="meta-pill">
+                        {formatTemplate(t.verse.juz, {
+                          juz: formatNumber(block.juz, lang),
+                        })}
+                      </span>
+                      <span className="meta-pill">
+                        {formatTemplate(t.verse.hizb, {
+                          hizb: formatNumber(block.hizb, lang),
+                        })}
+                      </span>
+                      {block.boundaryDiffers && (
+                        <span className="meta-pill" title={t.compare.boundaryDiffHint}>
+                          {t.compare.boundaryDiffBadge}
+                        </span>
+                      )}
+                      {row.hasDifference ? (
+                        <span className="status-chip diff-alert">{t.browse.diffBadge}</span>
+                      ) : (
+                        <span className="status-chip ok">{t.browse.identicalBadge}</span>
+                      )}
+                    </div>
+
+                    <div className="card-actions">
+                      {row.baseVerse && (
+                        <button
+                          type="button"
+                          className="card-action-btn"
+                          onClick={() => onAssignSingleVerse(row.baseVerse, [])}
+                        >
+                          <FolderPlus size={13} />
+                          <span>{t.selection.addSingleBtn}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="section-compare-stack">
+                    {row.entries.map(({ entry, meta, diff }) => (
+                      <div key={entry.riwayaId} className="section-compare-row">
+                        <div className="section-compare-row-head">
+                          <span className="surah-ref-badge">
+                            {lang === 'ar' ? meta.nameAr : `${meta.shortEn} · ${meta.shortAr}`}
+                          </span>
+                          {entry.ayahRangeLabel && (
+                            <span className="meta-pill">{entry.ayahRangeLabel}</span>
+                          )}
+                        </div>
+
+                        {entry.verses.length === 0 ? (
+                          <div className="compare-uncounted-note">
+                            {t.compare.notCountedAsVerse}
+                          </div>
+                        ) : (
+                          <div
+                            className="quran-text"
+                            dir="rtl"
+                            lang="ar"
+                            style={{
+                              fontFamily: `'${meta.fontFamily}', 'Amiri Quran', serif`,
+                            }}
+                          >
+                            {diff
+                              ? diff.tokens.map((tok, tIdx) => (
+                                  <span key={tIdx}>
+                                    <span className={`diff-token diff-${tok.status}`}>
+                                      {tok.raw}
+                                    </span>
+                                    {tIdx < diff.tokens.length - 1 ? ' ' : ''}
+                                  </span>
+                                ))
+                              : entry.combinedText}
+                            <span className="ayah-end-ornament">
+                              ﴿
+                              {entry.verses.length === 1
+                                ? toArabicDigits(entry.verses[0].ayah)
+                                : `${toArabicDigits(entry.verses[0].ayah)}–${toArabicDigits(
+                                    entry.verses[entry.verses.length - 1].ayah,
+                                  )}`}
+                              ﴾
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )
+      ) : (
+        /* === MODE B: Normal Scrollable Quran Section === */
+        <div className="results-list">
+          {sectionVerses.map((v, idxInList) => {
+            const isSelected = selectedVerseIds.has(v.id);
+            const badges = assignedByVerseKey.get(`${v.surah}:${v.ayah}`) ?? [];
+            const isMarking = markingVerseId === v.id;
+            const marks = draftMarksByVerse[v.id] ?? [];
+            const markSet = new Set(marks);
+            const tokens = tokenizeVerse(v.text);
+            const sm = surahMap.get(v.surah);
+            const showSurahDivider =
+              browseUnit !== 'surah' &&
+              (idxInList === 0 || sectionVerses[idxInList - 1].surah !== v.surah);
+
+            const quarterKey = Math.min(4, Math.max(1, v.hizbQuarter)) as 1 | 2 | 3 | 4;
+            const pageLabel = formatTemplate(t.verse.page, { page: formatNumber(v.page, lang) });
+            const juzLabel = formatTemplate(t.verse.juz, { juz: formatNumber(v.juz, lang) });
+            const hizbLabel = `${formatTemplate(t.verse.hizb, { hizb: formatNumber(v.hizb, lang) })}${
+              quarterKey > 1 ? ` · ${t.verse.quarters[quarterKey]}` : ''
+            }`;
+
+            return (
+              <div key={v.id}>
+                {showSurahDivider && sm && (
+                  <div className="browse-inline-surah-divider">
+                    <strong>
+                      {lang === 'ar'
+                        ? `سورة ${sm.nameAr}`
+                        : `${formatNumber(sm.number, lang)}. ${sm.nameEn} · سورة ${sm.nameAr}`}
+                    </strong>
+                  </div>
+                )}
+                <article className={`verse-card ${isSelected ? 'verse-card-selected' : ''}`}>
+                  <div className="verse-card-meta">
+                    <div className="meta-badges">
+                      <label className="verse-checkbox-wrap">
+                        <input
+                          type="checkbox"
+                          className="verse-checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelect(v.id)}
+                          aria-label={formatTemplate(t.selection.checkboxAria, { ref: v.id })}
+                        />
+                      </label>
+
+                      <span className="surah-ref-badge">
+                        {browseUnit !== 'surah' && sm
+                          ? `${lang === 'ar' ? sm.nameAr : sm.nameEn} `
+                          : ''}
+                        {formatNumber(v.surah, lang)}:{formatNumber(v.ayah, lang)}
+                      </span>
+                      <span className="meta-pill gold">{pageLabel}</span>
+                      <span className="meta-pill">{juzLabel}</span>
+                      <span className="meta-pill">{hizbLabel}</span>
+                    </div>
+
+                    <div className="card-actions">
+                      <button
+                        type="button"
+                        className={`card-action-btn ${isMarking || marks.length > 0 ? 'saved' : ''}`}
+                        onClick={() => setMarkingVerseId((cur) => (cur === v.id ? null : v.id))}
+                      >
+                        <Highlighter size={13} />
+                        <span>{t.browse.highlightBtn}</span>
+                      </button>
+
+                      {marks.length > 0 && (
+                        <button
+                          type="button"
+                          className="card-action-btn"
+                          onClick={() =>
+                            setDraftMarksByVerse((prev) => ({ ...prev, [v.id]: [] }))
+                          }
+                        >
+                          {t.browse.clearMarks}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        className="card-action-btn"
+                        onClick={() => onCompareRiwayat(v)}
+                      >
+                        <Languages size={13} />
+                        <span>{t.verse.compareRiwayatBtn}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className={`card-action-btn ${badges.length > 0 ? 'saved' : ''}`}
+                        onClick={() => onAssignSingleVerse(v, marks)}
+                      >
+                        <FolderPlus size={13} />
+                        <span>{t.selection.addSingleBtn}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {isMarking && (
+                    <div className="mark-words-banner">{t.browse.highlightActiveHint}</div>
+                  )}
+
+                  {badges.length > 0 && (
+                    <div className="assigned-badges-row">
+                      {badges.map((b) => (
+                        <button
+                          key={b.entryId}
+                          type="button"
+                          className="category-status-pill"
+                          style={{
+                            borderColor: b.category.color,
+                            backgroundColor: `${b.category.color}18`,
+                            color: b.category.color,
+                          }}
+                          onClick={() => onJumpToCategory(b.category.id, b.subgroup?.id ?? null)}
+                        >
+                          <span className="cat-dot" style={{ backgroundColor: b.category.color }} />
+                          <span>
+                            {getCategoryDisplayName(b.category, lang)}
+                            {b.subgroup ? ` › ${b.subgroup.name}` : ''}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="quran-text" dir="rtl" lang="ar">
+                    {tokens.map((tok, idx) =>
+                      isMarking ? (
+                        <span key={idx}>
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            className={`quran-token markable-token ${markSet.has(idx) ? 'quran-token-hit' : ''}`}
+                            onClick={() => toggleWordMark(v.id, idx)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                toggleWordMark(v.id, idx);
+                              }
+                            }}
+                          >
+                            {tok}
+                          </span>
+                          {idx < tokens.length - 1 ? ' ' : ''}
+                        </span>
+                      ) : (
+                        <span key={idx}>
+                          <span
+                            className={
+                              markSet.has(idx) ? 'quran-token quran-token-hit' : 'quran-token'
+                            }
+                          >
+                            {tok}
+                          </span>
+                          {idx < tokens.length - 1 ? ' ' : ''}
+                        </span>
+                      ),
+                    )}
+                    <span className="ayah-end-ornament">﴿{toArabicDigits(v.ayah)}﴾</span>
+                  </div>
+                </article>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}

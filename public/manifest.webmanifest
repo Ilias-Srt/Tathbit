@@ -1,0 +1,18 @@
+{
+  "name": "Mutashabihat Workbench — مرجع المتشابهات",
+  "short_name": "Mutashabihat",
+  "description": "Offline-capable Quranic Mutashabihat workbench with deterministic search across six canonical Riwayat.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8f6f1",
+  "theme_color": "#14532d",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icons/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

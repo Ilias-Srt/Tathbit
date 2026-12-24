@@ -1,0 +1,76 @@
+import { en, type TranslationDict } from './en';
+import { ar } from './ar';
+import { de } from './de';
+import { fr } from './fr';
+import { tr } from './tr';
+import { id } from './id';
+import { ur } from './ur';
+import { bs, es, it, nl, ru, uk } from './localesEurope';
+import { bn, fa, ms, zh } from './localesAsia';
+import type { Language } from '../types/quran';
+
+export const translations: Record<Language, TranslationDict> = {
+  en,
+  ar,
+  de,
+  fr,
+  es,
+  it,
+  nl,
+  tr,
+  ru,
+  uk,
+  bs,
+  id,
+  ms,
+  zh,
+  ur,
+  bn,
+  fa,
+};
+
+export interface LanguageOption {
+  code: Language;
+  nativeLabel: string;
+  dir: 'ltr' | 'rtl';
+}
+
+export const SUPPORTED_LANGUAGES: readonly LanguageOption[] = [
+  { code: 'en', nativeLabel: 'English', dir: 'ltr' },
+  { code: 'ar', nativeLabel: 'العربية', dir: 'rtl' },
+  { code: 'de', nativeLabel: 'Deutsch', dir: 'ltr' },
+  { code: 'fr', nativeLabel: 'Français', dir: 'ltr' },
+  { code: 'es', nativeLabel: 'Español', dir: 'ltr' },
+  { code: 'it', nativeLabel: 'Italiano', dir: 'ltr' },
+  { code: 'nl', nativeLabel: 'Nederlands', dir: 'ltr' },
+  { code: 'tr', nativeLabel: 'Türkçe', dir: 'ltr' },
+  { code: 'ru', nativeLabel: 'Русский', dir: 'ltr' },
+  { code: 'uk', nativeLabel: 'Українська', dir: 'ltr' },
+  { code: 'bs', nativeLabel: 'Bosanski', dir: 'ltr' },
+  { code: 'id', nativeLabel: 'Indonesia', dir: 'ltr' },
+  { code: 'ms', nativeLabel: 'Melayu', dir: 'ltr' },
+  { code: 'zh', nativeLabel: '中文', dir: 'ltr' },
+  { code: 'ur', nativeLabel: 'اردو', dir: 'rtl' },
+  { code: 'bn', nativeLabel: 'বাংলা', dir: 'ltr' },
+  { code: 'fa', nativeLabel: 'فارسی', dir: 'rtl' },
+];
+
+export function isRtlLanguage(lang: Language): boolean {
+  return lang === 'ar' || lang === 'ur' || lang === 'fa';
+}
+
+export function formatTemplate(template: string, params: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (_, key: string) =>
+    key in params ? String(params[key]) : `{${key}}`,
+  );
+}
+
+const ARABIC_INDIC_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+
+export function toArabicDigits(value: number | string): string {
+  return String(value).replace(/\d/g, (d) => ARABIC_INDIC_DIGITS[Number(d)]);
+}
+
+export function formatNumber(value: number | string, lang: Language): string {
+  return lang === 'ar' || lang === 'ur' || lang === 'fa' ? toArabicDigits(value) : String(value);
+}

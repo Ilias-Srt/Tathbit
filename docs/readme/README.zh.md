@@ -1,0 +1,77 @@
+<div align="center">
+
+[English](../../README.md) · [العربية](../../README.ar.md) · [Deutsch](../../README.de.md) · [Français](./README.fr.md) · [Español](./README.es.md) · [Italiano](./README.it.md) · [Nederlands](./README.nl.md) · [Türkçe](./README.tr.md) · [Русский](./README.ru.md) · [Українська](./README.uk.md) · [Bosanski](./README.bs.md) · [Indonesia](./README.id.md) · [Melayu](./README.ms.md) · **中文** · [اردو](./README.ur.md) · [বাংলা](./README.bn.md) · [فارسی](./README.fa.md)
+
+# Tathbit · تثبيت
+
+**私密、完全离线的《古兰经》相似经文（*Mutashabihat*）收集、对比与背诵复习应用，支持 8 种权威诵读传述（Riwayat）。**
+
+</div>
+
+---
+
+## Tathbit 核心功能
+
+- **全部 8 种权威传述离线可用：** 哈弗斯（Hafs）、沃尔什（Warsh）、卡伦（Qalun）、舒阿拜（Shu'bah）、杜里（Al-Duri）、苏西（As-Susi）、巴齐（Al-Bazzi）与古布勒（Qunbul）——内置官方奥斯曼体与摩洛哥穆罕默迪字体，附带麦地那 604 页码、卷（Juz）与分（Hizb）标注。
+- **支持 17 种界面语言：** English、العربية、Deutsch、Français、Español、Italiano、Nederlands、Türkçe、Русский、Українська、Bosanski、Bahasa Indonesia、Bahasa Melayu、中文、اردو、বাংলা 与 فارسی。
+- **精准搜索（无音符与带音符）：** 无需输入音符（甚至可直接输入拉丁字母或数字如 `ghafur`、`3alim`、`5alid`），也可按精确音符查找词尾，所有结果严格按经文顺序呈现。
+- **严格按经文顺序排列的笔记本：** 使用彩色分类、子分组与个人记忆笔记，始终按《古兰经》苏拉与节号顺序排列。
+- **背诵复习模式与测验：** 可隐藏苏拉名、页码、卷/分或整节经文（可选提示首词），记录测验成绩与连续学习天数。
+- **逐词对比与跨传述对比：** 自动高亮相似经文或不同传述间的细微差异。
+- **100% 私密、免费、离线：** 无广告、无追踪、无需注册账号。
+
+---
+
+## 方式 A — 手机（iPhone 与 Android）+ 电脑桌面应用（推荐 · 约 2 分钟 · 免费）
+
+### 第 1 步：创建你的个人副本
+1. 在 [github.com](https://github.com) 注册一个免费账号。
+2. 点击本页右上角的 **Fork**，再点击 **Create fork**。
+
+### 第 2 步：开启个人应用链接
+1. 在你自己的副本中点击 **Settings** → **Pages**。
+2. 在 **Source** 下选择 **«GitHub Actions»**。
+3. 点击顶部的 **Actions**；如果 **Deploy Tathbit to GitHub Pages** 未自动运行，请点开并点击 **Run workflow**。
+4. 等待 1–2 分钟出现绿色对勾后，你的专属应用链接（例如 `https://你的用户名.github.io/tathbit/`）即可使用！
+
+### 第 3 步：安装为独立应用
+- **iPhone / iPad：** 用 **Safari** 打开链接 → 点击**分享** → **“添加到主屏幕”**。
+- **Android：** 用 **Chrome** 打开链接 → 菜单（**⋮**）→ **“安装应用”**。
+- **电脑桌面应用（Windows / Mac）：** 用 **Chrome** 或 **Edge** 打开链接 → 点击地址栏右侧的**安装**图标，即可作为独立桌面应用运行！
+
+---
+
+## 方式 B — 仅电脑离线桌面应用（直接下载，无需 GitHub Pages）
+
+1. 点击本页右侧的 **Releases**，下载 **`Tathbit-PC-Offline.zip`**。
+2. 解压到本地任意文件夹。
+3. 双击对应启动文件：
+   - **Windows：** `Start-Tathbit-Windows.bat` *（直接以独立桌面应用窗口打开 Tathbit，无需安装额外软件）* —— 可选：双击 **`Create-Desktop-Shortcut-Windows.bat`** 在桌面创建快捷图标。
+   - **Mac：** `Start-Tathbit-Mac.command` *（首次运行请右键 → 打开）*。
+
+---
+
+## 电脑与手机自动同步（可选 · 约 30 秒）
+
+1. 在 Tathbit 中打开 **备份与设置** → **“1. 创建 GitHub Token”**。
+2. 在打开的 GitHub 页面点击 **“Generate token”** 并复制代码。
+3. 将代码粘贴到 Tathbit 中 → 点击 **连接并同步**。
+4. **配对手机：** 在电脑端点击 **二维码配对**，用手机扫描即可。
+
+> **数据保障：** 内置 **版本历史**（一键恢复旧版本，恢复前自动保存安全快照）及不依赖 GitHub 的 **手动 JSON 备份**。
+
+---
+
+<details>
+<summary><strong>开发者信息（本地运行与经文来源）</strong></summary>
+
+```bash
+npm install
+npm run dev
+npm run build
+npm test
+```
+
+8 种传述官方经文与字体来自麦地那**法赫德国王古兰经印制中心（KFGQPC）**，摩洛哥字体来自**穆罕默德六世基金会（Mushaf Al-Muhammadi）**，麦地那 604 页码结构数据来自 **Tanzil**。
+
+</details>

@@ -1,0 +1,32 @@
+{
+  "name": "tathbit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tathbit (تثبيت) — 100% local-first offline PWA for collecting, comparing, and memorizing Quranic Mutashabihat across eight canonical Riwayat.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:exe": "npm run build && node scripts/build-exe.mjs",
+    "preview": "vite preview",
+    "fetch-data": "node scripts/fetch-data.mjs",
+    "test:search": "node scripts/test-search.mjs",
+    "test:notebook": "node scripts/test-notebook.mjs",
+    "test": "node scripts/test-search.mjs && node scripts/test-notebook.mjs"
+  },
+  "dependencies": {
+    "jsqr": "^1.4.0",
+    "lucide-react": "^0.475.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}

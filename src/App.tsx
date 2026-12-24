@@ -1,0 +1,1610 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, Compass, Loader2 } from 'lucide-react';
+import type {
+  ActiveView,
+  BackupImportMode,
+  GistSyncConfig,
+  NotebookCategory,
+  NotebookSubgroup,
+  QuranVerse,
+  QuizSessionRecord,
+  RiwayaDataset,
+  RiwayaMeta,
+  SavedVerseEntry,
+  SearchFilterScope,
+  SearchHit,
+  SearchOptions,
+  TathbitSyncPayload,
+  UserSettings,
+} from './types/quran';
+import { formatNumber, formatTemplate, isRtlLanguage, translations } from './i18n';
+import {
+  clearAllQuizSessions,
+  DEFAULT_SETTINGS,
+  deleteCategoryCascade,
+  deleteQuizSession,
+  deleteRiwayaFromDb,
+  deleteSavedEntry,
+  deleteSubgroupCascade,
+  factoryResetAllStorage,
+  getAllCategories,
+  getAllCustomRiwayat,
+  getAllQuizSessions,
+  getAllSavedEntries,
+  getAllSubgroups,
+  getLegacyCollections,
+  getMetaFlag,
+  listCachedRiwayatMeta,
+  loadSettings,
+  putCategoriesBatch,
+  putCategory,
+  putSavedEntriesBatch,
+  putSavedEntry,
+  putSubgroup,
+  replaceAllNotebookData,
+  saveQuizSession,
+  saveRiwayaToDb,
+  saveSettings,
+  setMetaFlag,
+} from './storage/db';
+import {
+  fetchRiwayatManifest,
+  loadRiwayaDataset,
+  parseImportedRiwayaJson,
+} from './data/riwayatRegistry';
+import { DeterministicQuranSearchIndex } from './search/searchEngine';
+import { isLatinQuery, resolveLatinPhrase } from './search/latinTransliteration';
+import {
+  addVersesWithDuplicateGuard,
+  applyBackupImport,
+  buildBackupPayload,
+  createDefaultCategories,
+  getCategoryDisplayName,
+  makeDuplicateKey,
+  sortEntriesCanonically,
+} from './notebook/notebookLogic';
+import { CURATED_THEMES } from './styles/themes';
+import { Header } from './components/Header';
+import { AppSidebar } from './components/AppSidebar';
+import { MobileBottomNav } from './components/MobileBottomNav';
+import { SearchToolbar } from './components/SearchToolbar';
+import { ResultCard, type AssignedCategoryBadge } from './components/ResultCard';
+import { BulkSelectionBar } from './components/BulkSelectionBar';
+import { AssignVerseModal } from './components/AssignVerseModal';
+import { RiwayatManagerModal } from './components/RiwayatManagerModal';
+import { NotebookView } from './components/NotebookView';
+import { CategoryEditorModal } from './components/CategoryEditorModal';
+import { SubgroupEditorModal } from './components/SubgroupEditorModal';
+import { BackupModal } from './components/BackupModal';
+import { HelpTutorialModal } from './components/HelpTutorialModal';
+import { PersonalSpaceModal } from './components/PersonalSpaceModal';
+import { TutorialOverlay } from './components/TutorialOverlay';
+import {
+  connectGistSync,
+  loadGistConfig,
+  loadLocalSyncMeta,
+  pullGistPayload,
+  pushGistPayload,
+  saveGistConfig,
+  saveLocalSyncMeta,
+  type LocalSyncMeta,
+} from './sync/githubGistSync';
+import { buildRestoredSyncPayload, mergeSyncPayloads } from './sync/syncMerge';
+import { CompareVersesModal } from './components/CompareVersesModal';
+import { QuranBrowserView } from './components/QuranBrowserView';
+import { QuizView } from './components/QuizView';
+
+const EMPTY_SCOPE: SearchFilterScope = {
+  surahs: [],
+  juzFrom: null,
+  juzTo: null,
+  hizbFrom: null,
+  hizbTo: null,
+  pageFrom: null,
+  pageTo: null,
+};
+
+const INITIAL_SEARCH_OPTIONS: SearchOptions = {
+  mode: 'tolerant',
+  matchPosition: 'contains',
+  normalizeTaMarbuta: true,
+  normalizeAlifMaqsura: true,
+  scope: EMPTY_SCOPE,
+};
+
+const PAGE_SIZE = 60;
+
+export function App() {
+  const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const [activeView, setActiveView] = useState<ActiveView>('search');
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  const [riwayatList, setRiwayatList] = useState<RiwayaMeta[]>([]);
+  const [cachedIds, setCachedIds] = useState<Set<string>>(new Set());
+  const [activeDataset, setActiveDataset] = useState<RiwayaDataset | null>(null);
+  const [searchIndex, setSearchIndex] = useState<DeterministicQuranSearchIndex | null>(null);
+  const [loadingRiwaya, setLoadingRiwaya] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Search state
+  const [query, setQuery] = useState('');
+  const [selectedLatinArabic, setSelectedLatinArabic] = useState<string | null>(null);
+  const [searchOptions, setSearchOptions] = useState<SearchOptions>(INITIAL_SEARCH_OPTIONS);
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
+  const [selectedVerseIds, setSelectedVerseIds] = useState<Set<string>>(new Set());
+
+  // Notebook & Quiz History state (auto-persisted in IndexedDB)
+  const [categories, setCategories] = useState<NotebookCategory[]>([]);
+  const [subgroups, setSubgroups] = useState<NotebookSubgroup[]>([]);
+  const [savedEntries, setSavedEntries] = useState<SavedVerseEntry[]>([]);
+  const [quizSessions, setQuizSessions] = useState<QuizSessionRecord[]>([]);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | 'ALL'>('ALL');
+  const [selectedSubgroupFilter, setSelectedSubgroupFilter] = useState<'ALL' | 'NONE' | string>('ALL');
+
+  // Modals, Tour, GitHub Gist Sync & Toast
+  const [managerOpen, setManagerOpen] = useState(false);
+  const [backupOpen, setBackupOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [personalSpaceOpen, setPersonalSpaceOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+
+  const [gistConfig, setGistConfig] = useState<GistSyncConfig | null>(() => loadGistConfig());
+  const [syncMeta, setSyncMeta] = useState<LocalSyncMeta>(() => loadLocalSyncMeta());
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [notebookHydrated, setNotebookHydrated] = useState(false);
+  const suppressNextAutoPushRef = useRef(true);
+  const startupPullDoneRef = useRef(false);
+  const [quickRiwayatVerse, setQuickRiwayatVerse] = useState<QuranVerse | null>(null);
+  const [pendingAssignHit, setPendingAssignHit] = useState<{
+    hit: SearchHit;
+    highlightedWordIndices?: number[];
+  } | null>(null);
+  const [categoryModalState, setCategoryModalState] = useState<{
+    open: boolean;
+    editing: NotebookCategory | null;
+  }>({ open: false, editing: null });
+  const [subgroupModalState, setSubgroupModalState] = useState<{
+    open: boolean;
+    categoryId: string;
+    editing: NotebookSubgroup | null;
+  }>({ open: false, categoryId: '', editing: null });
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const t = translations[settings.language];
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = window.setTimeout(() => setToastMessage(null), 4200);
+    return () => window.clearTimeout(timer);
+  }, [toastMessage]);
+
+  // Touch swipe gesture to slide open/close the mobile sidebar drawer from the screen edge
+  useEffect(() => {
+    let startX = 0;
+    let startY = 0;
+    let tracking = false;
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (window.innerWidth >= 768 || e.touches.length !== 1) return;
+      const touch = e.touches[0];
+      const rtl = isRtlLanguage(settings.language);
+      const fromEdge = rtl
+        ? touch.clientX >= window.innerWidth - 34
+        : touch.clientX <= 34;
+      if (mobileSidebarOpen || fromEdge) {
+        startX = touch.clientX;
+        startY = touch.clientY;
+        tracking = true;
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (!tracking || e.changedTouches.length !== 1) return;
+      tracking = false;
+      const touch = e.changedTouches[0];
+      const dx = touch.clientX - startX;
+      const dy = touch.clientY - startY;
+      if (Math.abs(dx) < 52 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      const rtl = isRtlLanguage(settings.language);
+      if (!mobileSidebarOpen) {
+        if ((!rtl && dx > 52) || (rtl && dx < -52)) {
+          setMobileSidebarOpen(true);
+        }
+      } else {
+        if ((!rtl && dx < -52) || (rtl && dx > 52)) {
+          setMobileSidebarOpen(false);
+        }
+      }
+    };
+
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    return () => {
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchend', onTouchEnd);
+    };
+  }, [mobileSidebarOpen, settings.language]);
+
+  // Apply language direction, theme, accent, card density, and typography CSS variables to <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    root.lang = settings.language;
+    root.dir = isRtlLanguage(settings.language) ? 'rtl' : 'ltr';
+    root.dataset.theme = settings.theme;
+    root.dataset.accent = settings.accentPreset;
+    root.dataset.density = settings.cardDensity;
+    root.style.setProperty('--ui-scale', String(settings.uiScale));
+    root.style.setProperty('--quran-font-size', `${settings.quranFontSize}px`);
+    root.style.setProperty('--quran-line-height', String(settings.quranLineHeight));
+
+    // Keep browser theme-color meta synced with active theme
+    const themeDef = CURATED_THEMES.find((th) => th.id === settings.theme);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme && themeDef) {
+      metaTheme.setAttribute('content', themeDef.swatchBg);
+    }
+
+    let fontStack = `'Amiri Quran', 'Scheherazade New', serif`;
+    if (settings.quranFontChoice === 'auto-kfgqpc') {
+      const activeFont = activeDataset?.meta.fontFamily || 'KFGQPC Hafs';
+      fontStack = `'${activeFont}', 'Amiri Quran', 'Scheherazade New', serif`;
+    } else if (settings.quranFontChoice === 'moroccan-muhammadi') {
+      fontStack = `'Moroccan Muhammadi', 'KFGQPC Warsh', 'Amiri Quran', serif`;
+    } else if (settings.quranFontChoice === 'scheherazade-new') {
+      fontStack = `'Scheherazade New', 'Amiri Quran', serif`;
+    }
+    root.style.setProperty('--quran-font-family', fontStack);
+  }, [settings, activeDataset]);
+
+  // Persist settings to IndexedDB + localStorage mirror
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    void saveSettings(settings);
+  }, [settings, settingsLoaded]);
+
+  const refreshCachedIds = useCallback(async () => {
+    const cached = await listCachedRiwayatMeta();
+    setCachedIds(new Set(cached.map((c) => c.id)));
+  }, []);
+
+  // Boot: load settings, manifest, custom Riwayat, and seed/load Notebook
+  useEffect(() => {
+    let cancelled = false;
+    async function boot() {
+      const [loadedSettings, manifest, customRiwayat, seededFlag] = await Promise.all([
+        loadSettings(),
+        fetchRiwayatManifest(),
+        getAllCustomRiwayat(),
+        getMetaFlag<boolean>('notebook_v2_seeded'),
+      ]);
+
+      let loadedCats = await getAllCategories();
+      const loadedSgs = await getAllSubgroups();
+      let loadedEntries = await getAllSavedEntries();
+      const loadedSessions = await getAllQuizSessions();
+
+      if (!seededFlag && loadedCats.length === 0) {
+        const defaults = createDefaultCategories();
+        await putCategoriesBatch(defaults);
+        loadedCats = defaults;
+
+        const legacy = await getLegacyCollections();
+        if (legacy.length > 0) {
+          const migratedCats: NotebookCategory[] = [];
+          const migratedEntries: SavedVerseEntry[] = [];
+          for (let i = 0; i < legacy.length; i++) {
+            const col = legacy[i];
+            const catId = `migrated-${col.id}`;
+            migratedCats.push({
+              id: catId,
+              nameEn: col.title,
+              nameAr: col.title,
+              descriptionEn: col.description,
+              descriptionAr: col.description,
+              color: col.color || '#059669',
+              icon: '★',
+              order: 8 + i,
+              createdAt: col.createdAt,
+              updatedAt: col.updatedAt,
+            });
+            for (const le of col.entries) {
+              migratedEntries.push({
+                id: le.id,
+                surah: le.surah,
+                ayah: le.ayah,
+                riwayaId: le.riwayaId,
+                verseTextSnapshot: le.verseText,
+                page: le.page,
+                juz: le.juz,
+                hizb: le.hizb,
+                hizbQuarter: le.hizbQuarter,
+                hafsRef: le.hafsRef,
+                categoryId: catId,
+                subgroupId: null,
+                note: le.note,
+                createdAt: le.addedAt,
+                updatedAt: le.addedAt,
+              });
+            }
+          }
+          await putCategoriesBatch(migratedCats);
+          await putSavedEntriesBatch(migratedEntries);
+          loadedCats = [...loadedCats, ...migratedCats];
+          loadedEntries = sortEntriesCanonically([...loadedEntries, ...migratedEntries]);
+        }
+
+        await setMetaFlag('notebook_v2_seeded', true);
+      }
+
+      if (cancelled) return;
+
+      const combinedMeta = [...manifest.riwayat, ...customRiwayat.map((d) => d.meta)];
+      setRiwayatList(combinedMeta);
+      setCategories(loadedCats);
+      setSubgroups(loadedSgs);
+      setSavedEntries(sortEntriesCanonically(loadedEntries));
+      setQuizSessions(loadedSessions);
+      setSettings(loadedSettings);
+      setSettingsLoaded(true);
+      setNotebookHydrated(true);
+      await refreshCachedIds();
+    }
+    boot().catch((err) => {
+      if (!cancelled) {
+        setLoadError(err instanceof Error ? err.message : String(err));
+        setLoadingRiwaya(false);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshCachedIds]);
+
+  // Load & index active Riwaya
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    let cancelled = false;
+
+    async function activate() {
+      setLoadingRiwaya(true);
+      setLoadError(null);
+      try {
+        const { dataset } = await loadRiwayaDataset(settings.activeRiwayaId);
+        if (cancelled) return;
+        const idx = new DeterministicQuranSearchIndex(dataset);
+        setActiveDataset(dataset);
+        setSearchIndex(idx);
+        await refreshCachedIds();
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : String(err));
+        }
+      } finally {
+        if (!cancelled) setLoadingRiwaya(false);
+      }
+    }
+    void activate();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.activeRiwayaId, settingsLoaded, refreshCachedIds]);
+
+  // Reset pagination & selection when search changes
+  useEffect(() => {
+    setVisibleLimit(PAGE_SIZE);
+    setSelectedVerseIds(new Set());
+  }, [query, selectedLatinArabic, searchOptions, settings.activeRiwayaId]);
+
+  useEffect(() => {
+    setSelectedLatinArabic(null);
+  }, [query]);
+
+  const activeVerseLookup = useMemo(() => {
+    const map = new Map<string, QuranVerse>();
+    for (const v of activeDataset?.verses ?? []) {
+      map.set(`${v.surah}:${v.ayah}`, v);
+    }
+    return map;
+  }, [activeDataset]);
+
+  const surahMap = useMemo(
+    () => new Map((activeDataset?.surahs ?? []).map((s) => [s.number, s])),
+    [activeDataset],
+  );
+
+  // Live Latin / Maghreb-Arabizi -> Arabic interpretation
+  const isLatinInput = useMemo(() => isLatinQuery(query), [query]);
+  const latinSuggestions = useMemo(() => {
+    if (!isLatinInput || !searchIndex) return [];
+    return resolveLatinPhrase(query, searchIndex.vocabulary, 6);
+  }, [isLatinInput, query, searchIndex]);
+
+  const effectiveSearchQuery = useMemo(() => {
+    if (!isLatinInput) return query.trim();
+    if (selectedLatinArabic) return selectedLatinArabic;
+    return latinSuggestions[0]?.arabicQuery ?? '';
+  }, [isLatinInput, query, selectedLatinArabic, latinSuggestions]);
+
+  const searchResult = useMemo(() => {
+    if (!searchIndex || !effectiveSearchQuery) return null;
+    return searchIndex.search(effectiveSearchQuery, searchOptions);
+  }, [searchIndex, effectiveSearchQuery, searchOptions]);
+
+  const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+  const subgroupMap = useMemo(() => new Map(subgroups.map((s) => [s.id, s])), [subgroups]);
+
+  const assignedByVerseKey = useMemo(() => {
+    const map = new Map<string, AssignedCategoryBadge[]>();
+    for (const e of savedEntries) {
+      const cat = categoryMap.get(e.categoryId);
+      if (!cat) continue;
+      const key = `${e.surah}:${e.ayah}`;
+      const list = map.get(key) ?? [];
+      list.push({
+        entryId: e.id,
+        category: cat,
+        subgroup: e.subgroupId ? subgroupMap.get(e.subgroupId) : undefined,
+      });
+      map.set(key, list);
+    }
+    return map;
+  }, [savedEntries, categoryMap, subgroupMap]);
+
+  const unassignedHitIds = useMemo(() => {
+    if (!searchResult) return [];
+    return searchResult.hits
+      .filter((h) => !assignedByVerseKey.has(`${h.verse.surah}:${h.verse.ayah}`))
+      .map((h) => h.verse.id);
+  }, [searchResult, assignedByVerseKey]);
+
+  const updateSettings = useCallback((patch: Partial<UserSettings>) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const resetTypography = useCallback(() => {
+    setSettings((prev) => ({
+      ...prev,
+      quranFontSize: DEFAULT_SETTINGS.quranFontSize,
+      quranLineHeight: DEFAULT_SETTINGS.quranLineHeight,
+      quranFontChoice: DEFAULT_SETTINGS.quranFontChoice,
+      uiScale: DEFAULT_SETTINGS.uiScale,
+      cardDensity: DEFAULT_SETTINGS.cardDensity,
+    }));
+  }, []);
+
+  // === Riwayat Manager Handlers ===
+
+  const handleReloadRiwaya = async (id: string) => {
+    const { dataset } = await loadRiwayaDataset(id, { forceReload: true });
+    if (id === settings.activeRiwayaId) {
+      setActiveDataset(dataset);
+      setSearchIndex(new DeterministicQuranSearchIndex(dataset));
+    }
+    await refreshCachedIds();
+  };
+
+  const handleCacheAllRiwayat = async () => {
+    for (const r of riwayatList) {
+      if (r.isBuiltIn) await loadRiwayaDataset(r.id);
+    }
+    await refreshCachedIds();
+  };
+
+  const handleImportRiwaya = async (file: File) => {
+    const raw = JSON.parse(await file.text()) as unknown;
+    const fallbackSurahs = activeDataset?.surahs ?? [];
+    const { dataset, report } = parseImportedRiwayaJson(raw, file.name, fallbackSurahs);
+    if (!report.valid) throw new Error(report.errors.join(' | '));
+    await saveRiwayaToDb(dataset);
+    setRiwayatList((prev) => [...prev.filter((r) => r.id !== dataset.meta.id), dataset.meta]);
+    await refreshCachedIds();
+    return { name: dataset.meta.nameEn, count: dataset.verses.length };
+  };
+
+  const handleDeleteCustomRiwaya = async (id: string) => {
+    await deleteRiwayaFromDb(id);
+    setRiwayatList((prev) => prev.filter((r) => r.id !== id));
+    if (settings.activeRiwayaId === id) updateSettings({ activeRiwayaId: 'hafs' });
+    await refreshCachedIds();
+  };
+
+  // === Search -> Select -> Assign Handlers ===
+
+  const formatTargetLabel = useCallback(
+    (categoryId: string, subgroupId: string | null) => {
+      const cat = categoryMap.get(categoryId);
+      const sg = subgroupId ? subgroupMap.get(subgroupId) : undefined;
+      const catName = cat ? getCategoryDisplayName(cat, settings.language) : categoryId;
+      return sg ? `${catName} › ${sg.name}` : catName;
+    },
+    [categoryMap, subgroupMap, settings.language],
+  );
+
+  const announceAssignment = useCallback(
+    (addedCount: number, skippedCount: number, categoryId: string, subgroupId: string | null) => {
+      const target = formatTargetLabel(categoryId, subgroupId);
+      if (addedCount > 0 && skippedCount === 0) {
+        showToast(
+          formatTemplate(t.selection.toastAdded, {
+            added: formatNumber(addedCount, settings.language),
+            target,
+          }),
+        );
+      } else if (addedCount > 0 && skippedCount > 0) {
+        showToast(
+          formatTemplate(t.selection.toastAddedWithSkipped, {
+            added: formatNumber(addedCount, settings.language),
+            skipped: formatNumber(skippedCount, settings.language),
+            target,
+          }),
+        );
+      } else if (skippedCount > 0) {
+        showToast(
+          formatTemplate(t.selection.toastAllDuplicates, {
+            skipped: formatNumber(skippedCount, settings.language),
+            target,
+          }),
+        );
+      }
+    },
+    [formatTargetLabel, showToast, t.selection, settings.language],
+  );
+
+  const handleToggleSelectVerse = useCallback((verseId: string) => {
+    setSelectedVerseIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(verseId)) next.delete(verseId);
+      else next.add(verseId);
+      return next;
+    });
+  }, []);
+
+  const handleSelectAllHits = () => {
+    if (!searchResult) return;
+    setSelectedVerseIds(new Set(searchResult.hits.map((h) => h.verse.id)));
+  };
+
+  const handleSelectUnassignedHits = () => {
+    setSelectedVerseIds(new Set(unassignedHitIds));
+  };
+
+  const handleBulkAssign = async (categoryId: string, subgroupId: string | null) => {
+    if (!searchResult || selectedVerseIds.size === 0) return;
+    const chosenHits = searchResult.hits.filter((h) => selectedVerseIds.has(h.verse.id));
+    const res = addVersesWithDuplicateGuard(
+      savedEntries,
+      chosenHits.map((h) => ({
+        verse: h.verse,
+        riwayaId: settings.activeRiwayaId,
+        matchedTerm: effectiveSearchQuery || query.trim(),
+      })),
+      categoryId,
+      subgroupId,
+    );
+    if (res.addedEntries.length > 0) {
+      await putSavedEntriesBatch(res.addedEntries);
+      setSavedEntries(res.nextEntries);
+    }
+    setSelectedVerseIds(new Set());
+    announceAssignment(res.addedCount, res.skippedCount, categoryId, subgroupId);
+  };
+
+  const handleAssignSingleHit = async (
+    categoryId: string,
+    subgroupId: string | null,
+    note: string,
+    matchedTerm: string,
+  ) => {
+    if (!pendingAssignHit) return;
+    const res = addVersesWithDuplicateGuard(
+      savedEntries,
+      [
+        {
+          verse: pendingAssignHit.hit.verse,
+          riwayaId: settings.activeRiwayaId,
+          note,
+          matchedTerm,
+          highlightedWordIndices: pendingAssignHit.highlightedWordIndices,
+        },
+      ],
+      categoryId,
+      subgroupId,
+    );
+    if (res.addedEntries.length > 0) {
+      await putSavedEntriesBatch(res.addedEntries);
+      setSavedEntries(res.nextEntries);
+    }
+    announceAssignment(res.addedCount, res.skippedCount, categoryId, subgroupId);
+  };
+
+  const handleBulkAssignFromBrowser = async (
+    verses: Array<{ verse: QuranVerse; highlightedWordIndices: number[] }>,
+    categoryId: string,
+    subgroupId: string | null,
+  ) => {
+    const res = addVersesWithDuplicateGuard(
+      savedEntries,
+      verses.map((v) => ({
+        verse: v.verse,
+        riwayaId: settings.activeRiwayaId,
+        highlightedWordIndices: v.highlightedWordIndices,
+      })),
+      categoryId,
+      subgroupId,
+    );
+    if (res.addedEntries.length > 0) {
+      await putSavedEntriesBatch(res.addedEntries);
+      setSavedEntries(res.nextEntries);
+    }
+    announceAssignment(res.addedCount, res.skippedCount, categoryId, subgroupId);
+  };
+
+  const handleUpdateEntryHighlights = async (entryId: string, indices: number[]) => {
+    const target = savedEntries.find((e) => e.id === entryId);
+    if (!target) return;
+    const updated: SavedVerseEntry = {
+      ...target,
+      highlightedWordIndices: indices,
+      updatedAt: Date.now(),
+    };
+    setSavedEntries((prev) => prev.map((e) => (e.id === entryId ? updated : e)));
+    await putSavedEntry(updated);
+  };
+
+  const handleSaveQuizSession = async (session: QuizSessionRecord) => {
+    await saveQuizSession(session);
+    setQuizSessions((prev) => [session, ...prev]);
+    showToast(
+      formatTemplate(t.quiz.sessionSavedToast, {
+        correct: formatNumber(session.knownCount, settings.language),
+        total: formatNumber(session.totalAnswered, settings.language),
+        pct: formatNumber(session.accuracyPct, settings.language),
+      }),
+    );
+  };
+
+  const handleDeleteQuizSession = async (id: string) => {
+    await deleteQuizSession(id);
+    const delTs = Date.now();
+    setSyncMeta((prev) => {
+      const next: LocalSyncMeta = {
+        ...prev,
+        tombstones: {
+          ...prev.tombstones,
+          quizSessions: { ...prev.tombstones.quizSessions, [id]: delTs },
+        },
+      };
+      saveLocalSyncMeta(next);
+      return next;
+    });
+    setQuizSessions((prev) => prev.filter((s) => s.id !== id));
+  };
+
+  const handleClearQuizSessions = async () => {
+    const idsToDelete = quizSessions.map((s) => s.id);
+    await clearAllQuizSessions();
+    if (idsToDelete.length > 0) {
+      const delTs = Date.now();
+      setSyncMeta((prev) => {
+        const nextSessions = { ...prev.tombstones.quizSessions };
+        for (const id of idsToDelete) nextSessions[id] = delTs;
+        const next: LocalSyncMeta = {
+          ...prev,
+          tombstones: {
+            ...prev.tombstones,
+            quizSessions: nextSessions,
+          },
+        };
+        saveLocalSyncMeta(next);
+        return next;
+      });
+    }
+    setQuizSessions([]);
+  };
+
+  // === Category & Subgroup CRUD + Notes ===
+
+  const handleSaveCategory = async (data: {
+    nameEn: string;
+    nameAr: string;
+    descriptionEn: string;
+    descriptionAr: string;
+    color: string;
+    icon: string;
+  }) => {
+    const now = Date.now();
+    if (categoryModalState.editing) {
+      const updated: NotebookCategory = {
+        ...categoryModalState.editing,
+        ...data,
+        updatedAt: now,
+      };
+      await putCategory(updated);
+      setCategories((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    } else {
+      const maxOrder = categories.reduce((m, c) => Math.max(m, c.order), 0);
+      const created: NotebookCategory = {
+        id: `cat-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        isDefault: false,
+        ...data,
+        order: maxOrder + 1,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await putCategory(created);
+      setCategories((prev) => [...prev, created]);
+      setSelectedCategoryId(created.id);
+      setSelectedSubgroupFilter('ALL');
+      setActiveView('notebook');
+    }
+  };
+
+  const handleUpdateCategoryNote = async (categoryId: string, note: string) => {
+    const target = categories.find((c) => c.id === categoryId);
+    if (!target) return;
+    const updated: NotebookCategory = { ...target, note, updatedAt: Date.now() };
+    setCategories((prev) => prev.map((c) => (c.id === categoryId ? updated : c)));
+    await putCategory(updated);
+  };
+
+  const handleDeleteCategory = async (cat: NotebookCategory) => {
+    const sgCount = subgroups.filter((s) => s.categoryId === cat.id).length;
+    const enCount = savedEntries.filter((e) => e.categoryId === cat.id).length;
+    const confirmText = formatTemplate(t.notebook.deleteCategoryConfirm, {
+      name: getCategoryDisplayName(cat, settings.language),
+      subgroups: formatNumber(sgCount, settings.language),
+      entries: formatNumber(enCount, settings.language),
+    });
+    if (!window.confirm(confirmText)) return;
+
+    await deleteCategoryCascade(cat.id);
+    const delTs = Date.now();
+    const deletedSgIds = subgroups.filter((s) => s.categoryId === cat.id).map((s) => s.id);
+    const deletedEntryIds = savedEntries.filter((e) => e.categoryId === cat.id).map((e) => e.id);
+    setSyncMeta((prev) => {
+      const next: LocalSyncMeta = {
+        ...prev,
+        tombstones: {
+          ...prev.tombstones,
+          categories: { ...prev.tombstones.categories, [cat.id]: delTs },
+          subgroups: {
+            ...prev.tombstones.subgroups,
+            ...Object.fromEntries(deletedSgIds.map((id) => [id, delTs])),
+          },
+          entries: {
+            ...prev.tombstones.entries,
+            ...Object.fromEntries(deletedEntryIds.map((id) => [id, delTs])),
+          },
+        },
+      };
+      saveLocalSyncMeta(next);
+      return next;
+    });
+    setCategories((prev) => prev.filter((c) => c.id !== cat.id));
+    setSubgroups((prev) => prev.filter((s) => s.categoryId !== cat.id));
+    setSavedEntries((prev) => prev.filter((e) => e.categoryId !== cat.id));
+    if (selectedCategoryId === cat.id) {
+      setSelectedCategoryId('ALL');
+      setSelectedSubgroupFilter('ALL');
+    }
+  };
+
+  const handleRestoreDefaultCategories = async () => {
+    const defaults = createDefaultCategories();
+    const existingIds = new Set(categories.map((c) => c.id));
+    const missing = defaults.filter((d) => !existingIds.has(d.id));
+    if (missing.length === 0) return;
+    await putCategoriesBatch(missing);
+    setCategories((prev) => [...prev, ...missing].sort((a, b) => a.order - b.order));
+  };
+
+  const handleQuickCreateSubgroup = async (categoryId: string, name: string) => {
+    const now = Date.now();
+    const sg: NotebookSubgroup = {
+      id: `sg-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      categoryId,
+      name,
+      description: '',
+      createdAt: now,
+      updatedAt: now,
+    };
+    await putSubgroup(sg);
+    setSubgroups((prev) => [...prev, sg]);
+    return sg;
+  };
+
+  const handleSaveSubgroup = async (name: string, description: string) => {
+    const now = Date.now();
+    if (subgroupModalState.editing) {
+      const updated: NotebookSubgroup = {
+        ...subgroupModalState.editing,
+        name,
+        description,
+        updatedAt: now,
+      };
+      await putSubgroup(updated);
+      setSubgroups((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    } else {
+      const created: NotebookSubgroup = {
+        id: `sg-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        categoryId: subgroupModalState.categoryId,
+        name,
+        description,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await putSubgroup(created);
+      setSubgroups((prev) => [...prev, created]);
+      setSelectedSubgroupFilter(created.id);
+    }
+  };
+
+  const handleUpdateSubgroupNote = async (subgroupId: string, note: string) => {
+    const target = subgroups.find((s) => s.id === subgroupId);
+    if (!target) return;
+    const updated: NotebookSubgroup = { ...target, note, updatedAt: Date.now() };
+    setSubgroups((prev) => prev.map((s) => (s.id === subgroupId ? updated : s)));
+    await putSubgroup(updated);
+  };
+
+  const handleDeleteSubgroup = async (sg: NotebookSubgroup) => {
+    const confirmText = formatTemplate(t.notebook.deleteSubgroupConfirm, { name: sg.name });
+    if (!window.confirm(confirmText)) return;
+    await deleteSubgroupCascade(sg.id, false);
+    const delTs = Date.now();
+    setSyncMeta((prev) => {
+      const next: LocalSyncMeta = {
+        ...prev,
+        tombstones: {
+          ...prev.tombstones,
+          subgroups: { ...prev.tombstones.subgroups, [sg.id]: delTs },
+        },
+      };
+      saveLocalSyncMeta(next);
+      return next;
+    });
+    setSubgroups((prev) => prev.filter((s) => s.id !== sg.id));
+    setSavedEntries((prev) =>
+      prev.map((e) => (e.subgroupId === sg.id ? { ...e, subgroupId: null, updatedAt: Date.now() } : e)),
+    );
+    if (selectedSubgroupFilter === sg.id) setSelectedSubgroupFilter('ALL');
+  };
+
+  // === Entry Updates ===
+
+  const handleUpdateEntryNote = async (entryId: string, note: string) => {
+    const target = savedEntries.find((e) => e.id === entryId);
+    if (!target) return;
+    const updated: SavedVerseEntry = { ...target, note, updatedAt: Date.now() };
+    setSavedEntries((prev) => prev.map((e) => (e.id === entryId ? updated : e)));
+    await putSavedEntry(updated);
+  };
+
+  const handleMoveEntry = async (
+    entryId: string,
+    targetCategoryId: string,
+    targetSubgroupId: string | null,
+  ) => {
+    const target = savedEntries.find((e) => e.id === entryId);
+    if (!target) return;
+    if (target.categoryId === targetCategoryId && target.subgroupId === targetSubgroupId) return;
+
+    const targetKey = makeDuplicateKey(target.surah, target.ayah, targetCategoryId, targetSubgroupId);
+    const hasDup = savedEntries.some(
+      (e) =>
+        e.id !== entryId &&
+        makeDuplicateKey(e.surah, e.ayah, e.categoryId, e.subgroupId) === targetKey,
+    );
+    if (hasDup) {
+      announceAssignment(0, 1, targetCategoryId, targetSubgroupId);
+      return;
+    }
+
+    const updated: SavedVerseEntry = {
+      ...target,
+      categoryId: targetCategoryId,
+      subgroupId: targetSubgroupId,
+      updatedAt: Date.now(),
+    };
+    await putSavedEntry(updated);
+    setSavedEntries((prev) =>
+      sortEntriesCanonically(prev.map((e) => (e.id === entryId ? updated : e))),
+    );
+  };
+
+  const handleDeleteEntry = async (entryId: string) => {
+    await deleteSavedEntry(entryId);
+    const delTs = Date.now();
+    setSyncMeta((prev) => {
+      const next: LocalSyncMeta = {
+        ...prev,
+        tombstones: {
+          ...prev.tombstones,
+          entries: { ...prev.tombstones.entries, [entryId]: delTs },
+        },
+      };
+      saveLocalSyncMeta(next);
+      return next;
+    });
+    setSavedEntries((prev) => prev.filter((e) => e.id !== entryId));
+  };
+
+  // === Backup Export & Import ===
+
+  const handleExportBackup = () => {
+    const payload = buildBackupPayload(categories, subgroups, savedEntries);
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tathbit-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportBackup = async (file: File, mode: BackupImportMode) => {
+    const raw = JSON.parse(await file.text()) as unknown;
+    const result = applyBackupImport(raw, mode, {
+      categories,
+      subgroups,
+      entries: savedEntries,
+    });
+    await replaceAllNotebookData(result.categories, result.subgroups, result.entries);
+    setCategories(result.categories);
+    setSubgroups(result.subgroups);
+    setSavedEntries(result.entries);
+    return result.stats;
+  };
+
+  // === 100% Client-Side GitHub Gist Sync (Smart Merge, Tombstones, Auto-Pull/Push & Version Restore) ===
+
+  const buildCurrentSyncPayload = useCallback(
+    (metaOverride?: LocalSyncMeta): TathbitSyncPayload => {
+      const m = metaOverride ?? syncMeta;
+      return {
+        schemaVersion: 3,
+        app: 'Tathbit',
+        updatedAt: Date.now(),
+        restoreEpoch: m.restoreEpoch,
+        categories: [...categories].sort((a, b) => a.order - b.order || a.createdAt - b.createdAt),
+        subgroups: [...subgroups].sort((a, b) => a.createdAt - b.createdAt),
+        entries: sortEntriesCanonically(savedEntries),
+        quizSessions: [...quizSessions].sort((a, b) => b.timestamp - a.timestamp),
+        tombstones: m.tombstones,
+      };
+    },
+    [categories, subgroups, savedEntries, quizSessions, syncMeta],
+  );
+
+  const applyMergedPayloadLocally = useCallback(async (merged: TathbitSyncPayload) => {
+    suppressNextAutoPushRef.current = true;
+    await replaceAllNotebookData(merged.categories, merged.subgroups, merged.entries);
+    await clearAllQuizSessions();
+    for (const s of merged.quizSessions) {
+      await saveQuizSession(s);
+    }
+    setCategories(merged.categories);
+    setSubgroups(merged.subgroups);
+    setSavedEntries(merged.entries);
+    setQuizSessions(merged.quizSessions);
+    const nextMeta: LocalSyncMeta = {
+      restoreEpoch: merged.restoreEpoch,
+      tombstones: merged.tombstones,
+      pendingPush: false,
+    };
+    saveLocalSyncMeta(nextMeta);
+    setSyncMeta(nextMeta);
+  }, []);
+
+  const performGistSync = useCallback(
+    async (activeCfg: GistSyncConfig, silent = false) => {
+      if (!activeCfg.gistId) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const queued: LocalSyncMeta = { ...syncMeta, pendingPush: true };
+        saveLocalSyncMeta(queued);
+        setSyncMeta(queued);
+        if (!silent) throw new Error(t.sync.pendingOffline);
+        return;
+      }
+
+      setSyncBusy(true);
+      try {
+        const localPayload = buildCurrentSyncPayload();
+        const remote = await pullGistPayload(activeCfg.token, activeCfg.gistId);
+        const merged = remote
+          ? mergeSyncPayloads(localPayload, remote.payload)
+          : localPayload;
+
+        await applyMergedPayloadLocally(merged);
+        await pushGistPayload(activeCfg.token, activeCfg.gistId, merged);
+
+        const updatedCfg: GistSyncConfig = { ...activeCfg, lastSyncedAt: Date.now() };
+        saveGistConfig(updatedCfg);
+        setGistConfig(updatedCfg);
+      } catch (err) {
+        const queued: LocalSyncMeta = { ...syncMeta, pendingPush: true };
+        saveLocalSyncMeta(queued);
+        setSyncMeta(queued);
+        if (!silent) throw err;
+      } finally {
+        setSyncBusy(false);
+      }
+    },
+    [applyMergedPayloadLocally, buildCurrentSyncPayload, syncMeta, t.sync.pendingOffline],
+  );
+
+  const handleConnectGistToken = async (rawToken: string) => {
+    setSyncBusy(true);
+    try {
+      const localPayload = buildCurrentSyncPayload();
+      const { config, remotePayload } = await connectGistSync(rawToken, localPayload);
+      const merged = remotePayload
+        ? mergeSyncPayloads(localPayload, remotePayload)
+        : localPayload;
+
+      await applyMergedPayloadLocally(merged);
+      if (config.gistId) {
+        await pushGistPayload(config.token, config.gistId, merged);
+      }
+      const finalCfg: GistSyncConfig = { ...config, lastSyncedAt: Date.now() };
+      saveGistConfig(finalCfg);
+      setGistConfig(finalCfg);
+      showToast(t.sync.connectedToast);
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handleSyncGistNow = async () => {
+    if (!gistConfig) return;
+    await performGistSync(gistConfig, false);
+  };
+
+  const handleDisconnectGist = () => {
+    saveGistConfig(null);
+    setGistConfig(null);
+  };
+
+  const handleRestoreGistRevision = async (revisionPayload: TathbitSyncPayload, sha: string) => {
+    if (!gistConfig?.gistId) return;
+    setSyncBusy(true);
+    try {
+      // 1. Save safety snapshot of current state to the Gist before restoring
+      const currentSnapshot = buildCurrentSyncPayload();
+      await pushGistPayload(gistConfig.token, gistConfig.gistId, currentSnapshot);
+
+      // 2. Build restored payload with bumped restoreEpoch + refreshed updatedAt so other devices adopt it
+      const maxEpoch = Math.max(syncMeta.restoreEpoch, revisionPayload.restoreEpoch ?? 0);
+      const restored = buildRestoredSyncPayload(revisionPayload, maxEpoch);
+
+      await applyMergedPayloadLocally(restored);
+      await pushGistPayload(gistConfig.token, gistConfig.gistId, restored);
+
+      const updatedCfg: GistSyncConfig = { ...gistConfig, lastSyncedAt: Date.now() };
+      saveGistConfig(updatedCfg);
+      setGistConfig(updatedCfg);
+      showToast(formatTemplate(t.sync.restoreSuccess, { sha: sha.slice(0, 7) }));
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  // Auto-pull on startup when connected & online
+  useEffect(() => {
+    if (!notebookHydrated || !gistConfig?.gistId || startupPullDoneRef.current) return;
+    startupPullDoneRef.current = true;
+    void performGistSync(gistConfig, true);
+  }, [notebookHydrated, gistConfig, performGistSync]);
+
+  // Debounced auto-push (~2.5s) after local notebook/quiz changes
+  useEffect(() => {
+    if (!notebookHydrated || !gistConfig?.gistId) return;
+    if (suppressNextAutoPushRef.current) {
+      suppressNextAutoPushRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void performGistSync(gistConfig, true);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categories, subgroups, savedEntries, quizSessions, notebookHydrated, gistConfig?.gistId]);
+
+  // Retry pending offline push automatically when internet returns
+  useEffect(() => {
+    const onOnline = () => {
+      const cfg = loadGistConfig();
+      const meta = loadLocalSyncMeta();
+      if (cfg?.gistId && meta.pendingPush) {
+        void performGistSync(cfg, true);
+      }
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [performGistSync]);
+
+  const handleResetNotebook = async () => {
+    const cleanDefaults = createDefaultCategories();
+    await replaceAllNotebookData(cleanDefaults, [], []);
+    setCategories(cleanDefaults);
+    setSubgroups([]);
+    setSavedEntries([]);
+    setSelectedCategoryId('ALL');
+    setSelectedSubgroupFilter('ALL');
+  };
+
+  const handleFullFactoryReset = async () => {
+    await factoryResetAllStorage();
+    window.location.reload();
+  };
+
+  const visibleHits = searchResult ? searchResult.hits.slice(0, visibleLimit) : [];
+  const remainingCount = searchResult ? Math.max(0, searchResult.hits.length - visibleLimit) : 0;
+
+  return (
+    <div className="app-shell">
+      <Header
+        settings={settings}
+        t={t}
+        riwayatList={riwayatList}
+        onSelectRiwaya={(id) => updateSettings({ activeRiwayaId: id })}
+        onUpdateSettings={updateSettings}
+        onResetTypography={resetTypography}
+        onOpenHelp={() => setHelpOpen(true)}
+        onOpenPersonalSpace={() => setPersonalSpaceOpen(true)}
+        onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+      />
+
+      {toastMessage && (
+        <div className="toast-banner no-print" role="status" aria-live="polite">
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      <div className="app-body-frame">
+        {/* Persistent Desktop Sidebar (Left in EN/LTR, Right in AR/RTL) + Slide-over Mobile Drawer */}
+        <AppSidebar
+          activeView={activeView}
+          categories={categories}
+          subgroups={subgroups}
+          entries={savedEntries}
+          selectedCategoryId={selectedCategoryId}
+          selectedSubgroupFilter={selectedSubgroupFilter}
+          mobileOpen={mobileSidebarOpen}
+          lang={settings.language}
+          t={t}
+          onSelectSearch={() => setActiveView('search')}
+          onSelectBrowse={() => setActiveView('browse')}
+          onSelectQuiz={() => setActiveView('quiz')}
+          onSelectNotebookCategory={(catId, sgFilter = 'ALL') => {
+            setSelectedCategoryId(catId);
+            setSelectedSubgroupFilter(sgFilter);
+            setActiveView('notebook');
+          }}
+          onOpenNewCategory={() => setCategoryModalState({ open: true, editing: null })}
+          onOpenEditCategory={(cat) => setCategoryModalState({ open: true, editing: cat })}
+          onDeleteCategory={handleDeleteCategory}
+          onRestoreDefaultCategories={handleRestoreDefaultCategories}
+          onOpenRiwayatManager={() => setManagerOpen(true)}
+          onOpenBackup={() => setBackupOpen(true)}
+          onOpenHelp={() => setHelpOpen(true)}
+          onCloseMobile={() => setMobileSidebarOpen(false)}
+        />
+
+        {/* Primary Workspace Content */}
+        <main className="app-main-content">
+          {activeView === 'search' ? (
+            <div className="search-workspace">
+              <SearchToolbar
+                query={query}
+                isLatinInput={isLatinInput}
+                latinSuggestions={latinSuggestions}
+                activeArabicQuery={effectiveSearchQuery}
+                options={searchOptions}
+                preferredFilterUnits={settings.preferredFilterUnits}
+                surahs={activeDataset?.surahs ?? []}
+                lang={settings.language}
+                t={t}
+                onQueryChange={setQuery}
+                onSelectLatinSuggestion={(arQuery) => setSelectedLatinArabic(arQuery)}
+                onOptionsChange={(patch) => setSearchOptions((prev) => ({ ...prev, ...patch }))}
+                onScopeChange={(patch) =>
+                  setSearchOptions((prev) => ({
+                    ...prev,
+                    scope: { ...prev.scope, ...patch },
+                  }))
+                }
+                onClearScope={() =>
+                  setSearchOptions((prev) => ({
+                    ...prev,
+                    scope: EMPTY_SCOPE,
+                  }))
+                }
+                onChangePreferredFilterUnits={(units) =>
+                  updateSettings({ preferredFilterUnits: units })
+                }
+              />
+
+              {loadingRiwaya ? (
+                <div className="state-card">
+                  <Loader2 size={28} style={{ animation: 'spin 1s linear infinite', color: 'var(--accent)' }} />
+                  <h2>{t.app.loadingRiwaya}</h2>
+                </div>
+              ) : loadError ? (
+                <div className="state-card">
+                  <h2 style={{ color: 'var(--danger)' }}>{t.app.riwayaLoadError}</h2>
+                  <p>{loadError}</p>
+                </div>
+              ) : !query.trim() ? (
+                <div className="state-card editorial-welcome">
+                  <div className="editorial-ornament" aria-hidden="true">❖</div>
+                  <BookOpen size={32} style={{ color: 'var(--accent)' }} />
+                  <h2>{t.search.noQueryTitle}</h2>
+                  <p>{t.search.noQueryDesc}</p>
+                  {activeDataset && (
+                    <p style={{ marginTop: '0.85rem', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                      {settings.language === 'ar' ? activeDataset.meta.nameAr : activeDataset.meta.nameEn} ·{' '}
+                      {formatTemplate(t.riwayatManager.verses, {
+                        count: formatNumber(activeDataset.verses.length, settings.language),
+                      })}{' '}
+                      ·{' '}
+                      {formatTemplate(t.riwayatManager.surahs, {
+                        count: formatNumber(activeDataset.surahs.length, settings.language),
+                      })}
+                    </p>
+                  )}
+                </div>
+              ) : searchResult && searchResult.totalVerses === 0 ? (
+                <div className="state-card">
+                  <Compass size={32} style={{ color: 'var(--text-muted)' }} />
+                  <h2>{t.search.noResultsTitle}</h2>
+                  <p>{t.search.noResultsDesc}</p>
+                </div>
+              ) : searchResult && activeDataset ? (
+                <>
+                  <div className="results-header-bar">
+                    <div className="results-stats">
+                      {formatTemplate(t.search.resultsSummary, {
+                        verses: formatNumber(searchResult.totalVerses, settings.language),
+                        occurrences: formatNumber(searchResult.totalOccurrences, settings.language),
+                        ms: formatNumber(searchResult.elapsedMs, settings.language),
+                      })}
+                    </div>
+                    <div className="results-order-badge">{t.search.canonicalOrder}</div>
+                  </div>
+
+                  <BulkSelectionBar
+                    totalHits={searchResult.hits.length}
+                    selectedCount={selectedVerseIds.size}
+                    unassignedCount={unassignedHitIds.length}
+                    categories={categories}
+                    subgroups={subgroups}
+                    lang={settings.language}
+                    t={t}
+                    onSelectAll={handleSelectAllHits}
+                    onSelectUnassigned={handleSelectUnassignedHits}
+                    onClearSelection={() => setSelectedVerseIds(new Set())}
+                    onBulkAssign={handleBulkAssign}
+                  />
+
+                  <div className="results-list">
+                    {visibleHits.map((hit) => (
+                      <ResultCard
+                        key={hit.verse.id}
+                        hit={hit}
+                        riwaya={activeDataset.meta}
+                        verseLookup={activeVerseLookup}
+                        lang={settings.language}
+                        t={t}
+                        selected={selectedVerseIds.has(hit.verse.id)}
+                        assignedBadges={assignedByVerseKey.get(`${hit.verse.surah}:${hit.verse.ayah}`) ?? []}
+                        onToggleSelect={handleToggleSelectVerse}
+                        onAssignClick={(h) => setPendingAssignHit({ hit: h })}
+                        onCompareRiwayat={(v) => setQuickRiwayatVerse(v)}
+                        onBadgeClick={(catId, sgId) => {
+                          setSelectedCategoryId(catId);
+                          setSelectedSubgroupFilter(sgId ?? 'ALL');
+                          setActiveView('notebook');
+                        }}
+                      />
+                    ))}
+                  </div>
+
+                  {remainingCount > 0 && (
+                    <div className="load-more-wrap">
+                      <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                        {formatTemplate(t.search.showingCount, {
+                          shown: formatNumber(visibleHits.length, settings.language),
+                          total: formatNumber(searchResult.totalVerses, settings.language),
+                        })}
+                      </div>
+                      <button
+                        type="button"
+                        className="icon-btn primary"
+                        onClick={() => setVisibleLimit((n) => n + PAGE_SIZE)}
+                      >
+                        {formatTemplate(t.search.showMore, {
+                          count: formatNumber(Math.min(PAGE_SIZE, remainingCount), settings.language),
+                        })}
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : null}
+            </div>
+          ) : activeView === 'browse' ? (
+            <QuranBrowserView
+              activeDataset={activeDataset}
+              riwayatList={riwayatList}
+              activeRiwayaId={settings.activeRiwayaId}
+              preferredFilterUnits={settings.preferredFilterUnits}
+              categories={categories}
+              subgroups={subgroups}
+              assignedByVerseKey={assignedByVerseKey}
+              lang={settings.language}
+              t={t}
+              onAssignSingleVerse={(v, marks) => {
+                const sm = surahMap.get(v.surah);
+                if (!sm) return;
+                setPendingAssignHit({
+                  hit: { verse: v, surah: sm, matchedTokenIndices: marks, occurrenceCount: 1 },
+                  highlightedWordIndices: marks,
+                });
+              }}
+              onBulkAssignVerses={handleBulkAssignFromBrowser}
+              onCompareRiwayat={(v) => setQuickRiwayatVerse(v)}
+              onJumpToCategory={(catId, sgId) => {
+                setSelectedCategoryId(catId);
+                setSelectedSubgroupFilter(sgId ?? 'ALL');
+                setActiveView('notebook');
+              }}
+              onOpenSettings={() => setBackupOpen(true)}
+            />
+          ) : activeView === 'notebook' ? (
+            <NotebookView
+              categories={categories}
+              subgroups={subgroups}
+              entries={savedEntries}
+              selectedCategoryId={selectedCategoryId}
+              selectedSubgroupFilter={selectedSubgroupFilter}
+              activeDataset={activeDataset}
+              activeVerseLookup={activeVerseLookup}
+              riwayatList={riwayatList}
+              preferredFilterUnits={settings.preferredFilterUnits}
+              lang={settings.language}
+              t={t}
+              onSelectCategory={setSelectedCategoryId}
+              onSelectSubgroup={setSelectedSubgroupFilter}
+              onUpdateCategoryNote={handleUpdateCategoryNote}
+              onUpdateSubgroupNote={handleUpdateSubgroupNote}
+              onOpenNewSubgroup={(catId) =>
+                setSubgroupModalState({ open: true, categoryId: catId, editing: null })
+              }
+              onOpenEditSubgroup={(sg) =>
+                setSubgroupModalState({ open: true, categoryId: sg.categoryId, editing: sg })
+              }
+              onDeleteSubgroup={handleDeleteSubgroup}
+              onUpdateEntryNote={handleUpdateEntryNote}
+              onUpdateEntryHighlights={handleUpdateEntryHighlights}
+              onMoveEntry={handleMoveEntry}
+              onDeleteEntry={handleDeleteEntry}
+            />
+          ) : (
+            <QuizView
+              categories={categories}
+              entries={savedEntries}
+              sessions={quizSessions}
+              activeDataset={activeDataset}
+              activeVerseLookup={activeVerseLookup}
+              lang={settings.language}
+              t={t}
+              onCompareRiwayat={(v) => setQuickRiwayatVerse(v)}
+              onSaveSession={handleSaveQuizSession}
+              onDeleteSession={handleDeleteQuizSession}
+              onClearSessions={handleClearQuizSessions}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Fixed Bottom Navigation Bar (< 768px) */}
+      <MobileBottomNav
+        activeView={activeView}
+        savedCount={savedEntries.length}
+        lang={settings.language}
+        t={t}
+        onSelectSearch={() => setActiveView('search')}
+        onSelectBrowse={() => setActiveView('browse')}
+        onSelectNotebook={() => setActiveView('notebook')}
+        onSelectQuiz={() => setActiveView('quiz')}
+        onOpenRiwayat={() => setManagerOpen(true)}
+      />
+
+      {/* Modals */}
+      {managerOpen && (
+        <RiwayatManagerModal
+          riwayatList={riwayatList}
+          activeRiwayaId={settings.activeRiwayaId}
+          cachedIds={cachedIds}
+          lang={settings.language}
+          t={t}
+          onSelect={(id) => {
+            updateSettings({ activeRiwayaId: id });
+            setManagerOpen(false);
+          }}
+          onReload={handleReloadRiwaya}
+          onCacheAll={handleCacheAllRiwayat}
+          onImportFile={handleImportRiwaya}
+          onDeleteCustom={handleDeleteCustomRiwaya}
+          onClose={() => setManagerOpen(false)}
+        />
+      )}
+
+      {pendingAssignHit && (
+        <AssignVerseModal
+          hit={pendingAssignHit.hit}
+          defaultMatchedTerm={activeView === 'search' ? effectiveSearchQuery || query.trim() : ''}
+          categories={categories}
+          subgroups={subgroups}
+          lang={settings.language}
+          t={t}
+          onAssign={handleAssignSingleHit}
+          onQuickCreateSubgroup={handleQuickCreateSubgroup}
+          onClose={() => setPendingAssignHit(null)}
+        />
+      )}
+
+      {categoryModalState.open && (
+        <CategoryEditorModal
+          existing={categoryModalState.editing}
+          lang={settings.language}
+          t={t}
+          onSave={handleSaveCategory}
+          onClose={() => setCategoryModalState({ open: false, editing: null })}
+        />
+      )}
+
+      {subgroupModalState.open && (
+        <SubgroupEditorModal
+          existing={subgroupModalState.editing}
+          categoryTitle={
+            categoryMap.get(subgroupModalState.categoryId)
+              ? getCategoryDisplayName(
+                  categoryMap.get(subgroupModalState.categoryId)!,
+                  settings.language,
+                )
+              : ''
+          }
+          t={t}
+          onSave={handleSaveSubgroup}
+          onClose={() => setSubgroupModalState({ open: false, categoryId: '', editing: null })}
+        />
+      )}
+
+      {backupOpen && (
+        <BackupModal
+          counts={{
+            categories: categories.length,
+            subgroups: subgroups.length,
+            entries: savedEntries.length,
+          }}
+          preferredFilterUnits={settings.preferredFilterUnits}
+          gistConfig={gistConfig}
+          syncBusy={syncBusy}
+          pendingOfflinePush={syncMeta.pendingPush}
+          lang={settings.language}
+          t={t}
+          onChangePreferredFilterUnits={(units) =>
+            updateSettings({ preferredFilterUnits: units })
+          }
+          onConnectGistToken={handleConnectGistToken}
+          onSyncGistNow={handleSyncGistNow}
+          onDisconnectGist={handleDisconnectGist}
+          onRestoreGistRevision={handleRestoreGistRevision}
+          onExportJson={handleExportBackup}
+          onImportJson={handleImportBackup}
+          onResetNotebook={handleResetNotebook}
+          onFullFactoryReset={handleFullFactoryReset}
+          onClose={() => setBackupOpen(false)}
+        />
+      )}
+
+      {helpOpen && (
+        <HelpTutorialModal
+          t={t}
+          onStartTour={() => {
+            setActiveView('search');
+            setTourOpen(true);
+          }}
+          onClose={() => setHelpOpen(false)}
+        />
+      )}
+
+      {personalSpaceOpen && (
+        <PersonalSpaceModal
+          displayName={settings.displayName ?? ''}
+          gistConfig={gistConfig}
+          syncBusy={syncBusy}
+          pendingOfflinePush={syncMeta.pendingPush}
+          stats={{
+            versesSaved: savedEntries.length,
+            categoriesCount: categories.length,
+            quizSessions: quizSessions.length,
+            dailyStreak: (() => {
+              if (quizSessions.length === 0) return 0;
+              const dates = new Set(quizSessions.map((s) => s.dateKey));
+              const d = new Date();
+              d.setHours(0, 0, 0, 0);
+              const fmt = (dt: Date) =>
+                `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+              if (!dates.has(fmt(d))) {
+                d.setDate(d.getDate() - 1);
+                if (!dates.has(fmt(d))) return 0;
+              }
+              let count = 0;
+              while (dates.has(fmt(d))) {
+                count++;
+                d.setDate(d.getDate() - 1);
+              }
+              return count;
+            })(),
+          }}
+          lang={settings.language}
+          t={t}
+          onSaveDisplayName={(name) => updateSettings({ displayName: name })}
+          onConnectGistToken={handleConnectGistToken}
+          onSyncGistNow={handleSyncGistNow}
+          onDisconnectGist={handleDisconnectGist}
+          onRestoreGistRevision={handleRestoreGistRevision}
+          onOpenBackup={() => {
+            setPersonalSpaceOpen(false);
+            setBackupOpen(true);
+          }}
+          onClose={() => setPersonalSpaceOpen(false)}
+        />
+      )}
+
+      {tourOpen && (
+        <TutorialOverlay
+          lang={settings.language}
+          t={t}
+          onClose={() => setTourOpen(false)}
+        />
+      )}
+
+      {quickRiwayatVerse && (
+        <CompareVersesModal
+          items={[
+            {
+              id: quickRiwayatVerse.id,
+              surah: quickRiwayatVerse.surah,
+              ayah: quickRiwayatVerse.ayah,
+              hafsRef: quickRiwayatVerse.hafsRef,
+              page: quickRiwayatVerse.page,
+              juz: quickRiwayatVerse.juz,
+              hizb: quickRiwayatVerse.hizb,
+              text: quickRiwayatVerse.text,
+            },
+          ]}
+          allowCategoryVerseDiff={false}
+          initialTab="riwayat"
+          initialRiwayaVerseId={quickRiwayatVerse.id}
+          riwayatList={riwayatList}
+          activeRiwayaId={settings.activeRiwayaId}
+          surahMap={surahMap}
+          lang={settings.language}
+          t={t}
+          onClose={() => setQuickRiwayatVerse(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+export default App;

@@ -1,0 +1,444 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  addVersesWithDuplicateGuard,
+  applyBackupImport,
+  buildBackupPayload,
+  createDefaultCategories,
+  EMPTY_NOTEBOOK_FILTERS,
+  filterNotebookEntries,
+  getCategoryDisplayName,
+} from '../src/notebook/notebookLogic.ts';
+import { computeMatchedTokenIndices } from '../src/search/highlightHelper.ts';
+import { compareVersesDeterministic } from '../src/search/verseDiff.ts';
+import { buildAlignedRiwayaBlocks } from '../src/search/riwayaAlign.ts';
+import { CURATED_THEMES, migrateLegacyTheme } from '../src/styles/themes.ts';
+import { DeterministicQuranSearchIndex } from '../src/search/searchEngine.ts';
+import { isLatinQuery, resolveLatinPhrase } from '../src/search/latinTransliteration.ts';
+import {
+  buildRestoredSyncPayload,
+  createEmptyTombstones,
+  mergeSyncPayloads,
+} from '../src/sync/syncMerge.ts';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, '..');
+
+const hafs = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'riwayat', 'hafs.json'), 'utf8'));
+const warsh = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'riwayat', 'warsh.json'), 'utf8'));
+const getVerse = (ds, s, a) => ds.verses.find((v) => v.surah === s && v.ayah === a);
+
+console.log('=== Tathbit — Notebook, Categories, Diff, Transliteration & Sync Test Suite ===\n');
+
+// 1. Default 7 categories across 17 languages (EN, AR, DE, ES, IT, RU, UK, MS, ZH, UR, FA, etc.)
+const defaultCats = createDefaultCategories(1000);
+assert.equal(defaultCats.length, 7, 'Must create 7 default categories');
+for (const c of defaultCats) {
+  for (const l of ['en', 'ar', 'de', 'fr', 'es', 'it', 'nl', 'tr', 'ru', 'uk', 'bs', 'id', 'ms', 'zh', 'ur', 'bn', 'fa']) {
+    assert.ok(getCategoryDisplayName(c, l).length > 0, `Category ${c.id} missing name for ${l}`);
+  }
+  assert.notEqual(getCategoryDisplayName(c, 'de'), getCategoryDisplayName(c, 'en'), 'German category name must differ from English');
+  assert.notEqual(getCategoryDisplayName(c, 'zh'), getCategoryDisplayName(c, 'en'), 'Chinese category name must differ from English');
+  assert.match(c.color, /^#[0-9a-f]{6}$/i);
+}
+console.log('  ✓ 7 harmonized default categories localized across ALL 17 languages verified');
+
+// 2. Canonical Quran ordering (surah ASC, ayah ASC) regardless of insertion order
+const v114 = getVerse(hafs, 114, 1);
+const v2_142 = getVerse(hafs, 2, 142);
+const v2_3 = getVerse(hafs, 2, 3);
+const v33_73 = getVerse(hafs, 33, 73);
+const v4_23 = getVerse(hafs, 4, 23);
+
+const add1 = addVersesWithDuplicateGuard(
+  [],
+  [
+    { verse: v114, riwayaId: 'hafs', note: 'Last surah', matchedTerm: 'الناس' },
+    { verse: v33_73, riwayaId: 'hafs', note: 'Al-Ahzab closing', matchedTerm: 'غفور رحيم' },
+    { verse: v2_142, riwayaId: 'hafs', note: 'Qiblah transition' },
+    { verse: v4_23, riwayaId: 'hafs', note: 'An-Nisa closing', matchedTerm: 'غفور رحيم' },
+    { verse: v2_3, riwayaId: 'hafs', note: 'Salat verse', matchedTerm: 'الصلاة' },
+  ],
+  defaultCats[0].id,
+  null,
+);
+
+assert.equal(add1.addedCount, 5);
+assert.equal(add1.skippedCount, 0);
+const orderedRefs = add1.nextEntries.map((e) => `${e.surah}:${e.ayah}`);
+assert.deepEqual(
+  orderedRefs,
+  ['2:3', '2:142', '4:23', '33:73', '114:1'],
+  'Entries MUST always be sorted canonically (surah ASC, ayah ASC), never by insertion order',
+);
+console.log(`  ✓ Canonical sorting verified: ${orderedRefs.join(' → ')}`);
+
+// 3. Duplicate protection (same category/subgroup skipped; different subgroup/category allowed)
+const addDup = addVersesWithDuplicateGuard(
+  add1.nextEntries,
+  [
+    { verse: v4_23, riwayaId: 'hafs' }, // duplicate in cat[0]/null
+    { verse: v2_3, riwayaId: 'hafs' }, // duplicate in cat[0]/null
+    { verse: getVerse(hafs, 2, 255), riwayaId: 'hafs', note: 'Ayat al-Kursi' }, // new
+  ],
+  defaultCats[0].id,
+  null,
+);
+assert.equal(addDup.addedCount, 1);
+assert.equal(addDup.skippedCount, 2);
+
+// Same verse in a different category is allowed
+const addDiffCat = addVersesWithDuplicateGuard(
+  addDup.nextEntries,
+  [{ verse: v4_23, riwayaId: 'hafs', matchedTerm: 'غفور رحيم' }],
+  defaultCats[4].id,
+  null,
+);
+assert.equal(addDiffCat.addedCount, 1);
+assert.equal(addDiffCat.skippedCount, 0);
+console.log('  ✓ Duplicate guard verified (2 skipped in same bucket, allowed across distinct categories)');
+
+// 4. Notebook filtering by Madani page range, Hizb, and Surah multi-select
+const page1To100 = filterNotebookEntries(
+  addDiffCat.nextEntries,
+  defaultCats[0].id,
+  'ALL',
+  { ...EMPTY_NOTEBOOK_FILTERS, pageFrom: 1, pageTo: 100 },
+);
+assert.deepEqual(
+  page1To100.map((e) => `${e.surah}:${e.ayah}`),
+  ['2:3', '2:142', '2:255', '4:23'],
+);
+
+const hizb1To4 = filterNotebookEntries(
+  addDiffCat.nextEntries,
+  defaultCats[0].id,
+  'ALL',
+  { ...EMPTY_NOTEBOOK_FILTERS, hizbFrom: 1, hizbTo: 4 },
+);
+assert.deepEqual(
+  hizb1To4.map((e) => `${e.surah}:${e.ayah}`),
+  ['2:3', '2:142'],
+);
+
+const surah4Only = filterNotebookEntries(
+  addDiffCat.nextEntries,
+  'ALL',
+  'ALL',
+  { ...EMPTY_NOTEBOOK_FILTERS, surahs: [4] },
+);
+assert.equal(surah4Only.length, 2); // 4:23 in two categories
+console.log('  ✓ Notebook filters verified (Madani Page 1–100, Hizb 1–4, Surah multi-select)');
+
+// 5. Backup JSON export canonical ordering + Merge & Replace All import
+const subgroups = [
+  {
+    id: 'sg-musa',
+    categoryId: defaultCats[2].id,
+    name: 'Musa & Pharaoh / موسى وفرعون',
+    description: 'Recurring dialogues',
+    createdAt: 1000,
+    updatedAt: 1000,
+  },
+];
+const backup = buildBackupPayload(defaultCats, subgroups, addDiffCat.nextEntries);
+assert.equal(backup.schemaVersion, 2);
+for (let i = 1; i < backup.entries.length; i++) {
+  const prev = backup.entries[i - 1];
+  const cur = backup.entries[i];
+  assert.ok(
+    cur.surah > prev.surah || (cur.surah === prev.surah && cur.ayah >= prev.ayah),
+    'Exported backup entries must be strictly canonically ordered',
+  );
+}
+
+// Merge import against existing state with 1 new entry + duplicates
+const extraBackup = {
+  ...backup,
+  entries: [
+    ...backup.entries,
+    {
+      id: 'ext-1',
+      surah: 1,
+      ayah: 1,
+      riwayaId: 'hafs',
+      verseTextSnapshot: getVerse(hafs, 1, 1).text,
+      page: 1,
+      juz: 1,
+      hizb: 1,
+      hizbQuarter: 1,
+      categoryId: defaultCats[0].id,
+      subgroupId: null,
+      note: 'Imported from mobile',
+      createdAt: 2000,
+      updatedAt: 2000,
+    },
+  ],
+};
+
+const merged = applyBackupImport(extraBackup, 'merge', {
+  categories: defaultCats,
+  subgroups,
+  entries: addDiffCat.nextEntries,
+});
+assert.equal(merged.stats.addedEntries, 1);
+assert.equal(merged.stats.skippedDuplicates, addDiffCat.nextEntries.length);
+assert.equal(`${merged.entries[0].surah}:${merged.entries[0].ayah}`, '1:1');
+
+const replaced = applyBackupImport(backup, 'replace', {
+  categories: defaultCats,
+  subgroups,
+  entries: merged.entries,
+});
+assert.equal(replaced.entries.length, backup.entries.length);
+console.log('  ✓ Backup JSON Export + Merge (duplicate-safe) & Replace All verified');
+
+// 6. Matched-term highlight rehydration across Hafs AND Warsh
+const hafsTokens = computeMatchedTokenIndices(v2_3.text, 'الصلاة');
+assert.ok(hafsTokens.length > 0, 'Expected matchedTerm "الصلاة" to highlight in Hafs 2:3');
+const warsh2_2 = getVerse(warsh, 2, 2); // Warsh 2:2 contains الصلاة
+const warshTokens = computeMatchedTokenIndices(warsh2_2.text, 'الصلاة');
+assert.ok(warshTokens.length > 0, 'Expected matchedTerm "الصلاة" to highlight in Warsh 2:2');
+console.log('  ✓ Saved matchedTerm ligature-safe highlighting verified across Hafs & Warsh');
+
+// 7. Phase 3: Curated 8 Themes & Legacy Migration
+assert.equal(CURATED_THEMES.length, 8, 'Must provide 8 curated themes');
+assert.equal(migrateLegacyTheme('paper'), 'warm-parchment');
+assert.equal(migrateLegacyTheme('light'), 'pure-ivory');
+assert.equal(migrateLegacyTheme('dark'), 'midnight-slate');
+console.log('  ✓ 8 curated themes & legacy theme migration verified');
+
+// 8. Phase 3: Deterministic Multi-Verse LCS Token Diff
+const v2_47 = getVerse(hafs, 2, 47);
+const v2_122 = getVerse(hafs, 2, 122);
+const identicalDiff = compareVersesDeterministic([v2_47, v2_122], 'words');
+assert.equal(identicalDiff.length, 2);
+assert.equal(identicalDiff[0].diffCount, 0, 'Identical Mutashabihat 2:47 & 2:122 must have 0 word diffs');
+assert.equal(identicalDiff[1].diffCount, 0);
+
+const v2_48 = getVerse(hafs, 2, 48);
+const v2_123 = getVerse(hafs, 2, 123);
+const subtleDiff = compareVersesDeterministic([v2_48, v2_123], 'words');
+assert.ok(subtleDiff[0].commonCount >= 10, '2:48 & 2:123 share most words');
+assert.ok(subtleDiff[0].diffCount >= 2 && subtleDiff[1].diffCount >= 2, '2:48 & 2:123 have distinct wording');
+
+// 3-verse diff (partial + common + unique)
+const v2_5 = getVerse(hafs, 2, 5);
+const v31_5 = getVerse(hafs, 31, 5);
+const v2_2 = getVerse(hafs, 2, 2);
+const triDiff = compareVersesDeterministic([v2_5, v31_5, v2_2], 'words');
+assert.equal(triDiff.length, 3);
+assert.ok(
+  triDiff[0].tokens.some((tk) => tk.status === 'partial'),
+  '3-verse diff must distinguish words shared by a subset as partial',
+);
+console.log(
+  `  ✓ Deterministic LCS Diff verified (2:47 vs 2:122: 0 diffs | 2:48 vs 2:123: ${subtleDiff[0].commonCount} shared, ${subtleDiff[0].diffCount}/${subtleDiff[1].diffCount} unique)`,
+);
+
+// 9. Phase 3: PWA manifest & PNG icons present
+const pwaManifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'manifest.json'), 'utf8'));
+assert.ok(pwaManifest.icons.some((i) => i.sizes === '192x192'));
+assert.ok(pwaManifest.icons.some((i) => i.sizes === '512x512'));
+assert.ok(fs.existsSync(path.join(ROOT, 'public', 'icons', 'icon-192.png')));
+assert.ok(fs.existsSync(path.join(ROOT, 'public', 'icons', 'icon-512.png')));
+assert.ok(fs.existsSync(path.join(ROOT, 'public', 'fonts', 'moroccan-muhammadi.otf')));
+console.log('  ✓ PWA manifest.json, PNG icons & Moroccan Mushaf Al-Muhammadi font verified');
+
+// 10. Phase 4: Latin & Maghreb/Arabizi Transliteration Search
+const hafsIdx = new DeterministicQuranSearchIndex(hafs);
+const latinChecks = [
+  { latin: 'ghafur rahim', expectedSub: 'غفور' },
+  { latin: 'ar-rahman', expectedSub: 'الرحمن' },
+  { latin: '3alim 7akim', expectedSub: 'عليم' },
+  { latin: '9ul huwa', expectedSub: 'قل' },
+  { latin: '5alidin', expectedSub: 'خالدين' },
+  { latin: 'moussa', expectedSub: 'موسى' },
+  { latin: 'as-salat', expectedSub: 'الصلاة' },
+  { latin: 'ya ayyuha', expectedSub: 'يا' },
+  { latin: 'zukhruf', expectedSub: 'زخرف' },
+  { latin: 'zukh', expectedSub: 'زخرف' },
+  { latin: 'zu', expectedSub: 'ز' },
+];
+for (const lc of latinChecks) {
+  assert.equal(isLatinQuery(lc.latin), true);
+  const suggestions = resolveLatinPhrase(lc.latin, hafsIdx.vocabulary, 6);
+  assert.ok(suggestions.length > 0, `Expected Latin suggestions for "${lc.latin}"`);
+  assert.ok(
+    suggestions.some((s) => s.arabicQuery.includes(lc.expectedSub)),
+    `Expected "${lc.latin}" -> suggestions containing "${lc.expectedSub}", got: ${suggestions.map((s) => s.arabicQuery).join(', ')}`,
+  );
+}
+const zuFirst = resolveLatinPhrase('zu', hafsIdx.vocabulary, 5)[0]?.arabicQuery ?? '';
+assert.ok(
+  zuFirst.startsWith('ز'),
+  `Expected primary "z" suggestion for "zu" to start with ز, got "${zuFirst}"`,
+);
+console.log(
+  `  ✓ Latin & Maghreb/Arabizi transliteration verified (${latinChecks.map((x) => `${x.latin}→${resolveLatinPhrase(x.latin, hafsIdx.vocabulary, 1)[0]?.arabicQuery}`).join(' | ')})`,
+);
+
+// 11. Cross-Riwaya comparison without vowels: KFGQPC Warsh Yeh Barree (U+06D2) vs Hafs Ya must NOT false-diff
+const hafs2_21 = getVerse(hafs, 2, 21);
+const warsh2_20 = getVerse(warsh, 2, 20);
+const crossRiwayaDiff = compareVersesDeterministic([hafs2_21, warsh2_20], 'words');
+assert.equal(
+  crossRiwayaDiff[0].diffCount,
+  0,
+  `Hafs 2:21 vs Warsh 2:20 should have 0 word diffs in no-vowel mode (got ${crossRiwayaDiff[0].diffCount})`,
+);
+assert.equal(
+  crossRiwayaDiff[1].diffCount,
+  0,
+  `Warsh 2:20 vs Hafs 2:21 should have 0 word diffs in no-vowel mode (got ${crossRiwayaDiff[1].diffCount})`,
+);
+console.log('  ✓ Cross-Riwaya diff (Hafs 2:21 vs Warsh 2:20, U+06D2 Yeh Barree normalization) verified: 0 false diffs');
+
+// 12. Hamzat al-Wasl in Exact Vowels (tashkeel) mode must NOT be flagged as a Riwaya difference
+const duri = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'riwayat', 'duri.json'), 'utf8'));
+const waslChecks = [
+  ['Hafs 1:3 vs Warsh 1:2 (اَ۬لرَّحْمَٰنِ اِ۬لرَّحِيمِ)', getVerse(hafs, 1, 3), getVerse(warsh, 1, 2)],
+  ['Hafs 1:6 vs Warsh 1:5 (اُ۪هْدِنَا)', getVerse(hafs, 1, 6), getVerse(warsh, 1, 5)],
+  ['Hafs 1:3 vs Duri 1:2', getVerse(hafs, 1, 3), getVerse(duri, 1, 2)],
+];
+for (const [label, v1, v2] of waslChecks) {
+  const res = compareVersesDeterministic([v1, v2], 'tashkeel');
+  assert.equal(res[0].diffCount, 0, `${label} must have 0 diffs in tashkeel mode (got ${res[0].diffCount})`);
+  assert.equal(res[1].diffCount, 0, `${label} must have 0 diffs in tashkeel mode (got ${res[1].diffCount})`);
+}
+console.log('  ✓ Hamzat al-Wasl cross-Riwaya normalization (exact tashkeel mode) verified: 0 false diffs');
+
+// 13. Cross-Riwaya verse-boundary alignment (merged & split verses + Bismillah) + Waqf diff toggle
+const s1Blocks = buildAlignedRiwayaBlocks(
+  hafs.verses.filter((v) => v.surah === 1),
+  true,
+  [hafs, warsh],
+);
+assert.equal(s1Blocks.length, 7, 'Al-Fatiha should yield 7 aligned span blocks');
+assert.equal(s1Blocks[0].entries[1].verses.length, 0, 'Bismillah 1:1 is not counted as a separate verse in Warsh');
+assert.equal(s1Blocks[6].entries[1].verses.length, 2, 'Hafs 1:7 must align with Warsh 1:6–7 combined');
+
+const s2StartBlocks = buildAlignedRiwayaBlocks(
+  hafs.verses.filter((v) => v.surah === 2 && v.ayah <= 2),
+  true,
+  [hafs, warsh],
+);
+assert.equal(s2StartBlocks.length, 1, 'Hafs 2:1 + 2:2 must merge into ONE aligned span block with Warsh 2:1');
+const alignedInputs = s2StartBlocks[0].entries.map((e) => ({
+  id: e.riwayaId,
+  surah: 2,
+  ayah: e.verses[0].ayah,
+  text: e.combinedText,
+}));
+const alignedWordsDiff = compareVersesDeterministic(alignedInputs, 'words', { includeWaqf: false });
+assert.equal(alignedWordsDiff[0].diffCount, 0, 'Aligned Hafs 2:1-2 vs Warsh 2:1 must have 0 word diffs');
+const alignedWaqfDiff = compareVersesDeterministic(alignedInputs, 'words', { includeWaqf: true });
+assert.ok(alignedWaqfDiff[0].diffCount >= 2, 'With includeWaqf=true, differing Hafs/Warsh stop signs must be flagged');
+console.log('  ✓ Cross-Riwaya verse-boundary alignment & Waqf stop-sign diffing verified');
+
+// 14. GitHub Gist Sync: Deterministic Smart Merge, Tombstones, Canonical Order & Restore Epoch
+const baseEntry1 = {
+  id: 'e-1',
+  surah: 33,
+  ayah: 73,
+  riwayaId: 'hafs',
+  verseTextSnapshot: v33_73.text,
+  page: v33_73.page,
+  juz: v33_73.juz,
+  hizb: v33_73.hizb,
+  hizbQuarter: v33_73.hizbQuarter,
+  categoryId: defaultCats[0].id,
+  subgroupId: null,
+  note: 'Old note',
+  createdAt: 1000,
+  updatedAt: 1000,
+};
+const baseEntry2 = {
+  ...baseEntry1,
+  id: 'e-2',
+  surah: 2,
+  ayah: 3,
+  verseTextSnapshot: v2_3.text,
+  page: v2_3.page,
+  juz: v2_3.juz,
+  hizb: v2_3.hizb,
+  hizbQuarter: v2_3.hizbQuarter,
+  note: 'Will be deleted on remote',
+  createdAt: 1000,
+  updatedAt: 1000,
+};
+const localSync = {
+  schemaVersion: 3,
+  app: 'Tathbit',
+  updatedAt: 2000,
+  restoreEpoch: 0,
+  categories: defaultCats,
+  subgroups: [],
+  entries: [
+    { ...baseEntry1, note: 'Newer local note', updatedAt: 2000 },
+    baseEntry2,
+  ],
+  quizSessions: [],
+  tombstones: createEmptyTombstones(),
+};
+const remoteSync = {
+  schemaVersion: 3,
+  app: 'Tathbit',
+  updatedAt: 2500,
+  restoreEpoch: 0,
+  categories: defaultCats,
+  subgroups: [],
+  entries: [
+    baseEntry1,
+    {
+      ...baseEntry1,
+      id: 'e-3',
+      surah: 2,
+      ayah: 142,
+      verseTextSnapshot: v2_142.text,
+      page: v2_142.page,
+      juz: v2_142.juz,
+      hizb: v2_142.hizb,
+      hizbQuarter: v2_142.hizbQuarter,
+      note: 'Added on phone',
+      createdAt: 2500,
+      updatedAt: 2500,
+    },
+  ],
+  quizSessions: [],
+  tombstones: {
+    ...createEmptyTombstones(),
+    entries: { 'e-2': 2200 },
+  },
+};
+const smartMerged = mergeSyncPayloads(localSync, remoteSync);
+assert.deepEqual(
+  smartMerged.entries.map((e) => `${e.surah}:${e.ayah}`),
+  ['2:142', '33:73'],
+  'Smart merge must delete tombstoned entry e-2, merge remote e-3, and preserve canonical Quran order',
+);
+assert.equal(
+  smartMerged.entries.find((e) => e.id === 'e-1')?.note,
+  'Newer local note',
+  'Smart merge must keep newer updatedAt edit',
+);
+
+// Restore epoch must beat stale remote payload
+const restoredSnap = buildRestoredSyncPayload(
+  { ...localSync, entries: [baseEntry2] },
+  smartMerged.restoreEpoch,
+  5000,
+);
+assert.equal(restoredSnap.restoreEpoch, 1);
+const afterRestoreMerge = mergeSyncPayloads(remoteSync, restoredSnap);
+assert.deepEqual(
+  afterRestoreMerge.entries.map((e) => `${e.surah}:${e.ayah}`),
+  ['2:3'],
+  'Higher restoreEpoch must take precedence so other devices adopt the restored version cleanly',
+);
+console.log('  ✓ GitHub Gist Smart Merge (updatedAt, tombstones, canonical ordering & restoreEpoch) verified');
+
+console.log('\nALL TATHBIT TESTS PASSED SUCCESSFULLY!');

@@ -1,0 +1,214 @@
+import { useEffect, useRef, useState } from 'react';
+import { HelpCircle, Languages, Menu, Palette, UserCircle2 } from 'lucide-react';
+import type { Language, RiwayaMeta, UserSettings } from '../types/quran';
+import type { TranslationDict } from '../i18n/en';
+import { SUPPORTED_LANGUAGES } from '../i18n';
+import { CURATED_THEMES } from '../styles/themes';
+import { TypographyPopover } from './TypographyPopover';
+import { ThemeStudioPopover } from './ThemeStudioPopover';
+
+interface HeaderProps {
+  settings: UserSettings;
+  t: TranslationDict;
+  riwayatList: RiwayaMeta[];
+  onSelectRiwaya: (id: string) => void;
+  onUpdateSettings: (patch: Partial<UserSettings>) => void;
+  onResetTypography: () => void;
+  onOpenHelp: () => void;
+  onOpenPersonalSpace: () => void;
+  onOpenMobileSidebar: () => void;
+}
+
+export function Header({
+  settings,
+  t,
+  riwayatList,
+  onSelectRiwaya,
+  onUpdateSettings,
+  onResetTypography,
+  onOpenHelp,
+  onOpenPersonalSpace,
+  onOpenMobileSidebar,
+}: HeaderProps) {
+  const [openPopover, setOpenPopover] = useState<'none' | 'theme' | 'display'>('none');
+  const controlsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (openPopover === 'none') return;
+    const onDocClick = (e: MouseEvent) => {
+      if (controlsRef.current && !controlsRef.current.contains(e.target as Node)) {
+        setOpenPopover('none');
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [openPopover]);
+
+  const activeThemeDef =
+    CURATED_THEMES.find((th) => th.id === settings.theme) ?? CURATED_THEMES[0];
+  const clampFont = (v: number) => Math.min(58, Math.max(20, v));
+
+  return (
+    <header className="app-header no-print">
+      <div className="header-inner">
+        <div className="brand-group">
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            onClick={onOpenMobileSidebar}
+            aria-label={t.nav.categoriesMenu}
+          >
+            <Menu size={20} />
+          </button>
+
+          <img src="./icons/app-icon.svg" alt="" className="brand-icon" />
+          <div className="brand-titles">
+            <h1 className="brand-name">{t.app.name}</h1>
+            <div className="brand-sub">
+              <span className="offline-dot" />
+              <span>{t.app.offlineReady}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="header-controls" ref={controlsRef}>
+          {/* Riwaya Dropdown */}
+          <div className="riwaya-picker" data-tour="riwaya-picker">
+            <label htmlFor="riwaya-select" className="hide-on-xs">
+              {t.header.riwayaLabel}
+            </label>
+            <select
+              id="riwaya-select"
+              className="riwaya-select"
+              value={settings.activeRiwayaId}
+              onChange={(e) => onSelectRiwaya(e.target.value)}
+            >
+              {riwayatList.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {settings.language === 'ar' ? r.shortAr : `${r.shortEn} · ${r.shortAr}`}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Theme Studio Palette Button + Display & Size (Aa) Group */}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }} data-tour="appearance-controls">
+          <div className="popover-anchor">
+            <button
+              type="button"
+              className={`icon-btn touch-target ${openPopover === 'theme' ? 'active' : ''}`}
+              title={t.header.themeStudioBtn}
+              aria-expanded={openPopover === 'theme'}
+              onClick={() => setOpenPopover((p) => (p === 'theme' ? 'none' : 'theme'))}
+            >
+              <Palette size={16} />
+              <span
+                className="theme-header-dot"
+                style={{
+                  backgroundColor: activeThemeDef.swatchBg,
+                  borderColor: activeThemeDef.swatchAccent,
+                }}
+              />
+            </button>
+
+            {openPopover === 'theme' && (
+              <ThemeStudioPopover
+                settings={settings}
+                t={t}
+                onUpdate={onUpdateSettings}
+                onClose={() => setOpenPopover('none')}
+              />
+            )}
+          </div>
+
+          {/* Display & Size (Aa) Button + quick A-/A+ on larger screens */}
+          <div className="zoom-quick-group popover-anchor">
+            <button
+              type="button"
+              className="zoom-step-btn hide-on-mobile"
+              title={`${t.typography.quranSize} (-)`}
+              onClick={() =>
+                onUpdateSettings({ quranFontSize: clampFont(settings.quranFontSize - 2) })
+              }
+            >
+              A−
+            </button>
+            <span className="zoom-divider hide-on-mobile" />
+            <button
+              type="button"
+              className="zoom-step-btn hide-on-mobile"
+              title={`${t.typography.quranSize} (+)`}
+              onClick={() =>
+                onUpdateSettings({ quranFontSize: clampFont(settings.quranFontSize + 2) })
+              }
+            >
+              A+
+            </button>
+            <span className="zoom-divider hide-on-mobile" />
+            <button
+              type="button"
+              className={`zoom-step-btn aa-trigger touch-target ${openPopover === 'display' ? 'active' : ''}`}
+              title={t.header.displayMenuBtn}
+              aria-expanded={openPopover === 'display'}
+              onClick={() => setOpenPopover((p) => (p === 'display' ? 'none' : 'display'))}
+            >
+              Aa
+            </button>
+
+            {openPopover === 'display' && (
+              <TypographyPopover
+                settings={settings}
+                t={t}
+                onUpdate={onUpdateSettings}
+                onReset={onResetTypography}
+                onClose={() => setOpenPopover('none')}
+              />
+            )}
+          </div>
+          </div>
+
+          {/* Help & Tutorial Button */}
+          <button
+            type="button"
+            className="icon-btn touch-target"
+            title={t.header.helpBtn}
+            onClick={onOpenHelp}
+            aria-label={t.header.helpBtn}
+          >
+            <HelpCircle size={16} />
+          </button>
+
+          {/* Personal Space / Login Button */}
+          <button
+            type="button"
+            className="icon-btn personal-space-btn touch-target"
+            title={t.personalSpace.title}
+            onClick={onOpenPersonalSpace}
+          >
+            <UserCircle2 size={16} />
+            <span className="hide-on-mobile">
+              {settings.displayName?.trim() || t.personalSpace.btnSignIn}
+            </span>
+          </button>
+
+          {/* Multilingual UI Language Picker (7 Languages, LTR & RTL) */}
+          <div className="lang-picker touch-target" title="UI Language">
+            <Languages size={15} />
+            <select
+              className="lang-select"
+              aria-label="UI Language"
+              value={settings.language}
+              onChange={(e) => onUpdateSettings({ language: e.target.value as Language })}
+            >
+              {SUPPORTED_LANGUAGES.map((opt) => (
+                <option key={opt.code} value={opt.code}>
+                  {opt.nativeLabel}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+    </header>
+  );
+}
