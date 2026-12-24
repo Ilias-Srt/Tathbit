@@ -27,7 +27,11 @@ export function MobileBottomNav({
   onOpenRiwayat,
 }: MobileBottomNavProps) {
   return (
-    <nav className="mobile-bottom-nav no-print" aria-label={t.app.name}>
+    <nav
+      className="mobile-bottom-nav no-print"
+      aria-label={t.app.name}
+      data-tour-mobile="sidebar-nav"
+    >
       <button
         type="button"
         className={`mobile-nav-item ${activeView === 'search' ? 'active' : ''}`}

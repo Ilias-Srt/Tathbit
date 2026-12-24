@@ -1612,6 +1612,7 @@ export function App() {
         <TutorialOverlay
           lang={settings.language}
           t={t}
+          onSetMobileSidebarOpen={setMobileSidebarOpen}
           onClose={() => setTourOpen(false)}
         />
       )}
