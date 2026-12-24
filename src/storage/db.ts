@@ -367,6 +367,7 @@ export async function factoryResetAllStorage(): Promise<void> {
 
   try {
     localStorage.removeItem(LS_PREFS_KEY);
+    localStorage.removeItem('tathbit_gist_sync_config_v1');
     localStorage.removeItem('tathbit_gist_sync_v1');
     localStorage.removeItem('tathbit_sync_meta_v1');
   } catch {

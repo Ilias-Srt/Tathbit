@@ -383,6 +383,16 @@ const localSync = {
   ],
   quizSessions: [],
   tombstones: createEmptyTombstones(),
+  preferences: {
+    language: 'de',
+    theme: 'warm-parchment',
+    accentPreset: 'emerald',
+    activeRiwayaId: 'hafs',
+    quranFontChoice: 'auto-kfgqpc',
+    preferredFilterUnits: ['surah', 'page', 'juz', 'hizb'],
+    displayName: 'Ilias',
+    updatedAt: 2000,
+  },
 };
 const remoteSync = {
   schemaVersion: 3,
@@ -413,6 +423,16 @@ const remoteSync = {
     ...createEmptyTombstones(),
     entries: { 'e-2': 2200 },
   },
+  preferences: {
+    language: 'ar',
+    theme: 'deep-emerald-night',
+    accentPreset: 'gold',
+    activeRiwayaId: 'warsh',
+    quranFontChoice: 'moroccan-muhammadi',
+    preferredFilterUnits: ['surah', 'hizb'],
+    displayName: 'Ilias',
+    updatedAt: 2600,
+  },
 };
 const smartMerged = mergeSyncPayloads(localSync, remoteSync);
 assert.deepEqual(
@@ -425,6 +445,10 @@ assert.equal(
   'Newer local note',
   'Smart merge must keep newer updatedAt edit',
 );
+assert.equal(smartMerged.preferences?.theme, 'deep-emerald-night', 'Newer remote preferences must win');
+assert.equal(smartMerged.preferences?.activeRiwayaId, 'warsh');
+assert.equal(smartMerged.preferences?.quranFontChoice, 'moroccan-muhammadi');
+assert.deepEqual(smartMerged.preferences?.preferredFilterUnits, ['surah', 'hizb']);
 
 // Restore epoch must beat stale remote payload
 const restoredSnap = buildRestoredSyncPayload(

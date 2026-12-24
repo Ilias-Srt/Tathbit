@@ -3,6 +3,7 @@ import type {
   NotebookSubgroup,
   QuizSessionRecord,
   SavedVerseEntry,
+  SyncedPreferences,
   SyncTombstones,
   TathbitSyncPayload,
 } from '../types/quran.ts';
@@ -60,6 +61,32 @@ function mergeByIdWithTombstones<T extends { id: string; updatedAt?: number; tim
     kept.push(item);
   }
   return kept;
+}
+
+function cloneSyncedPreferences(p?: SyncedPreferences): SyncedPreferences | undefined {
+  if (!p) return undefined;
+  return {
+    language: p.language,
+    theme: p.theme,
+    accentPreset: p.accentPreset,
+    activeRiwayaId: p.activeRiwayaId,
+    quranFontChoice: p.quranFontChoice,
+    preferredFilterUnits: Array.isArray(p.preferredFilterUnits) ? [...p.preferredFilterUnits] : ['surah', 'page', 'juz', 'hizb'],
+    displayName: typeof p.displayName === 'string' ? p.displayName : '',
+    updatedAt: typeof p.updatedAt === 'number' && Number.isFinite(p.updatedAt) ? p.updatedAt : 0,
+  };
+}
+
+function mergePreferences(
+  local?: SyncedPreferences,
+  remote?: SyncedPreferences,
+): SyncedPreferences | undefined {
+  if (!local && !remote) return undefined;
+  if (!local) return cloneSyncedPreferences(remote);
+  if (!remote) return cloneSyncedPreferences(local);
+  return remote.updatedAt > local.updatedAt
+    ? cloneSyncedPreferences(remote)
+    : cloneSyncedPreferences(local);
 }
 
 /**
@@ -147,6 +174,9 @@ export function mergeSyncPayloads(
     entries: sortEntriesCanonically([...byDupKey.values()]),
     quizSessions: mergedQuizSessions,
     tombstones,
+    ...(mergePreferences(local.preferences, remote.preferences)
+      ? { preferences: mergePreferences(local.preferences, remote.preferences) }
+      : {}),
   };
 }
 
@@ -181,6 +211,7 @@ export function normalizeSyncPayload(payload: TathbitSyncPayload): TathbitSyncPa
       entries: { ...(payload.tombstones?.entries ?? {}) },
       quizSessions: { ...(payload.tombstones?.quizSessions ?? {}) },
     },
+    ...(payload.preferences ? { preferences: cloneSyncedPreferences(payload.preferences) } : {}),
   };
 }
 
@@ -213,6 +244,10 @@ export function buildRestoredSyncPayload(
     (a, b) => b.timestamp - a.timestamp,
   );
 
+  const restoredPrefs = revisionPayload.preferences
+    ? { ...cloneSyncedPreferences(revisionPayload.preferences)!, updatedAt: now }
+    : undefined;
+
   return {
     schemaVersion: 3,
     app: 'Tathbit',
@@ -223,6 +258,7 @@ export function buildRestoredSyncPayload(
     entries,
     quizSessions,
     tombstones: createEmptyTombstones(),
+    ...(restoredPrefs ? { preferences: restoredPrefs } : {}),
   };
 }
 
@@ -238,6 +274,10 @@ export function parseSyncPayloadFromJson(raw: unknown): TathbitSyncPayload {
     ? (obj.quizSessions as QuizSessionRecord[])
     : [];
   const rawTomb = (obj.tombstones ?? {}) as Partial<SyncTombstones>;
+  const rawPrefs =
+    obj.preferences && typeof obj.preferences === 'object' && !Array.isArray(obj.preferences)
+      ? cloneSyncedPreferences(obj.preferences as SyncedPreferences)
+      : undefined;
 
   return normalizeSyncPayload({
     schemaVersion: 3,
@@ -254,5 +294,6 @@ export function parseSyncPayloadFromJson(raw: unknown): TathbitSyncPayload {
       entries: rawTomb.entries ?? {},
       quizSessions: rawTomb.quizSessions ?? {},
     },
+    ...(rawPrefs ? { preferences: rawPrefs } : {}),
   });
 }

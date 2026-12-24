@@ -14,6 +14,7 @@ import type {
   SearchFilterScope,
   SearchHit,
   SearchOptions,
+  SyncedPreferences,
   TathbitSyncPayload,
   UserSettings,
 } from './types/quran';
@@ -112,6 +113,39 @@ const INITIAL_SEARCH_OPTIONS: SearchOptions = {
   scope: EMPTY_SCOPE,
 };
 
+interface HistorySnapshot {
+  categories: NotebookCategory[];
+  subgroups: NotebookSubgroup[];
+  savedEntries: SavedVerseEntry[];
+  syncedPrefs: SyncedPreferences;
+}
+
+function extractSyncedPrefs(s: UserSettings, updatedAt: number): SyncedPreferences {
+  return {
+    language: s.language,
+    theme: s.theme,
+    accentPreset: s.accentPreset,
+    activeRiwayaId: s.activeRiwayaId,
+    quranFontChoice: s.quranFontChoice,
+    preferredFilterUnits: [...s.preferredFilterUnits],
+    displayName: s.displayName ?? '',
+    updatedAt,
+  };
+}
+
+function syncedPrefsValuesEqual(a: SyncedPreferences, b: SyncedPreferences): boolean {
+  return (
+    a.language === b.language &&
+    a.theme === b.theme &&
+    a.accentPreset === b.accentPreset &&
+    a.activeRiwayaId === b.activeRiwayaId &&
+    a.quranFontChoice === b.quranFontChoice &&
+    a.displayName === b.displayName &&
+    a.preferredFilterUnits.length === b.preferredFilterUnits.length &&
+    a.preferredFilterUnits.every((u, idx) => u === b.preferredFilterUnits[idx])
+  );
+}
+
 const PAGE_SIZE = 60;
 
 export function App() {
@@ -139,20 +173,8 @@ export function App() {
   const [subgroups, setSubgroups] = useState<NotebookSubgroup[]>([]);
   const [savedEntries, setSavedEntries] = useState<SavedVerseEntry[]>([]);
   const [quizSessions, setQuizSessions] = useState<QuizSessionRecord[]>([]);
-  const [undoStack, setUndoStack] = useState<
-    Array<{
-      categories: NotebookCategory[];
-      subgroups: NotebookSubgroup[];
-      savedEntries: SavedVerseEntry[];
-    }>
-  >([]);
-  const [redoStack, setRedoStack] = useState<
-    Array<{
-      categories: NotebookCategory[];
-      subgroups: NotebookSubgroup[];
-      savedEntries: SavedVerseEntry[];
-    }>
-  >([]);
+  const [undoStack, setUndoStack] = useState<HistorySnapshot[]>([]);
+  const [redoStack, setRedoStack] = useState<HistorySnapshot[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | 'ALL'>('ALL');
   const [selectedSubgroupFilter, setSelectedSubgroupFilter] = useState<'ALL' | 'NONE' | string>('ALL');
 
@@ -477,20 +499,41 @@ export function App() {
       .map((h) => h.verse.id);
   }, [searchResult, assignedByVerseKey]);
 
-  const updateSettings = useCallback((patch: Partial<UserSettings>) => {
-    setSettings((prev) => ({ ...prev, ...patch }));
-  }, []);
+  const updateSettings = useCallback(
+    (patch: Partial<UserSettings>) => {
+      const nextSettings: UserSettings = { ...settings, ...patch };
+      const curPrefs = extractSyncedPrefs(settings, syncMeta.prefsUpdatedAt);
+      const nextPrefs = extractSyncedPrefs(nextSettings, syncMeta.prefsUpdatedAt);
+      if (!syncedPrefsValuesEqual(curPrefs, nextPrefs)) {
+        const snap: HistorySnapshot = {
+          categories,
+          subgroups,
+          savedEntries,
+          syncedPrefs: curPrefs,
+        };
+        setUndoStack((prev) => [...prev.slice(-29), snap]);
+        setRedoStack([]);
+        const now = Date.now();
+        setSyncMeta((prev) => {
+          const updatedMeta: LocalSyncMeta = { ...prev, prefsUpdatedAt: now };
+          saveLocalSyncMeta(updatedMeta);
+          return updatedMeta;
+        });
+      }
+      setSettings(nextSettings);
+    },
+    [settings, syncMeta.prefsUpdatedAt, categories, subgroups, savedEntries],
+  );
 
   const resetTypography = useCallback(() => {
-    setSettings((prev) => ({
-      ...prev,
+    updateSettings({
       quranFontSize: DEFAULT_SETTINGS.quranFontSize,
       quranLineHeight: DEFAULT_SETTINGS.quranLineHeight,
       quranFontChoice: DEFAULT_SETTINGS.quranFontChoice,
       uiScale: DEFAULT_SETTINGS.uiScale,
       cardDensity: DEFAULT_SETTINGS.cardDensity,
-    }));
-  }, []);
+    });
+  }, [updateSettings]);
 
   // === Riwayat Manager Handlers ===
 
@@ -589,26 +632,50 @@ export function App() {
   };
 
   const pushUndoSnapshot = useCallback(() => {
-    const snap = {
+    const snap: HistorySnapshot = {
       categories,
       subgroups,
       savedEntries,
+      syncedPrefs: extractSyncedPrefs(settings, syncMeta.prefsUpdatedAt),
     };
     setUndoStack((prev) => [...prev.slice(-29), snap]);
     setRedoStack([]);
-  }, [categories, subgroups, savedEntries]);
+  }, [categories, subgroups, savedEntries, settings, syncMeta.prefsUpdatedAt]);
 
   const applyHistorySnapshot = useCallback(
-    async (target: {
-      categories: NotebookCategory[];
-      subgroups: NotebookSubgroup[];
-      savedEntries: SavedVerseEntry[];
-    }) => {
+    async (target: HistorySnapshot) => {
       const sortedEntries = sortEntriesCanonically(target.savedEntries);
-      await replaceAllNotebookData(target.categories, target.subgroups, sortedEntries);
+      const notebookChanged =
+        target.categories !== categories ||
+        target.subgroups !== subgroups ||
+        sortedEntries.length !== savedEntries.length ||
+        sortedEntries.some((e, i) => e !== savedEntries[i]);
 
-      // Reconcile sync tombstones so restored items are not re-deleted by Gist Sync
+      const curPrefs = extractSyncedPrefs(settings, syncMeta.prefsUpdatedAt);
+      const prefsChanged = !syncedPrefsValuesEqual(curPrefs, target.syncedPrefs);
       const now = Date.now();
+
+      if (notebookChanged) {
+        await replaceAllNotebookData(target.categories, target.subgroups, sortedEntries);
+        setCategories(target.categories);
+        setSubgroups(target.subgroups);
+        setSavedEntries(sortedEntries);
+      }
+
+      if (prefsChanged) {
+        setSettings((prev) => ({
+          ...prev,
+          language: target.syncedPrefs.language,
+          theme: target.syncedPrefs.theme,
+          accentPreset: target.syncedPrefs.accentPreset,
+          activeRiwayaId: target.syncedPrefs.activeRiwayaId,
+          quranFontChoice: target.syncedPrefs.quranFontChoice,
+          preferredFilterUnits: [...target.syncedPrefs.preferredFilterUnits],
+          displayName: target.syncedPrefs.displayName,
+        }));
+      }
+
+      // Reconcile sync tombstones & prefsUpdatedAt so Undo/Redo propagates cleanly to Gist Sync
       const restoredCatIds = new Set(target.categories.map((c) => c.id));
       const restoredSgIds = new Set(target.subgroups.map((s) => s.id));
       const restoredEntryIds = new Set(sortedEntries.map((e) => e.id));
@@ -617,20 +684,23 @@ export function App() {
         const nextCatTombs = { ...prev.tombstones.categories };
         const nextSgTombs = { ...prev.tombstones.subgroups };
         const nextEntryTombs = { ...prev.tombstones.entries };
-        for (const id of restoredCatIds) delete nextCatTombs[id];
-        for (const id of restoredSgIds) delete nextSgTombs[id];
-        for (const id of restoredEntryIds) delete nextEntryTombs[id];
-        for (const c of categories) {
-          if (!restoredCatIds.has(c.id)) nextCatTombs[c.id] = now;
-        }
-        for (const s of subgroups) {
-          if (!restoredSgIds.has(s.id)) nextSgTombs[s.id] = now;
-        }
-        for (const e of savedEntries) {
-          if (!restoredEntryIds.has(e.id)) nextEntryTombs[e.id] = now;
+        if (notebookChanged) {
+          for (const id of restoredCatIds) delete nextCatTombs[id];
+          for (const id of restoredSgIds) delete nextSgTombs[id];
+          for (const id of restoredEntryIds) delete nextEntryTombs[id];
+          for (const c of categories) {
+            if (!restoredCatIds.has(c.id)) nextCatTombs[c.id] = now;
+          }
+          for (const s of subgroups) {
+            if (!restoredSgIds.has(s.id)) nextSgTombs[s.id] = now;
+          }
+          for (const e of savedEntries) {
+            if (!restoredEntryIds.has(e.id)) nextEntryTombs[e.id] = now;
+          }
         }
         const next: LocalSyncMeta = {
           ...prev,
+          prefsUpdatedAt: prefsChanged ? now : prev.prefsUpdatedAt,
           tombstones: {
             ...prev.tombstones,
             categories: nextCatTombs,
@@ -641,33 +711,59 @@ export function App() {
         saveLocalSyncMeta(next);
         return next;
       });
-
-      setCategories(target.categories);
-      setSubgroups(target.subgroups);
-      setSavedEntries(sortedEntries);
     },
-    [categories, subgroups, savedEntries],
+    [categories, subgroups, savedEntries, settings, syncMeta.prefsUpdatedAt],
   );
 
   const handleUndo = useCallback(async () => {
     if (undoStack.length === 0) return;
     const previous = undoStack[undoStack.length - 1];
-    const currentSnap = { categories, subgroups, savedEntries };
+    const currentSnap: HistorySnapshot = {
+      categories,
+      subgroups,
+      savedEntries,
+      syncedPrefs: extractSyncedPrefs(settings, syncMeta.prefsUpdatedAt),
+    };
     setUndoStack((prev) => prev.slice(0, -1));
     setRedoStack((prev) => [...prev.slice(-29), currentSnap]);
     await applyHistorySnapshot(previous);
     showToast(t.header.undoneToast);
-  }, [undoStack, categories, subgroups, savedEntries, applyHistorySnapshot, showToast, t.header.undoneToast]);
+  }, [
+    undoStack,
+    categories,
+    subgroups,
+    savedEntries,
+    settings,
+    syncMeta.prefsUpdatedAt,
+    applyHistorySnapshot,
+    showToast,
+    t.header.undoneToast,
+  ]);
 
   const handleRedo = useCallback(async () => {
     if (redoStack.length === 0) return;
     const nextSnap = redoStack[redoStack.length - 1];
-    const currentSnap = { categories, subgroups, savedEntries };
+    const currentSnap: HistorySnapshot = {
+      categories,
+      subgroups,
+      savedEntries,
+      syncedPrefs: extractSyncedPrefs(settings, syncMeta.prefsUpdatedAt),
+    };
     setRedoStack((prev) => prev.slice(0, -1));
     setUndoStack((prev) => [...prev.slice(-29), currentSnap]);
     await applyHistorySnapshot(nextSnap);
     showToast(t.header.redoneToast);
-  }, [redoStack, categories, subgroups, savedEntries, applyHistorySnapshot, showToast, t.header.redoneToast]);
+  }, [
+    redoStack,
+    categories,
+    subgroups,
+    savedEntries,
+    settings,
+    syncMeta.prefsUpdatedAt,
+    applyHistorySnapshot,
+    showToast,
+    t.header.redoneToast,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1116,9 +1212,10 @@ export function App() {
         entries: sortEntriesCanonically(savedEntries),
         quizSessions: [...quizSessions].sort((a, b) => b.timestamp - a.timestamp),
         tombstones: m.tombstones,
+        preferences: extractSyncedPrefs(settings, m.prefsUpdatedAt),
       };
     },
-    [categories, subgroups, savedEntries, quizSessions, syncMeta],
+    [categories, subgroups, savedEntries, quizSessions, syncMeta, settings],
   );
 
   const applyMergedPayloadLocally = useCallback(async (merged: TathbitSyncPayload) => {
@@ -1132,14 +1229,29 @@ export function App() {
     setSubgroups(merged.subgroups);
     setSavedEntries(merged.entries);
     setQuizSessions(merged.quizSessions);
+    if (merged.preferences) {
+      const rp = merged.preferences;
+      setSettings((prev) => ({
+        ...prev,
+        language: rp.language,
+        theme: rp.theme,
+        accentPreset: rp.accentPreset,
+        activeRiwayaId: rp.activeRiwayaId,
+        quranFontChoice: rp.quranFontChoice,
+        preferredFilterUnits:
+          rp.preferredFilterUnits.length > 0 ? [...rp.preferredFilterUnits] : prev.preferredFilterUnits,
+        displayName: rp.displayName,
+      }));
+    }
     const nextMeta: LocalSyncMeta = {
       restoreEpoch: merged.restoreEpoch,
       tombstones: merged.tombstones,
       pendingPush: false,
+      prefsUpdatedAt: merged.preferences?.updatedAt ?? syncMeta.prefsUpdatedAt,
     };
     saveLocalSyncMeta(nextMeta);
     setSyncMeta(nextMeta);
-  }, []);
+  }, [syncMeta.prefsUpdatedAt]);
 
   const syncPayloadContentSignature = useCallback(
     (p: TathbitSyncPayload) =>
@@ -1150,6 +1262,17 @@ export function App() {
         entries: p.entries,
         quizSessions: p.quizSessions,
         tombstones: p.tombstones,
+        preferences: p.preferences
+          ? {
+              language: p.preferences.language,
+              theme: p.preferences.theme,
+              accentPreset: p.preferences.accentPreset,
+              activeRiwayaId: p.preferences.activeRiwayaId,
+              quranFontChoice: p.preferences.quranFontChoice,
+              preferredFilterUnits: p.preferences.preferredFilterUnits,
+              displayName: p.preferences.displayName,
+            }
+          : null,
       }),
     [],
   );
@@ -1279,7 +1402,7 @@ export function App() {
     void performGistSync(gistConfig, true);
   }, [notebookHydrated, gistConfig, performGistSync]);
 
-  // Debounced auto-push (~2.5s) after local notebook/quiz changes
+  // Debounced auto-push (~2.5s) after local notebook/quiz/synced-settings changes
   useEffect(() => {
     if (!notebookHydrated || !gistConfig?.gistId) return;
     if (suppressNextAutoPushRef.current) {
@@ -1291,7 +1414,15 @@ export function App() {
     }, 2500);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [categories, subgroups, savedEntries, quizSessions, notebookHydrated, gistConfig?.gistId]);
+  }, [
+    categories,
+    subgroups,
+    savedEntries,
+    quizSessions,
+    syncMeta.prefsUpdatedAt,
+    notebookHydrated,
+    gistConfig?.gistId,
+  ]);
 
   // Retry pending offline push automatically when internet returns
   useEffect(() => {

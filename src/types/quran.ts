@@ -224,6 +224,17 @@ export interface SyncTombstones {
   quizSessions: Record<string, number>;
 }
 
+export interface SyncedPreferences {
+  language: Language;
+  theme: ThemeMode;
+  accentPreset: AccentPreset;
+  activeRiwayaId: string;
+  quranFontChoice: QuranFontChoice;
+  preferredFilterUnits: NavigationUnit[];
+  displayName: string;
+  updatedAt: number;
+}
+
 export interface TathbitSyncPayload {
   schemaVersion: 3;
   app: 'Tathbit';
@@ -234,6 +245,7 @@ export interface TathbitSyncPayload {
   entries: SavedVerseEntry[];
   quizSessions: QuizSessionRecord[];
   tombstones: SyncTombstones;
+  preferences?: SyncedPreferences;
 }
 
 export interface GistSyncConfig {

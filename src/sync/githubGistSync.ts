@@ -19,6 +19,7 @@ export interface LocalSyncMeta {
   restoreEpoch: number;
   tombstones: SyncTombstones;
   pendingPush: boolean;
+  prefsUpdatedAt: number;
 }
 
 export function loadGistConfig(): GistSyncConfig | null {
@@ -46,7 +47,12 @@ export function loadLocalSyncMeta(): LocalSyncMeta {
   try {
     const raw = localStorage.getItem(META_STORAGE_KEY);
     if (!raw) {
-      return { restoreEpoch: 0, tombstones: createEmptyTombstones(), pendingPush: false };
+      return {
+        restoreEpoch: 0,
+        tombstones: createEmptyTombstones(),
+        pendingPush: false,
+        prefsUpdatedAt: 0,
+      };
     }
     const parsed = JSON.parse(raw) as Partial<LocalSyncMeta>;
     return {
@@ -58,9 +64,15 @@ export function loadLocalSyncMeta(): LocalSyncMeta {
         quizSessions: parsed.tombstones?.quizSessions ?? {},
       },
       pendingPush: Boolean(parsed.pendingPush),
+      prefsUpdatedAt: typeof parsed.prefsUpdatedAt === 'number' ? parsed.prefsUpdatedAt : 0,
     };
   } catch {
-    return { restoreEpoch: 0, tombstones: createEmptyTombstones(), pendingPush: false };
+    return {
+      restoreEpoch: 0,
+      tombstones: createEmptyTombstones(),
+      pendingPush: false,
+      prefsUpdatedAt: 0,
+    };
   }
 }
 
