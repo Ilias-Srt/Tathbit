@@ -507,7 +507,7 @@ export const de: TranslationDict = mergeDict(en, {
     qrPairingBtn: 'QR-Kopplung',
     qrShowTab: 'QR zeigen (dieses Gerät)',
     qrScanTab: 'QR scannen (2. Gerät)',
-    qrShowHint: 'Scanne diesen lokal erzeugten QR-Code mit deinem Handy zum sofortigen Koppeln (kein externer Dienst).',
+    qrShowHint: 'Öffne Tathbit auf deinem Handy → Backup & Einstellungen → QR-Kopplung → QR scannen (nicht mit der normalen Handy-Kamera scannen — der Code ist dein privater Sync-Schlüssel, kein Web-Link).',
     qrScanHint: 'Halte die Kamera auf den QR-Code am anderen Gerät, lade einen Screenshot hoch oder füge das Token unten ein.',
     copyTokenBtn: 'Token kopieren',
     startCameraBtn: 'Kamera öffnen',

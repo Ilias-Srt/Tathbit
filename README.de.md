@@ -60,15 +60,27 @@ Wenn du Tathbit direkt auf Windows oder Mac als offline Desktop-App nutzen möch
 
 ## Synchronisieren zwischen PC & Handy (Optional · ca. 30 Sekunden)
 
-Deine Kategorien, Notizen und Quiz-Ergebnisse können privat über deinen eigenen **geheimen GitHub Gist** (ohne fremden Server) synchronisiert werden:
+Deine Kategorien, Notizen und Quiz-Ergebnisse können automatisch und privat zwischen PC und Handy abgeglichen werden — ohne fremden Server.
 
-1. Öffne in Tathbit **Backup & Einstellungen** (oder **Mein Bereich**) → **„1. GitHub-Token erstellen“**.
-2. Scrolle auf GitHub nach unten → **„Generate token“** klicken → Code kopieren.
-3. Code in Tathbit einfügen → **Verbinden & Sync** klicken — fertig!
-4. **Zweites Gerät per QR-Code koppeln:** Am PC **QR-Kopplung** öffnen und den Code am Handy über **QR-Kopplung → QR scannen** abscannen.
+Dazu speichert Tathbit dein Notizbuch in einem **geheimen GitHub Gist** (einer privaten Notizdatei in deinem GitHub-Account, völlig getrennt von deiner App und nur für dich sichtbar). Damit Tathbit dort speichern darf, erstellst du einmalig einen kleinen Zugangsschlüssel (**GitHub-Token**):
+
+### So erstellst du dein GitHub-Token (30 Sekunden)
+1. Öffne in Tathbit **Backup & Einstellungen** (oder **Mein Bereich**) und klicke auf **„1. GitHub-Token erstellen“**.
+2. Auf der geöffneten GitHub-Seite:
+   - Lass den Namen (`Tathbit-Sync`) einfach stehen.
+   - Wähle bei **Expiration** (Ablaufdatum) am besten **No expiration** (oder z. B. *1 Jahr* — falls es später abläuft, kannst du jederzeit ein neues erstellen, deine Daten bleiben erhalten).
+   - Unten bei **Select scopes** ist **`gist`** bereits automatisch angehakt — **hake nichts anderes an!** *(So hat Tathbit ausschließlich Zugriff auf deine privaten Gist-Notizen — niemals auf deine Repositories oder GitHub Actions.)*
+   - Scrolle ganz nach unten und klicke auf **„Generate token“**.
+3. Kopiere den angezeigten Code (beginnt mit `ghp_...`) sofort — GitHub zeigt ihn aus Sicherheitsgründen nur einmal.
+4. Füge den Code in Tathbit ein und klicke auf **Verbinden & Sync** — fertig! Ab jetzt wird automatisch synchronisiert.
+
+### So verbindest du dein 2. Gerät (z. B. Handy)
+Du hast zwei einfache Möglichkeiten (QR-Code ist rein optional):
+- **Möglichkeit 1 — Per QR-Code direkt in Tathbit (ohne Abtippen):** Öffne am PC **QR-Kopplung → QR zeigen**. Öffne auf dem Handy **Tathbit** *(nicht die normale Handy-Kamera-App!)* → **Backup & Einstellungen → QR-Kopplung → QR scannen → Kamera öffnen** und scanne den Code vom PC-Bildschirm ab.
+- **Möglichkeit 2 — Einfach Token einfügen oder neues erstellen:** Füge denselben `ghp_...`-Code in Tathbit am Handy ein **oder** klicke am Handy einfach nochmal auf **„1. GitHub-Token erstellen“** — Tathbit findet dein bestehendes Notizbuch automatisch über deinen GitHub-Account!
 
 > **Eingebaute Sicherheit:**
-> - **Versionsverlauf direkt in Tathbit:** Ältere Stände jederzeit ansehen und mit 1 Klick wiederherstellen (vorher wird automatisch ein Sicherheits-Snapshot gespeichert).
+> - **Versionsverlauf direkt in Tathbit:** Zeigt ausschließlich frühere Speicherstände deines privaten Notizbuchs (`tathbit-notebook.json`), niemals deine App oder GitHub Actions. Mit 1 Klick wiederherstellbar (zuvor wird automatisch ein Sicherheits-Snapshot gespeichert).
 > - **Manuelles JSON-Backup:** Export & Import (Zusammenführen oder Ersetzen) jederzeit komplett ohne GitHub möglich.
 
 ---

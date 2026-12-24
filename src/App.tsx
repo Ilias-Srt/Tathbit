@@ -1002,6 +1002,19 @@ export function App() {
     setSyncMeta(nextMeta);
   }, []);
 
+  const syncPayloadContentSignature = useCallback(
+    (p: TathbitSyncPayload) =>
+      JSON.stringify({
+        restoreEpoch: p.restoreEpoch,
+        categories: p.categories,
+        subgroups: p.subgroups,
+        entries: p.entries,
+        quizSessions: p.quizSessions,
+        tombstones: p.tombstones,
+      }),
+    [],
+  );
+
   const performGistSync = useCallback(
     async (activeCfg: GistSyncConfig, silent = false) => {
       if (!activeCfg.gistId) return;
@@ -1021,8 +1034,21 @@ export function App() {
           ? mergeSyncPayloads(localPayload, remote.payload)
           : localPayload;
 
-        await applyMergedPayloadLocally(merged);
-        await pushGistPayload(activeCfg.token, activeCfg.gistId, merged);
+        const mergedSig = syncPayloadContentSignature(merged);
+        const localChanged = mergedSig !== syncPayloadContentSignature(localPayload);
+        const remoteChanged = !remote || mergedSig !== syncPayloadContentSignature(remote.payload);
+
+        if (localChanged) {
+          await applyMergedPayloadLocally(merged);
+        } else if (syncMeta.pendingPush) {
+          const cleared: LocalSyncMeta = { ...syncMeta, pendingPush: false };
+          saveLocalSyncMeta(cleared);
+          setSyncMeta(cleared);
+        }
+
+        if (remoteChanged) {
+          await pushGistPayload(activeCfg.token, activeCfg.gistId, merged);
+        }
 
         const updatedCfg: GistSyncConfig = { ...activeCfg, lastSyncedAt: Date.now() };
         saveGistConfig(updatedCfg);
@@ -1036,7 +1062,13 @@ export function App() {
         setSyncBusy(false);
       }
     },
-    [applyMergedPayloadLocally, buildCurrentSyncPayload, syncMeta, t.sync.pendingOffline],
+    [
+      applyMergedPayloadLocally,
+      buildCurrentSyncPayload,
+      syncMeta,
+      syncPayloadContentSignature,
+      t.sync.pendingOffline,
+    ],
   );
 
   const handleConnectGistToken = async (rawToken: string) => {
@@ -1048,8 +1080,14 @@ export function App() {
         ? mergeSyncPayloads(localPayload, remotePayload)
         : localPayload;
 
-      await applyMergedPayloadLocally(merged);
-      if (config.gistId) {
+      const mergedSig = syncPayloadContentSignature(merged);
+      if (mergedSig !== syncPayloadContentSignature(localPayload)) {
+        await applyMergedPayloadLocally(merged);
+      }
+      if (
+        config.gistId &&
+        (!remotePayload || mergedSig !== syncPayloadContentSignature(remotePayload))
+      ) {
         await pushGistPayload(config.token, config.gistId, merged);
       }
       const finalCfg: GistSyncConfig = { ...config, lastSyncedAt: Date.now() };

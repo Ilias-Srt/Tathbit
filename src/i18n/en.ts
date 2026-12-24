@@ -534,7 +534,7 @@ export const en = {
     qrPairingBtn: 'QR Pairing',
     qrShowTab: 'Show QR (This Device)',
     qrScanTab: 'Scan QR (2nd Device)',
-    qrShowHint: 'Scan this locally generated QR code from your phone to pair instantly (never leaves your device).',
+    qrShowHint: 'Open Tathbit on your phone → Backup & Settings → QR Pairing → Scan QR (do not scan with your regular phone camera app — this code is your private sync key, not a web link).',
     qrScanHint: 'Point your camera at the QR code on your other device, upload a screenshot, or paste the token below.',
     copyTokenBtn: 'Copy Token',
     startCameraBtn: 'Open Camera',

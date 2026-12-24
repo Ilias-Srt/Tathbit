@@ -63,15 +63,25 @@ If you want to download and run Tathbit directly as a **Desktop App** on Windows
 
 Want your categories, notes, and quiz history to stay automatically in sync between your computer and phone — privately, without any third-party server?
 
-Tathbit saves your notebook to your own **secret GitHub Gist** (visible only to you):
+Tathbit saves your notebook into a **secret GitHub Gist** (a private note file on your own GitHub account, completely separate from your app copy and visible only to you). To let Tathbit save to that private note, you create a small access key (**GitHub Token**) once:
 
+### How to create your GitHub Token (30 seconds)
 1. Open **Backup & Settings** (or **Personal Space**) inside Tathbit and click **"1. Create GitHub Token"**.
-2. On the GitHub page that opens, scroll down and click **"Generate token"**, then copy the generated code.
-3. Paste the code into Tathbit and click **Connect & Sync** — done! Changes now sync automatically whenever you're online.
-4. **Add your phone in 5 seconds:** Click **QR Pairing** on your PC to show the QR code, and scan it with **QR Pairing → Scan QR** on your phone.
+2. On the GitHub page that opens:
+   - Leave the **Note** (`Tathbit-Sync`) as is.
+   - Under **Expiration**, choose **No expiration** (or e.g. *1 year* — you can always create a new token later without losing anything).
+   - Under **Select scopes**, **`gist`** is already checked automatically — **do not check anything else!** *(This means Tathbit can only access your private Gist notes — never your code, repositories, or GitHub Actions.)*
+   - Scroll down and click **"Generate token"**.
+3. Copy the code starting with `ghp_...` right away (GitHub shows it only once).
+4. Paste it into Tathbit and click **Connect & Sync** — done! From now on, Tathbit syncs automatically whenever you're online.
+
+### How to connect your 2nd device (Phone or another PC)
+Choose whichever is easiest for you:
+- **Option 1 — In-App QR Pairing (no typing):** On your PC, open **QR Pairing → Show QR**. On your phone, open **Tathbit** (not the regular phone camera app!) → **Backup & Settings → QR Pairing → Scan QR** → **Open Camera** and scan the QR code on your PC screen.
+- **Option 2 — Simply paste or create a token:** Paste the same `ghp_...` code into Tathbit on your phone, **or** simply click **"1. Create GitHub Token"** on your phone to create a second token — Tathbit automatically finds your existing notebook on your GitHub account!
 
 > **Safety net included:**
-> - **Built-in Version History:** Preview any earlier synced state and restore it with 1 click (Tathbit saves a safety snapshot first).
+> - **Built-in Version History:** Shows only previous versions of your private notebook (`tathbit-notebook.json`), never your app or GitHub Actions. Preview any earlier state and restore it with 1 click (Tathbit saves a safety snapshot first).
 > - **Manual JSON Backup:** Export or import (Merge / Replace) your entire notebook as a single `.json` file anytime without GitHub.
 
 ---
