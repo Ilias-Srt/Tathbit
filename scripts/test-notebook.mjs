@@ -13,7 +13,11 @@ import {
 } from '../src/notebook/notebookLogic.ts';
 import { computeMatchedTokenIndices } from '../src/search/highlightHelper.ts';
 import { compareVersesDeterministic } from '../src/search/verseDiff.ts';
-import { buildAlignedRiwayaBlocks } from '../src/search/riwayaAlign.ts';
+import {
+  buildAlignedRiwayaBlocks,
+  buildHafsSpanLookup,
+  resolveSavedEntryInDataset,
+} from '../src/search/riwayaAlign.ts';
 import { CURATED_THEMES, migrateLegacyTheme } from '../src/styles/themes.ts';
 import { DeterministicQuranSearchIndex } from '../src/search/searchEngine.ts';
 import { isLatinQuery, resolveLatinPhrase } from '../src/search/latinTransliteration.ts';
@@ -464,5 +468,94 @@ assert.deepEqual(
   'Higher restoreEpoch must take precedence so other devices adopt the restored version cleanly',
 );
 console.log('  ✓ GitHub Gist Smart Merge (updatedAt, tombstones, canonical ordering & restoreEpoch) verified');
+
+// 15. Cross-Riwaya saved verse span resolution (1->2 and 2->1, never dropping half a verse!)
+const hafsLookup = new Map(hafs.verses.map((v) => [`${v.surah}:${v.ayah}`, v]));
+const warshLookup = new Map(warsh.verses.map((v) => [`${v.surah}:${v.ayah}`, v]));
+const hafsSpanMap = buildHafsSpanLookup(hafs);
+const warshSpanMap = buildHafsSpanLookup(warsh);
+
+// 15a. Surah 7:137 in Hafs == Warsh 7:136 + 7:137
+const hafs7_137 = getVerse(hafs, 7, 137);
+const savedHafs7_137 = {
+  id: 's-h7-137',
+  surah: 7,
+  ayah: 137,
+  riwayaId: 'hafs',
+  verseTextSnapshot: hafs7_137.text,
+  page: hafs7_137.page,
+  juz: hafs7_137.juz,
+  hizb: hafs7_137.hizb,
+  hizbQuarter: hafs7_137.hizbQuarter,
+  categoryId: defaultCats[0].id,
+  subgroupId: null,
+  note: '',
+  createdAt: 1000,
+  updatedAt: 1000,
+};
+const resolvedInWarsh7 = resolveSavedEntryInDataset(savedHafs7_137, warsh, warshLookup, warshSpanMap);
+assert.equal(resolvedInWarsh7.verses.length, 2, 'Hafs 7:137 must map to BOTH Warsh 7:136 and 7:137');
+assert.equal(resolvedInWarsh7.displayAyah, 136);
+assert.equal(resolvedInWarsh7.displayAyahEnd, 137);
+
+// 15b. Warsh 7:136 (first half) saved -> viewed in Hafs must map to complete larger Hafs 7:137
+const warsh7_136 = getVerse(warsh, 7, 136);
+const savedWarsh7_136 = {
+  ...savedHafs7_137,
+  id: 's-w7-136',
+  ayah: 136,
+  riwayaId: 'warsh',
+  verseTextSnapshot: warsh7_136.text,
+  hafsRef: warsh7_136.hafsRef,
+};
+const resolvedInHafs7 = resolveSavedEntryInDataset(savedWarsh7_136, hafs, hafsLookup, hafsSpanMap);
+assert.equal(resolvedInHafs7.verses.length, 1);
+assert.equal(resolvedInHafs7.displayAyah, 137, 'Warsh 7:136 must map to Hafs 7:137 (NOT Hafs 7:136)');
+
+// 15c. Warsh 2:1 (hafsRef 2:1-2) saved -> viewed in Hafs must show BOTH Hafs 2:1 and 2:2
+const warsh2_1 = getVerse(warsh, 2, 1);
+const savedWarsh2_1 = {
+  ...savedHafs7_137,
+  id: 's-w2-1',
+  surah: 2,
+  ayah: 1,
+  riwayaId: 'warsh',
+  verseTextSnapshot: warsh2_1.text,
+  hafsRef: warsh2_1.hafsRef,
+};
+const resolvedInHafs2 = resolveSavedEntryInDataset(savedWarsh2_1, hafs, hafsLookup, hafsSpanMap);
+assert.equal(resolvedInHafs2.verses.length, 2, 'Warsh 2:1 must map to BOTH Hafs 2:1 and 2:2');
+assert.equal(resolvedInHafs2.displayAyah, 1);
+assert.equal(resolvedInHafs2.displayAyahEnd, 2);
+
+// 15d. Hafs 2:255 (Ayat al-Kursi) -> Warsh 2:253-254
+const hafs2_255 = getVerse(hafs, 2, 255);
+const savedHafs2_255 = {
+  ...savedHafs7_137,
+  id: 's-h2-255',
+  surah: 2,
+  ayah: 255,
+  riwayaId: 'hafs',
+  verseTextSnapshot: hafs2_255.text,
+};
+const resolvedKursiWarsh = resolveSavedEntryInDataset(savedHafs2_255, warsh, warshLookup, warshSpanMap);
+assert.equal(resolvedKursiWarsh.verses.length, 2);
+assert.equal(resolvedKursiWarsh.displayAyah, 253);
+assert.equal(resolvedKursiWarsh.displayAyahEnd, 254);
+
+// 15e. Hafs 1:1 (Bismillah) -> Warsh must NOT mis-map to Warsh 1:1 (Al-Hamd)
+const hafs1_1 = getVerse(hafs, 1, 1);
+const savedHafs1_1 = {
+  ...savedHafs7_137,
+  id: 's-h1-1',
+  surah: 1,
+  ayah: 1,
+  riwayaId: 'hafs',
+  verseTextSnapshot: hafs1_1.text,
+};
+const resolvedBismillahWarsh = resolveSavedEntryInDataset(savedHafs1_1, warsh, warshLookup, warshSpanMap);
+assert.equal(resolvedBismillahWarsh.verses.length, 0);
+assert.equal(resolvedBismillahWarsh.text, hafs1_1.text, 'Bismillah must fall back to saved snapshot, not Warsh 1:1');
+console.log('  ✓ Cross-Riwaya saved verse full-span resolution verified (7:136–137, 2:1–2, 2:253–254 & 1:1 Bismillah)');
 
 console.log('\nALL TATHBIT TESTS PASSED SUCCESSFULLY!');

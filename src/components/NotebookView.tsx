@@ -40,6 +40,10 @@ import {
   getCategoryDisplayName,
 } from '../notebook/notebookLogic';
 import { isSearchableToken, tokenizeVerse } from '../search/arabicNormalize';
+import {
+  buildHafsSpanLookup,
+  resolveSavedEntryInDataset,
+} from '../search/riwayaAlign';
 import { ContextVersesBox } from './ContextVersesBox';
 import { CompareVersesModal, type ComparableVerseItem } from './CompareVersesModal';
 
@@ -123,73 +127,13 @@ export function NotebookView({
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const subgroupMap = useMemo(() => new Map(subgroups.map((s) => [s.id, s])), [subgroups]);
 
-  const activeByHafsRefLookup = useMemo(() => {
-    const map = new Map<string, QuranVerse>();
-    for (const v of activeDataset?.verses ?? []) {
-      if (v.hafsRef) {
-        map.set(v.hafsRef, v);
-        const rangeMatch = v.hafsRef.match(/^(\d+):(\d+)-(\d+)$/);
-        if (rangeMatch) {
-          const s = Number(rangeMatch[1]);
-          const start = Number(rangeMatch[2]);
-          const end = Number(rangeMatch[3]);
-          for (let a = start; a <= end; a++) {
-            if (!map.has(`${s}:${a}`)) map.set(`${s}:${a}`, v);
-          }
-        }
-      } else {
-        if (!map.has(`${v.surah}:${v.ayah}`)) map.set(`${v.surah}:${v.ayah}`, v);
-      }
-    }
-    return map;
-  }, [activeDataset]);
+  const activeByHafsSpanLookup = useMemo(
+    () => buildHafsSpanLookup(activeDataset),
+    [activeDataset],
+  );
 
-  const resolveEntryDisplay = (entry: SavedVerseEntry) => {
-    if (activeDataset) {
-      let live: QuranVerse | undefined;
-      if (entry.riwayaId === activeDataset.meta.id) {
-        live = activeVerseLookup.get(`${entry.surah}:${entry.ayah}`);
-      } else {
-        const canonicalHafsKey = entry.hafsRef
-          ? entry.hafsRef.split('-')[0]
-          : `${entry.surah}:${entry.ayah}`;
-        if (activeDataset.meta.numberingSystem === 'Kufi') {
-          live =
-            activeVerseLookup.get(canonicalHafsKey) ??
-            activeVerseLookup.get(`${entry.surah}:${entry.ayah}`);
-        } else {
-          live =
-            activeByHafsRefLookup.get(canonicalHafsKey) ??
-            activeVerseLookup.get(`${entry.surah}:${entry.ayah}`);
-        }
-      }
-
-      if (live) {
-        return {
-          text: live.text,
-          page: live.page,
-          pageEnd: live.pageEnd,
-          juz: live.juz,
-          hizb: live.hizb,
-          hizbQuarter: live.hizbQuarter,
-          hafsRef: live.hafsRef,
-          shownRiwayaId: activeDataset.meta.id,
-          displayAyah: live.ayah,
-        };
-      }
-    }
-    return {
-      text: entry.verseTextSnapshot,
-      page: entry.page,
-      pageEnd: entry.pageEnd,
-      juz: entry.juz,
-      hizb: entry.hizb,
-      hizbQuarter: entry.hizbQuarter,
-      hafsRef: entry.hafsRef,
-      shownRiwayaId: entry.riwayaId,
-      displayAyah: entry.ayah,
-    };
-  };
+  const resolveEntryDisplay = (entry: SavedVerseEntry) =>
+    resolveSavedEntryInDataset(entry, activeDataset, activeVerseLookup, activeByHafsSpanLookup);
 
   const categoryCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -237,7 +181,7 @@ export function NotebookView({
         (e) => resolveEntryDisplay(e),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [entries, selectedCategoryId, selectedSubgroupFilter, filters, activeVerseLookup, activeByHafsRefLookup],
+    [entries, selectedCategoryId, selectedSubgroupFilter, filters, activeVerseLookup, activeByHafsSpanLookup],
   );
 
   // Reset rendered page size when switching category, subgroup, or filters
@@ -299,7 +243,7 @@ export function NotebookView({
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compareModal.open, visibleEntries, compareModal.categoryOverrideId, activeVerseLookup, activeByHafsRefLookup]);
+  }, [compareModal.open, visibleEntries, compareModal.categoryOverrideId, activeVerseLookup, activeByHafsSpanLookup]);
 
   const activeFilterCount = useMemo(() => {
     let c = 0;
@@ -507,7 +451,10 @@ export function NotebookView({
                     : `${entry.surah}`}
                 </span>
                 <span>
-                  {formatNumber(entry.surah, lang)}:{formatNumber(disp.displayAyah, lang)}
+                  {formatNumber(entry.surah, lang)}:
+                  {disp.displayAyahEnd
+                    ? `${formatNumber(disp.displayAyah, lang)}–${formatNumber(disp.displayAyahEnd, lang)}`
+                    : formatNumber(disp.displayAyah, lang)}
                 </span>
                 <EyeOff size={12} style={{ opacity: 0.7 }} />
               </button>
@@ -521,7 +468,10 @@ export function NotebookView({
                     : `${entry.surah}`}
                 </span>
                 <span>
-                  {formatNumber(entry.surah, lang)}:{formatNumber(disp.displayAyah, lang)}
+                  {formatNumber(entry.surah, lang)}:
+                  {disp.displayAyahEnd
+                    ? `${formatNumber(disp.displayAyah, lang)}–${formatNumber(disp.displayAyahEnd, lang)}`
+                    : formatNumber(disp.displayAyah, lang)}
                 </span>
               </span>
             )}
@@ -723,95 +673,110 @@ export function NotebookView({
             )}
 
             <div className="quran-text" dir="rtl" lang="ar">
-              {tokens.map((tok, idx) => {
-                // Mode A: Manual word-marking active
-                if (isMarking) {
-                  return (
-                    <span key={idx}>
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        className={`quran-token markable-token ${userMarkedSet.has(idx) ? 'quran-token-hit' : ''}`}
-                        onClick={() => toggleEntryWordHighlight(entry, idx)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            toggleEntryWordHighlight(entry, idx);
-                          }
-                        }}
-                      >
-                        {tok}
-                      </span>
-                      {idx < tokens.length - 1 ? ' ' : ''}
-                    </span>
-                  );
-                }
-
-                // Mode B: Study Mode "Show Only 1st Word" -> keep only the first word visible, cover the rest reversibly!
-                if (showOnlyFirstWordActive) {
-                  if (idx <= firstWordIdx || !isSearchableToken(tok)) {
-                    return (
-                      <span key={idx}>
-                        <span className="quran-token">{tok}</span>
-                        {idx < tokens.length - 1 ? ' ' : ''}
-                      </span>
-                    );
-                  }
-                  const tokKey = `${entry.id}:tok:${idx}`;
-                  const isCovered = !revealedKeys.has(tokKey);
-                  if (isCovered) {
-                    return (
-                      <span key={idx}>
-                        <button
-                          type="button"
-                          className="study-word-pill"
-                          onClick={() => toggleReveal(tokKey)}
-                        >
-                          {t.study.tapToRevealWord}
-                        </button>
-                        {idx < tokens.length - 1 ? ' ' : ''}
-                      </span>
-                    );
-                  }
-                  return (
-                    <span key={idx}>
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        title={t.study.tapToHideAgain}
-                        className="quran-token study-revealed-word"
-                        onClick={() => toggleReveal(tokKey)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            toggleReveal(tokKey);
-                          }
-                        }}
-                      >
-                        {tok}
-                      </span>
-                      {idx < tokens.length - 1 ? ' ' : ''}
-                    </span>
-                  );
-                }
-
-                // Mode C: Clean reading (highlights ONLY user-marked words, never unwanted search terms)
-                return (
-                  <span key={idx}>
-                    <span
-                      className={
-                        userMarkedSet.has(idx) ? 'quran-token quran-token-hit' : 'quran-token'
+              {(() => {
+                // Build segments so multi-verse spans (e.g. Hafs 7:137 -> Warsh 7:136–137) show each ayah ornament inline
+                const verseSegments =
+                  disp.verses.length > 1
+                    ? disp.verses.map((vv) => ({ ayah: vv.ayah, segTokens: tokenizeVerse(vv.text) }))
+                    : [{ ayah: disp.displayAyah, segTokens: tokens }];
+                let globalIdx = 0;
+                return verseSegments.map((seg, segIndex) => (
+                  <span key={`${seg.ayah}-${segIndex}`}>
+                    {seg.segTokens.map((tok, localIdx) => {
+                      const idx = globalIdx++;
+                      const needsSpace = localIdx < seg.segTokens.length - 1;
+                      // Mode A: Manual word-marking active
+                      if (isMarking) {
+                        return (
+                          <span key={idx}>
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              className={`quran-token markable-token ${userMarkedSet.has(idx) ? 'quran-token-hit' : ''}`}
+                              onClick={() => toggleEntryWordHighlight(entry, idx)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  toggleEntryWordHighlight(entry, idx);
+                                }
+                              }}
+                            >
+                              {tok}
+                            </span>
+                            {needsSpace ? ' ' : ''}
+                          </span>
+                        );
                       }
-                    >
-                      {tok}
+
+                      // Mode B: Study Mode "Show Only 1st Word"
+                      if (showOnlyFirstWordActive) {
+                        if (idx <= firstWordIdx || !isSearchableToken(tok)) {
+                          return (
+                            <span key={idx}>
+                              <span className="quran-token">{tok}</span>
+                              {needsSpace ? ' ' : ''}
+                            </span>
+                          );
+                        }
+                        const tokKey = `${entry.id}:tok:${idx}`;
+                        const isCovered = !revealedKeys.has(tokKey);
+                        if (isCovered) {
+                          return (
+                            <span key={idx}>
+                              <button
+                                type="button"
+                                className="study-word-pill"
+                                onClick={() => toggleReveal(tokKey)}
+                              >
+                                {t.study.tapToRevealWord}
+                              </button>
+                              {needsSpace ? ' ' : ''}
+                            </span>
+                          );
+                        }
+                        return (
+                          <span key={idx}>
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              title={t.study.tapToHideAgain}
+                              className="quran-token study-revealed-word"
+                              onClick={() => toggleReveal(tokKey)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  toggleReveal(tokKey);
+                                }
+                              }}
+                            >
+                              {tok}
+                            </span>
+                            {needsSpace ? ' ' : ''}
+                          </span>
+                        );
+                      }
+
+                      // Mode C: Clean reading
+                      return (
+                        <span key={idx}>
+                          <span
+                            className={
+                              userMarkedSet.has(idx) ? 'quran-token quran-token-hit' : 'quran-token'
+                            }
+                          >
+                            {tok}
+                          </span>
+                          {needsSpace ? ' ' : ''}
+                        </span>
+                      );
+                    })}
+                    <span className="ayah-end-ornament" aria-label={`${seg.ayah}`}>
+                      ﴿{toArabicDigits(seg.ayah)}﴾
                     </span>
-                    {idx < tokens.length - 1 ? ' ' : ''}
+                    {segIndex < verseSegments.length - 1 ? ' ' : ''}
                   </span>
-                );
-              })}
-              <span className="ayah-end-ornament" aria-label={`${disp.displayAyah}`}>
-                ﴿{toArabicDigits(disp.displayAyah)}﴾
-              </span>
+                ));
+              })()}
             </div>
           </div>
         )}
@@ -819,7 +784,7 @@ export function NotebookView({
         {ctxRadius !== 0 && (
           <ContextVersesBox
             surah={entry.surah}
-            ayah={disp.displayAyah}
+            ayah={disp.displayAyahEnd ?? disp.displayAyah}
             radius={ctxRadius}
             position="after"
             verseLookup={activeVerseLookup}

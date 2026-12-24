@@ -27,6 +27,10 @@ import type { TranslationDict } from '../i18n/en';
 import { formatNumber, formatTemplate, toArabicDigits } from '../i18n';
 import { getCategoryDisplayName } from '../notebook/notebookLogic';
 import { isSearchableToken, tokenizeVerse } from '../search/arabicNormalize';
+import {
+  buildHafsSpanLookup,
+  resolveSavedEntryInDataset,
+} from '../search/riwayaAlign';
 
 type QuizSource = 'notebook' | 'quran';
 type QuizType = 'guess_surah' | 'guess_verse' | 'next_verse' | 'prev_verse' | 'fill_ending';
@@ -140,6 +144,10 @@ export function QuizView({
     }
     return map;
   }, [activeDataset]);
+  const hafsSpanLookup = useMemo(
+    () => buildHafsSpanLookup(activeDataset),
+    [activeDataset],
+  );
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
   const totalAnswered = knownCount + missedCount;
@@ -156,17 +164,23 @@ export function QuizView({
           ? entries
           : entries.filter((e) => e.categoryId === selectedCatId);
       for (const e of filtered) {
-        const live = activeVerseLookup.get(`${e.surah}:${e.ayah}`);
-        const verse: QuranVerse = live ?? {
-          id: `${e.surah}:${e.ayah}`,
+        const resolved = resolveSavedEntryInDataset(
+          e,
+          activeDataset,
+          activeVerseLookup,
+          hafsSpanLookup,
+        );
+        const verse: QuranVerse = {
+          id: `${e.surah}:${resolved.displayAyah}`,
           surah: e.surah,
-          ayah: e.ayah,
-          text: e.verseTextSnapshot,
-          page: e.page,
-          juz: e.juz,
-          hizb: e.hizb,
-          hizbQuarter: e.hizbQuarter,
-          hafsRef: e.hafsRef,
+          ayah: resolved.displayAyah,
+          text: resolved.text,
+          page: resolved.page,
+          pageEnd: resolved.pageEnd,
+          juz: resolved.juz,
+          hizb: resolved.hizb,
+          hizbQuarter: resolved.hizbQuarter,
+          hafsRef: resolved.hafsRef,
         };
         raw.push({ key: e.id, surah: verse.surah, ayah: verse.ayah, verse, entry: e });
       }
@@ -197,6 +211,7 @@ export function QuizView({
   }, [
     activeDataset,
     activeVerseLookup,
+    hafsSpanLookup,
     source,
     selectedCatId,
     entries,

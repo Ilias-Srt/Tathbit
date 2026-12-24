@@ -53,6 +53,10 @@ import {
   loadRiwayaDataset,
   parseImportedRiwayaJson,
 } from './data/riwayatRegistry';
+import {
+  buildHafsSpanLookup,
+  resolveSavedEntryInDataset,
+} from './search/riwayaAlign';
 import { DeterministicQuranSearchIndex } from './search/searchEngine';
 import { isLatinQuery, resolveLatinPhrase } from './search/latinTransliteration';
 import {
@@ -475,22 +479,45 @@ export function App() {
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const subgroupMap = useMemo(() => new Map(subgroups.map((s) => [s.id, s])), [subgroups]);
 
+  const activeHafsSpanLookup = useMemo(
+    () => buildHafsSpanLookup(activeDataset),
+    [activeDataset],
+  );
+
   const assignedByVerseKey = useMemo(() => {
     const map = new Map<string, AssignedCategoryBadge[]>();
+    const addBadge = (key: string, badge: AssignedCategoryBadge) => {
+      const list = map.get(key) ?? [];
+      if (!list.some((b) => b.entryId === badge.entryId)) {
+        list.push(badge);
+      }
+      map.set(key, list);
+    };
+
     for (const e of savedEntries) {
       const cat = categoryMap.get(e.categoryId);
       if (!cat) continue;
-      const key = `${e.surah}:${e.ayah}`;
-      const list = map.get(key) ?? [];
-      list.push({
+      const badge: AssignedCategoryBadge = {
         entryId: e.id,
         category: cat,
         subgroup: e.subgroupId ? subgroupMap.get(e.subgroupId) : undefined,
-      });
-      map.set(key, list);
+      };
+      const resolved = resolveSavedEntryInDataset(
+        e,
+        activeDataset,
+        activeVerseLookup,
+        activeHafsSpanLookup,
+      );
+      if (resolved.verses.length > 0) {
+        for (const v of resolved.verses) {
+          addBadge(`${v.surah}:${v.ayah}`, badge);
+        }
+      } else if (!activeDataset || e.riwayaId === activeDataset.meta.id) {
+        addBadge(`${e.surah}:${e.ayah}`, badge);
+      }
     }
     return map;
-  }, [savedEntries, categoryMap, subgroupMap]);
+  }, [savedEntries, categoryMap, subgroupMap, activeDataset, activeVerseLookup, activeHafsSpanLookup]);
 
   const unassignedHitIds = useMemo(() => {
     if (!searchResult) return [];
