@@ -19,6 +19,8 @@
 - **Hifz-studiemodus & Quiz:** Verberg soera's, pagina's, Juz/Hizb of hele verzen (optioneel met eerste woord) en oefen met sessies en dagelijkse reeksen.
 - **Woord-voor-woord- & Riwayat-vergelijking:** Markeer subtiele verschillen tussen verzen of leeswijzen direct in kleur.
 - **100% privé, gratis & offline:** Geen advertenties, geen tracking, geen account nodig.
+- **15-regels Mushaf, Doorlopende tekst, Papiermodus & Volledig scherm Focus:** Lees in het 604-pagina Madani-layout of doorlopend voor alle 8 Riwayat — met woord-voor-woord Hifz-verberging (`+ Begin`, `+ Woord`, `+ Vers`) die over pagina’s heen actief blijft.
+- **Slimme Koran & Hifz Planner (gesynchroniseerd):** Beheer parallelle plannen voor lezen, memoriseren en herhalen op Juz, Hizb, Soera of pagina’s, markeer je voortgang direct vanuit elk vers en gebruik de slimme inhaallijst.
 
 ---
 
@@ -61,6 +63,11 @@
 > **Ingebouwde veiligheid:** **Versiegeschiedenis** (met 1 klik herstellen) en **handmatige JSON-back-up** op elk moment zonder GitHub.
 
 ---
+
+### Je GitHub-fork bijwerken (1-klik Sync fork)
+Zodra er een nieuwe versie beschikbaar is, toont Tathbit een melding in de app (en onder **Back-up & Instellingen → Versie & updates**):
+1. Open je fork op GitHub en klik op **Sync fork → Update branch**.
+2. GitHub Actions bouwt je app binnen ~60 seconden automatisch bij *(je notities en plannen blijven behouden)*.
 
 <details>
 <summary><strong>Voor ontwikkelaars (Lokale setup & Koranbronnen)</strong></summary>

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Download, HelpCircle, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { Download, ExternalLink, HelpCircle, RefreshCw, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import type {
   BackupImportMode,
   GistSyncConfig,
@@ -10,6 +10,7 @@ import type {
 import type { TranslationDict } from '../i18n/en';
 import { formatNumber, formatTemplate } from '../i18n';
 import { GitHubGistSyncPanel } from './GitHubGistSyncPanel';
+import { APP_VERSION, type UpdateCheckResult } from '../utils/updateChecker';
 
 interface BackupModalProps {
   counts: { categories: number; subgroups: number; entries: number };
@@ -17,6 +18,8 @@ interface BackupModalProps {
   gistConfig: GistSyncConfig | null;
   syncBusy: boolean;
   pendingOfflinePush: boolean;
+  updateInfo: UpdateCheckResult | null;
+  onCheckUpdates: () => Promise<UpdateCheckResult | null>;
   lang: Language;
   t: TranslationDict;
   onChangePreferredFilterUnits: (units: NavigationUnit[]) => void;
@@ -45,6 +48,8 @@ export function BackupModal({
   gistConfig,
   syncBusy,
   pendingOfflinePush,
+  updateInfo,
+  onCheckUpdates,
   lang,
   t,
   onChangePreferredFilterUnits,
@@ -60,6 +65,8 @@ export function BackupModal({
 }: BackupModalProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<BackupImportMode>('merge');
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [checkedUpToDate, setCheckedUpToDate] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
 
   const toggleFilterUnit = (unit: NavigationUnit) => {
@@ -250,6 +257,52 @@ export function BackupModal({
               <Upload size={16} />
               <span>{t.backup.chooseFileBtn}</span>
             </button>
+          </div>
+
+          {/* App Version & Privacy-First GitHub Release Update Check */}
+          <div className="backup-box">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <h3 style={{ margin: 0 }}>{t.updates.sectionTitle}</h3>
+              <span className="meta-pill">v{APP_VERSION}</span>
+            </div>
+            <p style={{ marginTop: '0.35rem' }}>
+              {updateInfo?.hasUpdate
+                ? formatTemplate(t.updates.availableDesc, { version: `v${updateInfo.latestVersion}` })
+                : checkedUpToDate
+                  ? formatTemplate(t.updates.upToDateDesc, { version: `v${APP_VERSION}` })
+                  : t.updates.sectionDesc}
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={checkingUpdate}
+                onClick={async () => {
+                  setCheckingUpdate(true);
+                  setCheckedUpToDate(false);
+                  try {
+                    const res = await onCheckUpdates();
+                    if (res && !res.hasUpdate) setCheckedUpToDate(true);
+                  } finally {
+                    setCheckingUpdate(false);
+                  }
+                }}
+              >
+                <RefreshCw size={14} style={checkingUpdate ? { animation: 'spin 1s linear infinite' } : undefined} />
+                <span>{t.updates.checkBtn}</span>
+              </button>
+              {updateInfo?.hasUpdate && (
+                <a
+                  href={updateInfo.releaseUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="icon-btn primary"
+                >
+                  <ExternalLink size={14} />
+                  <span>{t.updates.viewReleaseBtn}</span>
+                </a>
+              )}
+            </div>
           </div>
 
           {/* Reset / Clean Slate Section */}

@@ -19,6 +19,8 @@
 - **Hıfz Çalışma Modu ve Quiz:** Sure, sayfa, Cüz/Hizb veya tüm ayeti gizleyin (isteğe bağlı ilk kelime ipucuyla) ve quiz oturumlarıyla pratik yapın.
 - **Kelime Kelime ve Rivayet Karşılaştırması:** Benzer ayetler veya farklı rivayetler arasındaki ince farkları anında renklendirir.
 - **%100 Özel, Ücretsiz ve Çevrimdışı:** Reklam yok, izleme yok, hesap zorunluluğu yok.
+- **15 Satırlık Mushaf, Akış Görünümü, Kağıt Modu ve Tam Ekran Odak:** 604 sayfalık Medine Mushafı (Hafs V1, Tecvidli V4, Verş/Kalun/Şube/Duri) veya 8 rivayetin tamamı için kesintisiz akış — sayfalar arasında kalıcı kelime bazlı Hıfz gizleme (`+ Başlangıç`, `+ Kelime`, `+ Ayet`).
+- **Akıllı Kur’an & Hıfz Planlayıcı (Senkronize):** Cüz, Hizb, Sure veya sayfa bazlı paralel okuma, ezber ve tekrar planları; herhangi bir ayetten tek tıkla ilerleme kaydetme ve birleşik telafi listesi.
 
 ---
 
@@ -61,6 +63,11 @@
 > **Yerleşik güvenlik:** Tek tıkla geri yüklenebilen **Sürüm Geçmişi** ve GitHub olmadan kullanılabilen **manuel JSON yedekleme** dahildir.
 
 ---
+
+### GitHub Fork’unuzu Güncelleme (Tek Tıkla Sync fork)
+Yeni bir Tathbit sürümü yayınlandığında uygulama içinde (ve **Yedekleme ve Ayarlar → Sürüm ve Güncellemeler** altında) bildirim görürsünüz:
+1. GitHub’da kendi fork’unuzu açın ve **Sync fork → Update branch** butonuna tıklayın.
+2. GitHub Actions uygulamanızı ~60 saniyede otomatik günceller *(defteriniz ve planlarınız korunur)*.
 
 <details>
 <summary><strong>Geliştiriciler İçin (Yerel Kurulum ve Kur'an Kaynakları)</strong></summary>

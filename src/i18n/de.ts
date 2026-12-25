@@ -326,6 +326,9 @@ export const de: TranslationDict = mergeDict(en, {
   },
   tour: {
     startBtn: 'Interaktive Tour starten',
+    welcomeTitle: 'Willkommen bei Tathbit · تثبيت',
+    welcomeDesc: 'Neu hier? Entdecke in 30 Sekunden alle 8 Riwayat, Mushaf-Hifz, Notizbuch und den Smart-Planer.',
+    welcomeLater: 'Später',
     stepCounter: 'Schritt {current} von {total}',
     next: 'Weiter',
     back: 'Zurück',
@@ -738,5 +741,18 @@ export const de: TranslationDict = mergeDict(en, {
     deletePlanConfirm: 'Plan „{title}“ wirklich löschen?',
     planSavedToast: 'Plan gespeichert.',
     loggedToast: '+{pages} Seite(n) eingetragen!',
+    reachedPlanBtn: 'Im Plan erreicht',
+    reachedPlanShortBtn: 'Plan ✓',
+    reachedSingleBtn: 'Erreicht · {plan} (+{pages} S.)',
+    reachedToast: '„{plan}“ bis Seite {page} aktualisiert!',
+  },
+  updates: {
+    sectionTitle: 'App-Version & Updates',
+    sectionDesc: 'Prüfe auf neuere Tathbit-Versionen auf GitHub (ohne Tracking). Wenn du einen eigenen GitHub-Fork nutzt, klicke dort einfach auf „Sync fork → Update branch“.',
+    availableDesc: 'Neue Version {version} verfügbar! Öffne deinen GitHub-Fork und klicke auf „Sync fork → Update branch“, damit deine App sich automatisch aktualisiert.',
+    upToDateDesc: 'Du nutzt bereits die neueste Version ({version}).',
+    bannerText: 'Tathbit {version} verfügbar — klicke in deinem GitHub-Fork auf „Sync fork → Update branch“ zum Aktualisieren.',
+    checkBtn: 'Nach Updates suchen',
+    viewReleaseBtn: 'Release ansehen',
   },
 });

@@ -342,6 +342,9 @@ export const ar: TranslationDict = {
   },
   tour: {
     startBtn: 'بدء الجولة التفاعلية',
+    welcomeTitle: 'مرحبًا بك في تثبيت · Tathbit',
+    welcomeDesc: 'جديد هنا؟ خُذ جولة سريعة مدتها ٣٠ ثانية للتعرّف على الروايات الـ ٨ والمصحف والدفتر والمخطط الذكي.',
+    welcomeLater: 'لاحقًا',
     stepCounter: 'الخطوة {current} من {total}',
     next: 'التالي',
     back: 'السابق',
@@ -767,5 +770,18 @@ export const ar: TranslationDict = {
     deletePlanConfirm: 'هل تريد حذف الخطة «{title}»؟',
     planSavedToast: 'تم حفظ الخطة.',
     loggedToast: 'تم تسجيل +{pages} صفحة!',
+    reachedPlanBtn: 'وصلتُ إلى هنا',
+    reachedPlanShortBtn: 'خطة ✓',
+    reachedSingleBtn: 'وصلتُ هنا · {plan} (+{pages} ص.)',
+    reachedToast: 'تم تحديث «{plan}» حتى صفحة {page}!',
+  },
+  updates: {
+    sectionTitle: 'إصدار التطبيق والتحديثات',
+    sectionDesc: 'تحقّق من توفر إصدار أحدث من تثبيت على GitHub دون أي تتبع. إذا كنت تستخدم نسخة Fork خاصة بك، اضغط على «Sync fork → Update branch» على GitHub للتحديث.',
+    availableDesc: 'يتوفر إصدار جديد {version}! افتح نسختك (Fork) على GitHub واضغط «Sync fork → Update branch» ليتم تحديث تطبيقك تلقائيًا.',
+    upToDateDesc: 'أنت تستخدم أحدث إصدار ({version}).',
+    bannerText: 'يتوفر إصدار تثبيت {version} — اضغط في نسختك على GitHub على «Sync fork → Update branch» للتحديث.',
+    checkBtn: 'التحقق من التحديثات',
+    viewReleaseBtn: 'عرض الإصدار',
   },
 };

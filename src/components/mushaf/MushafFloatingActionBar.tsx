@@ -1,7 +1,9 @@
-import { BookMarked, FolderPlus, Languages, StickyNote, X } from 'lucide-react';
+import { useState } from 'react';
+import { BookMarked, CalendarCheck, FolderPlus, Languages, StickyNote, X } from 'lucide-react';
 import type { Language, QuranVerse, SavedVerseEntry, SurahMeta } from '../../types/quran';
 import type { TranslationDict } from '../../i18n/en';
 import type { AssignedCategoryBadge } from '../ResultCard';
+import type { EligibleTrackForPage } from '../../planner/plannerEngine';
 import { formatNumber, formatTemplate } from '../../i18n';
 import { getCategoryDisplayName } from '../../notebook/notebookLogic';
 
@@ -11,10 +13,12 @@ interface MushafFloatingActionBarProps {
   badges: AssignedCategoryBadge[];
   savedNotes: SavedVerseEntry[];
   markedWordIndices: number[];
+  eligiblePlans: EligibleTrackForPage[];
   lang: Language;
   t: TranslationDict;
   onAddToCategory: (verse: QuranVerse, markedWordIndices: number[]) => void;
   onCompareRiwayat: (verse: QuranVerse) => void;
+  onMarkPlanReached: (trackId: string, page: number) => void;
   onJumpToCategory: (categoryId: string, subgroupId: string | null) => void;
   onClose: () => void;
 }
@@ -25,13 +29,17 @@ export function MushafFloatingActionBar({
   badges,
   savedNotes,
   markedWordIndices,
+  eligiblePlans,
   lang,
   t,
   onAddToCategory,
   onCompareRiwayat,
+  onMarkPlanReached,
   onJumpToCategory,
   onClose,
 }: MushafFloatingActionBarProps) {
+  const [planPickerOpen, setPlanPickerOpen] = useState(false);
+
   const surahTitle = surah
     ? lang === 'ar'
       ? `سورة ${surah.nameAr}`
@@ -118,7 +126,62 @@ export function MushafFloatingActionBar({
           <Languages size={15} />
           <span>{t.verse.compareRiwayatBtn}</span>
         </button>
+
+        {eligiblePlans.length === 1 && (
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => {
+              onMarkPlanReached(eligiblePlans[0].track.id, verse.page);
+              onClose();
+            }}
+          >
+            <CalendarCheck size={15} style={{ color: eligiblePlans[0].track.color }} />
+            <span>
+              {formatTemplate(t.planner.reachedSingleBtn, {
+                plan: eligiblePlans[0].track.title,
+                pages: formatNumber(eligiblePlans[0].pagesToAdvance, lang),
+              })}
+            </span>
+          </button>
+        )}
+
+        {eligiblePlans.length > 1 && (
+          <button
+            type="button"
+            className={`icon-btn ${planPickerOpen ? 'active' : ''}`}
+            onClick={() => setPlanPickerOpen((v) => !v)}
+          >
+            <CalendarCheck size={15} />
+            <span>{t.planner.reachedPlanBtn}</span>
+          </button>
+        )}
       </div>
+
+      {planPickerOpen && eligiblePlans.length > 1 && (
+        <div className="mushaf-plan-picker-row">
+          {eligiblePlans.map((ep) => (
+            <button
+              key={ep.track.id}
+              type="button"
+              className="mini-btn"
+              onClick={() => {
+                onMarkPlanReached(ep.track.id, verse.page);
+                setPlanPickerOpen(false);
+                onClose();
+              }}
+            >
+              <span
+                className="cat-dot"
+                style={{ backgroundColor: ep.track.color, marginInlineEnd: 5 }}
+              />
+              <span>
+                {ep.track.title} (+{formatNumber(ep.pagesToAdvance, lang)})
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

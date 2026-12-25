@@ -15,10 +15,12 @@
 - **Alle 8 authentischen Lesarten (Riwayat) offline:** Hafs, Warsh, Qalun, Shu'bah, Al-Duri, As-Susi, Al-Bazzi und Qunbul — inklusive originaler Uthmani- und marokkanischer Muhammadi-Schriften sowie Madani-Seiten (1–604), Juz- und Hizb-Angaben.
 - **17 Oberflächen-Sprachen:** English, العربية, Deutsch, Français, Español, Italiano, Nederlands, Türkçe, Русский, Українська, Bosanski, Bahasa Indonesia, Bahasa Melayu, 中文, اردو, বাংলা und فارسی (inkl. vollständigem RTL-Layout).
 - **Zuverlässige Suche (ohne & mit Tashkeel):** Tippe einfach ohne Vokalzeichen (oder in lateinischen Buchstaben bzw. Maghreb-Zahlen wie `ghafur`, `3alim`, `5alid`) oder suche exakt nach Vokalendungen — jeder passende Vers wird garantiert in Koran-Reihenfolge gefunden.
+- **Interaktiver 15-Zeilen-Mushaf, Fließtext & Vollbild-Fokusmodus:** Lies im originalen 604-Seiten-Layout (Hafs V1, Hafs V4 Tajweed mit Farb-Schalter, Warsh/Qalun/Shuʿbah/Dūrī) oder im nahtlosen Fließtext für alle 8 Riwayat — mit seitenübergreifendem, wortgenauem Hifz-Ausblenden (`+ Versanfang`, `+ Wort`, `+ Vers`), globalem **Papier-Modus** und 1-Klick-Vollbild-Fokusmodus.
+- **Smarter Koran- & Hifz-Planer (synchronisiert):** Führe parallele Pläne für Lesen (Tilawah), Auswendiglernen (Hifz) und Wiederholung (Muraja'ah) nach Juz, Hizb, Sure oder Seiten — inkl. 1-Klick **„Im Plan erreicht“** direkt beim Lesen, **Nachhol-Übersicht (Catch-Up Hub)** mit Vorschlag für die kleinste offene Portion und 4 Ausgleichs-Strategien bei Rückstand.
 - **Notizbuch streng in Koran-Reihenfolge:** Sammle ähnliche Verse in farbcodierten Kategorien, Untergruppen und mit eigenen Eselsbrücken — automatisch immer in der echten Reihenfolge des Korans.
 - **Hifz-Lernmodus & Quiz:** Decke Versnummern, Seiten, Juz/Hizb oder ganze Verse ab (optional mit dem ersten Wort als Hinweis) und trainiere im Quiz-Modus mit Auswertung und Tages-Streak.
 - **Wort-für-Wort- & Riwayat-Vergleich:** Lass dir feine Unterschiede zwischen ähnlichen Versen oder verschiedenen Lesarten farblich hervorheben.
-- **100 % privat, kostenlos & offline:** Keine Werbung, kein Tracking, kein Konto nötig.
+- **100 % privat, kostenlos & offline:** Keine Werbung, kein Tracking, kein Konto nötig (optionaler GitHub-Gist-Sync für Notizbuch, Pläne & Einstellungen).
 
 ---
 
@@ -42,6 +44,12 @@ So erhältst du deinen eigenen App-Link, der sich am Handy wie eine echte App un
 - **PC-Desktop-App (Windows / Mac):** Link in **Chrome** oder **Edge** öffnen → rechts in der Adressleiste auf das **Installations-Symbol** klicken. Tathbit erscheint dann als richtige Desktop-App im Startmenü / Dock mit eigenem Fenster!
 
 Danach läuft Tathbit **komplett offline** — auch im Flugmodus.
+
+### Updates für deinen GitHub-Fork erhalten (1-Klick-Sync)
+Sobald eine neue Version erscheint, zeigt Tathbit dir (optional & ohne Tracking) einen kurzen Hinweis in der App sowie unter **Backup & Einstellungen → App-Version & Updates**. So aktualisierst du deine Kopie in 10 Sekunden:
+1. Öffne deinen eigenen Fork auf GitHub.
+2. Klicke oben auf **Sync fork** → **Update branch**.
+3. GitHub Actions baut deine App in ca. 60 Sekunden automatisch neu — einmal neu laden und fertig! *(Dein Notizbuch, deine Pläne und Einstellungen bleiben komplett erhalten.)*
 
 ---
 

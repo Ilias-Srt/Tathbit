@@ -340,6 +340,9 @@ export const en = {
   },
   tour: {
     startBtn: 'Start Interactive Tour',
+    welcomeTitle: 'Welcome to Tathbit · تثبيت',
+    welcomeDesc: 'New here? Take a 30-second interactive tour to discover the 8 Riwayat, Mushaf Hifz, Notebook & Smart Planner.',
+    welcomeLater: 'Maybe Later',
     stepCounter: 'Step {current} of {total}',
     next: 'Next',
     back: 'Back',
@@ -765,6 +768,19 @@ export const en = {
     deletePlanConfirm: 'Delete plan "{title}"?',
     planSavedToast: 'Plan saved.',
     loggedToast: 'Logged +{pages} page(s)!',
+    reachedPlanBtn: 'Reached in Plan',
+    reachedPlanShortBtn: 'Plan ✓',
+    reachedSingleBtn: 'Reached · {plan} (+{pages} p.)',
+    reachedToast: 'Updated "{plan}" up to Page {page}!',
+  },
+  updates: {
+    sectionTitle: 'App Version & Updates',
+    sectionDesc: 'Check for newer Tathbit releases on GitHub (privacy-first, no tracking). If you host a GitHub fork, click "Sync fork → Update branch" on GitHub to update your app.',
+    availableDesc: 'New version {version} is available! If you host your own GitHub fork, open it on GitHub and click "Sync fork → Update branch" to update automatically.',
+    upToDateDesc: 'You are on the latest version ({version}).',
+    bannerText: 'Tathbit {version} is available — in your GitHub fork, click "Sync fork → Update branch" to update.',
+    checkBtn: 'Check for Updates',
+    viewReleaseBtn: 'View Release',
   },
 } as const;
 

@@ -40,10 +40,14 @@ import {
   collectUnifiedCatchUpQueue,
   completeBacklogSegment,
   computePlanEstimate,
+  getEligibleTracksForPage,
   logPagesOnTrack,
+  markPlanReachedPage,
   parkTodayRemainderToCatchUp,
+  sanitizeEditedTrack,
   spinOffBacklogAsTrack,
 } from '../src/planner/plannerEngine.ts';
+import { compareSemver } from '../src/utils/updateChecker.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -731,6 +735,69 @@ const unifiedQueue = collectUnifiedCatchUpQueue([recovered, partialTrack]);
 assert.equal(unifiedQueue.length, 2, 'Unified Catch-Up queue must collect segments across multiple tracks');
 assert.equal(unifiedQueue[0].trackId, 'plan-small', 'Smallest Catch-Up portion (2p) must be suggested FIRST before larger 16p portion');
 assert.equal(unifiedQueue[0].pageCount, 2);
-console.log('  ✓ Smart Planner (bi-directional pace, 4 recovery strategies, Unified Catch-Up Hub & Gist sync) verified');
+
+// 17c. Edge Cases: Catch-Up plan cannot park recursively, stays synced with unified queue, Browse "Reached in Plan" (forward & reverse), sanitizeEditedTrack & semver
+const catchupTrack = spun.catchupTrack; // Pages 9..20 (12 pages)
+// Cannot park on catchup track
+assert.deepEqual(
+  parkTodayRemainderToCatchUp(catchupTrack, '2026-03-06', 8000),
+  catchupTrack,
+  'Catch-up plan must NEVER allow recursive parking',
+);
+// Behind-schedule catchup track must ONLY offer spread_gently & shift_deadline (never parking strategies)
+const catchupStrats = buildRecoveryStrategies({ ...catchupTrack, startDateKey: '2026-03-01' }, '2026-03-06');
+assert.deepEqual(
+  catchupStrats.map((s) => s.id),
+  ['spread_gently', 'shift_deadline'],
+  'Catch-up recovery must never offer recursive backlog/weekend parking',
+);
+// Unified Catch-Up queue includes active catchup track remaining pages (no double-counting!)
+const queueWithCatchup = collectUnifiedCatchUpQueue([spun.updatedSource, catchupTrack]);
+assert.equal(queueWithCatchup.length, 1);
+assert.equal(queueWithCatchup[0].entryKind, 'catchup_track');
+assert.equal(queueWithCatchup[0].pageCount, 12);
+// Completing catchup track removes it cleanly from the queue AND clamps overflow safely
+const finishedCatchup = logPagesOnTrack(catchupTrack, 99, '2026-03-06', undefined, 8100);
+assert.equal(finishedCatchup.currentOffsetPages, 12, 'Must clamp offset strictly to totalPages (never >100%)');
+assert.equal(collectUnifiedCatchUpQueue([spun.updatedSource, finishedCatchup]).length, 0);
+
+// Browse "Reached in Plan" — Forward & Reverse + rejecting behind-progress pages
+const fwdEligiblePage10 = getEligibleTracksForPage([loggedTrack], 10, '2026-03-06'); // loggedTrack offset=24 (at Page 24)
+assert.equal(fwdEligiblePage10.length, 0, 'Must NOT allow marking Page 10 when forward progress is already at Page 24');
+const fwdEligiblePage30 = getEligibleTracksForPage([loggedTrack], 30, '2026-03-06');
+assert.equal(fwdEligiblePage30.length, 1);
+assert.equal(fwdEligiblePage30[0].pagesToAdvance, 6);
+const reachedFwd = markPlanReachedPage(loggedTrack, 30, '2026-03-06', 8200);
+assert.equal(reachedFwd.currentOffsetPages, 30);
+
+const reverseHifz = {
+  ...sampleTrack,
+  id: 'rev-hifz',
+  kind: 'hifz',
+  startPage: 582,
+  endPage: 604,
+  direction: 'reverse',
+  currentOffsetPages: 3, // already covered 604, 603, 602
+  backlog: [],
+  logs: [],
+};
+assert.equal(getEligibleTracksForPage([reverseHifz], 603, '2026-03-06').length, 0, 'Reverse track must reject already-passed Page 603');
+const revElig600 = getEligibleTracksForPage([reverseHifz], 600, '2026-03-06');
+assert.equal(revElig600.length, 1);
+assert.equal(revElig600[0].pagesToAdvance, 2, '604->600 is offset 5, minus current offset 3 = +2 pages');
+const reachedRev = markPlanReachedPage(reverseHifz, 600, '2026-03-06', 8300);
+assert.equal(reachedRev.currentOffsetPages, 5);
+
+// Editing track range shrinks safely without >100% overflow
+const sanitized = sanitizeEditedTrack({ ...reachedFwd, startPage: 1, endPage: 20 });
+assert.equal(sanitized.currentOffsetPages, 20, 'sanitizeEditedTrack must clamp offset to new totalPages');
+
+// Update checker semver comparison
+assert.ok(compareSemver('v1.5.0', '1.4.0') > 0);
+assert.ok(compareSemver('2.0.0', '1.9.9') > 0);
+assert.equal(compareSemver('v1.5.0', '1.5.0'), 0);
+assert.ok(compareSemver('1.4.0', '1.5.0') < 0);
+
+console.log('  ✓ Smart Planner (bi-directional pace, 4 recovery strategies, Catch-Up sync, Browse Reached-in-Plan, edge cases & semver) verified');
 
 console.log('\nALL TATHBIT TESTS PASSED SUCCESSFULLY!');

@@ -19,6 +19,8 @@
 - **Mode Belajar Hifz & Kuis:** Sembunyikan nama surat, halaman, Juz/Hizb, atau seluruh ayat (opsional tampilkan kata pertama) serta latih hafalan dengan riwayat sesi dan streak harian.
 - **Perbandingan Kata demi Kata & Antar-Riwayat:** Menyoroti perbedaan halus antar ayat mirip maupun antar riwayat secara otomatis.
 - **100% Pribadi, Gratis & Offline:** Tanpa iklan, tanpa pelacakan, tanpa wajib akun.
+- **Mushaf 15 Baris, Mode Aliran, Mode Kertas & Mode Fokus Layar Penuh:** Baca dalam tata letak Madinah 604 halaman (Hafs V1/V4 Tajwid, Warsh/Qalun/Shu'bah/Duri) atau aliran teks untuk 8 riwayat — dengan sembunyi Hifz per kata (`+ Awal Ayat`, `+ Kata`, `+ Ayat`).
+- **Perencana Tilawah & Hifz Cerdas (Tersinkronisasi):** Jalankan target tilawah, hafalan, dan muraja’ah secara paralel berdasarkan Juz, Hizb, Surah, atau halaman, tandai progres langsung dari ayat mana saja, plus daftar susulan terpadu.
 
 ---
 
@@ -61,6 +63,11 @@
 > **Keamanan bawaan:** Dilengkapi **Riwayat Versi** (pulihkan 1 klik) dan **cadangan JSON manual** kapan saja tanpa GitHub.
 
 ---
+
+### Memperbarui Fork GitHub Anda (1-Klik Sync fork)
+Saat versi baru Tathbit dirilis, pemberitahuan muncul di dalam aplikasi (dan di **Cadangan & Pengaturan → Versi & Pembaruan**):
+1. Buka fork Anda di GitHub lalu klik **Sync fork → Update branch**.
+2. GitHub Actions membangun ulang aplikasi secara otomatis dalam ~60 detik *(catatan dan rencana Anda tetap aman)*.
 
 <details>
 <summary><strong>Untuk Pengembang (Setup Lokal & Sumber Al-Qur'an)</strong></summary>

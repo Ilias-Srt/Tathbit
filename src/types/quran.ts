@@ -370,6 +370,7 @@ export interface PlannerTrack {
   logs: PlannerDayLog[];
   autoRepeat?: boolean;
   cycleCount?: number;
+  sourceTrackId?: string;
   archived?: boolean;
   createdAt: number;
   updatedAt: number;

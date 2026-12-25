@@ -15,10 +15,12 @@
 - **All 8 Authentic Riwayat Offline:** Hafs, Warsh, Qalun, Shu'bah, Al-Duri, As-Susi, Al-Bazzi, and Qunbul — with official Uthmani & Moroccan Muhammadi Mushaf fonts and Madani 604-page, Juz, and Hizb references.
 - **17 Interface Languages:** English, العربية, Deutsch, Français, Español, Italiano, Nederlands, Türkçe, Русский, Українська, Bosanski, Bahasa Indonesia, Bahasa Melayu, 中文, اردو, বাংলা, and فارسی (with full RTL layout support).
 - **Reliable Search (Without & With Tashkeel):** Type naturally without vowel marks (or using Latin letters / Maghreb digits like `ghafur`, `3alim`, `5alid`), or search exact vowel endings — every matching verse is found in Quran order.
+- **Interactive 15-Line Mushaf, Seamless Flow & Full-Screen Focus Mode:** Read in exact 604-page 15-line Madani layouts (Hafs V1, Hafs V4 Tajweed with color toggle, Warsh/Qalun/Shu'bah/Duri) or seamless continuous Flow across all 8 Riwayat — with zero-layout-shift word-level Hifz hiding (`+ Opening`, `+ Word`, `+ Verse`), persistent hiding across pages, global **Paper Mode**, and 1-click Full-Screen Focus Mode.
+- **Smart Multi-Track Quran & Hifz Planner (Synced):** Run parallel plans for Reading (Tilawah), Memorization (Hifz), and Revision (Muraja'ah) by Juz, Hizb, Surah, or Pages — with bi-directional pace calculation, 1-click **"Reached in Plan"** directly from any verse, a **Unified Smart Catch-Up Hub** (always recommending your smallest overdue chunk first), and 4 behind-schedule recovery strategies.
 - **Structured Notebook in Quran Order:** Organize similar verses into color-coded categories, subgroups, and personal memory notes. Verses are always sorted strictly in true Quran order (`Surah`, `Ayah`).
 - **Hifz Study Mode & Quiz:** Hide verse numbers, pages, Juz/Hizb, or entire verses (with optional first-word hints), and practice with interactive quiz sessions, accuracy tracking, and daily streaks.
 - **Word-by-Word & Riwayat Comparison:** Highlight exact differences between similar verses or compare multiple Riwayat side by side.
-- **100% Private, Free & Offline:** No ads, no tracking, no account required. All your notes stay privately on your own device.
+- **100% Private, Free & Offline:** No ads, no tracking, no account required. All your notes and plans stay privately on your own device (with optional GitHub Gist sync).
 
 ---
 
@@ -43,6 +45,12 @@ Open your personal link on any device:
 - **PC Desktop App (Windows / Mac):** Open in **Chrome** or **Edge** → click the **Install** icon on the right side of the address bar. Tathbit installs as a real standalone Desktop App with its own window and Start Menu / Dock / Desktop icon!
 
 Once opened, Tathbit works **completely offline** — even in airplane mode.
+
+### Keeping Your Fork Up to Date (1-Click Sync)
+Whenever a new Tathbit version is released, Tathbit shows an optional update notice inside the app (and under **Backup & Settings → App Version & Updates**). To update your personal GitHub Pages copy:
+1. Open your fork on GitHub.
+2. Click **Sync fork** → **Update branch** (near the top of the file list).
+3. GitHub Actions automatically rebuilds your app in ~60 seconds — refresh Tathbit once and you're on the latest version! *(Your private notebook, plans, and settings stay untouched.)*
 
 ---
 

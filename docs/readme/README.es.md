@@ -19,6 +19,8 @@
 - **Modo estudio Hifz y Quiz:** Oculta suras, páginas, Juz/Hizb o versículos completos (con pista opcional de la primera palabra) y practica con sesiones, estadísticas y rachas diarias.
 - **Comparación palabra por palabra y entre Riwayat:** Resalta automáticamente cada diferencia entre versículos similares o lecturas.
 - **100 % privada, gratuita y sin conexión:** Sin anuncios, sin rastreo, sin cuenta obligatoria.
+- **Mushaf de 15 líneas, Flujo continuo, Modo Papel y Modo Enfoque:** Lee en formato Madani 604 páginas (Hafs V1, Hafs Tajwid V4, Warsh/Qalun/Shu'bah/Duri) o en Flujo continuo para las 8 Riwayat — con ocultación Hifz palabra por palabra (`+ Inicio`, `+ Palabra`, `+ Aleya`) persistente entre páginas.
+- **Planificador de Corán y Hifz (sincronizado):** Gestiona planes paralelos de lectura, memorización y repaso por Juz, Hizb, Sura o páginas, marca tu avance desde cualquier aleya y recupera días atrasados con la cola unificada de recuperación.
 
 ---
 
@@ -61,6 +63,11 @@
 > **Protección integrada:** Incluye **Historial de versiones** (restauración en 1 clic) y **copia manual JSON** en cualquier momento sin GitHub.
 
 ---
+
+### Actualizar tu copia en GitHub (Sync fork en 1 clic)
+Cuando se publique una nueva versión, Tathbit mostrará un aviso discreto dentro de la app (y en **Respaldo y ajustes → Versión y actualizaciones**):
+1. Abre tu fork en GitHub y haz clic en **Sync fork → Update branch**.
+2. GitHub Actions actualizará tu app automáticamente en ~60 segundos *(tu cuaderno y planes permanecen intactos)*.
 
 <details>
 <summary><strong>Para desarrolladores (Entorno local y fuentes coránicas)</strong></summary>

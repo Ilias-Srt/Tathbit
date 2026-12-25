@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   BookOpenText,
+  CalendarCheck,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -25,6 +26,7 @@ import type {
   NavigationUnit,
   NotebookCategory,
   NotebookSubgroup,
+  PlannerTrack,
   QuranVerse,
   QuranViewMode,
   RiwayaDataset,
@@ -51,6 +53,7 @@ import {
 import { MushafFloatingActionBar } from './mushaf/MushafFloatingActionBar';
 import { ContinuousMushafView } from './mushaf/ContinuousMushafView';
 import { MushafPageView } from './mushaf/MushafPageView';
+import { getEligibleTracksForPage } from '../planner/plannerEngine';
 
 const QARI_PAIRS: Array<{ key: 'asim' | 'nafi' | 'abuAmr' | 'ibnKathir'; ids: string[] }> = [
   { key: 'asim', ids: ['hafs', 'shubah'] },
@@ -68,12 +71,14 @@ interface QuranBrowserViewProps {
   subgroups: NotebookSubgroup[];
   savedEntries: SavedVerseEntry[];
   mushafHighlights: MushafHighlightRecord[];
+  plannerTracks: PlannerTrack[];
   isDarkTheme: boolean;
   paperModeOn: boolean;
   assignedByVerseKey: Map<string, AssignedCategoryBadge[]>;
   lang: Language;
   t: TranslationDict;
   onTogglePaperMode: (v: boolean) => void;
+  onMarkPlanReached: (trackId: string, page: number) => void;
   onAssignSingleVerse: (verse: QuranVerse, highlightedWordIndices: number[]) => void;
   onBulkAssignVerses: (
     verses: Array<{ verse: QuranVerse; highlightedWordIndices: number[] }>,
@@ -99,12 +104,14 @@ export function QuranBrowserView({
   subgroups,
   savedEntries,
   mushafHighlights,
+  plannerTracks,
   isDarkTheme,
   paperModeOn,
   assignedByVerseKey,
   lang,
   t,
   onTogglePaperMode,
+  onMarkPlanReached,
   onAssignSingleVerse,
   onBulkAssignVerses,
   onCompareRiwayat,
@@ -155,6 +162,7 @@ export function QuranBrowserView({
 
   const [selectedVerseIds, setSelectedVerseIds] = useState<Set<string>>(new Set());
   const [markingVerseId, setMarkingVerseId] = useState<string | null>(null);
+  const [planPickVerseId, setPlanPickVerseId] = useState<string | null>(null);
   const [draftMarksByVerse, setDraftMarksByVerse] = useState<Record<string, number[]>>({});
 
   // Exclusive to Browse Complete Quran: Full-Section Riwayat Comparison mode
@@ -1278,6 +1286,7 @@ export function QuranBrowserView({
             const marks = draftMarksByVerse[v.id] ?? [];
             const markSet = new Set(marks);
             const tokens = tokenizeVerse(v.text);
+            const eligiblePlans = getEligibleTracksForPage(plannerTracks, v.page);
             const sm = surahMap.get(v.surah);
             const showSurahDivider =
               browseUnit !== 'surah' &&
@@ -1364,8 +1373,60 @@ export function QuranBrowserView({
                         <FolderPlus size={13} />
                         <span>{t.selection.addSingleBtn}</span>
                       </button>
+
+                      {eligiblePlans.length === 1 && (
+                        <button
+                          type="button"
+                          className="card-action-btn"
+                          title={formatTemplate(t.planner.reachedSingleBtn, {
+                            plan: eligiblePlans[0].track.title,
+                            pages: formatNumber(eligiblePlans[0].pagesToAdvance, lang),
+                          })}
+                          onClick={() => onMarkPlanReached(eligiblePlans[0].track.id, v.page)}
+                        >
+                          <CalendarCheck size={13} style={{ color: eligiblePlans[0].track.color }} />
+                          <span>{t.planner.reachedPlanShortBtn}</span>
+                        </button>
+                      )}
+
+                      {eligiblePlans.length > 1 && (
+                        <button
+                          type="button"
+                          className={`card-action-btn ${planPickVerseId === v.id ? 'saved' : ''}`}
+                          onClick={() =>
+                            setPlanPickVerseId((cur) => (cur === v.id ? null : v.id))
+                          }
+                        >
+                          <CalendarCheck size={13} />
+                          <span>{t.planner.reachedPlanShortBtn}</span>
+                        </button>
+                      )}
                     </div>
                   </div>
+
+                  {planPickVerseId === v.id && eligiblePlans.length > 1 && (
+                    <div className="mushaf-plan-picker-row">
+                      {eligiblePlans.map((ep) => (
+                        <button
+                          key={ep.track.id}
+                          type="button"
+                          className="mini-btn"
+                          onClick={() => {
+                            onMarkPlanReached(ep.track.id, v.page);
+                            setPlanPickVerseId(null);
+                          }}
+                        >
+                          <span
+                            className="cat-dot"
+                            style={{ backgroundColor: ep.track.color, marginInlineEnd: 5 }}
+                          />
+                          <span>
+                            {ep.track.title} (+{formatNumber(ep.pagesToAdvance, lang)})
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
                   {isMarking && (
                     <div className="mark-words-banner">{t.browse.highlightActiveHint}</div>
@@ -1460,12 +1521,14 @@ export function QuranBrowserView({
           )
             .map(Number)
             .sort((a, b) => a - b)}
+          eligiblePlans={getEligibleTracksForPage(plannerTracks, mushafSelectedVerse.page)}
           lang={lang}
           t={t}
           onAddToCategory={(v, marks) => {
             onAssignSingleVerse(v, marks);
           }}
           onCompareRiwayat={onCompareRiwayat}
+          onMarkPlanReached={onMarkPlanReached}
           onJumpToCategory={(catId, sgId) => {
             setMushafSelectedVerse(null);
             onJumpToCategory(catId, sgId);

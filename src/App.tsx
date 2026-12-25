@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Compass, Loader2 } from 'lucide-react';
+import { BookOpen, Compass, ExternalLink, Loader2, Sparkles, X } from 'lucide-react';
 import type {
   ActiveView,
   BackupImportMode,
@@ -111,6 +111,13 @@ import { CompareVersesModal } from './components/CompareVersesModal';
 import { QuranBrowserView } from './components/QuranBrowserView';
 import { PlannerView } from './components/PlannerView';
 import { QuizView } from './components/QuizView';
+import { markPlanReachedPage } from './planner/plannerEngine';
+import {
+  checkForLatestRelease,
+  dismissUpdateVersion,
+  getDismissedUpdateVersion,
+  type UpdateCheckResult,
+} from './utils/updateChecker';
 
 const EMPTY_SCOPE: SearchFilterScope = {
   surahs: [],
@@ -212,6 +219,9 @@ export function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [personalSpaceOpen, setPersonalSpaceOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [welcomeTourPromptOpen, setWelcomeTourPromptOpen] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
 
   const [gistConfig, setGistConfig] = useState<GistSyncConfig | null>(() => loadGistConfig());
   const [syncMeta, setSyncMeta] = useState<LocalSyncMeta>(() => loadLocalSyncMeta());
@@ -309,10 +319,17 @@ export function App() {
 
     // Keep browser & Android system navigation bar color synced cleanly with active theme
     const themeDef = CURATED_THEMES.find((th) => th.id === settings.theme);
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (themeDef) {
       root.style.colorScheme = themeDef.isDark ? 'dark' : 'light';
-      if (metaTheme) metaTheme.setAttribute('content', themeDef.swatchBg);
+      root.style.backgroundColor = themeDef.swatchBg;
+      document.body.style.backgroundColor = themeDef.swatchBg;
+      // Remove and re-append <meta name="theme-color"> so Android Chrome WebAPK reliably repaints system bars
+      const prevMeta = document.querySelector('meta[name="theme-color"]');
+      if (prevMeta) prevMeta.remove();
+      const freshMeta = document.createElement('meta');
+      freshMeta.name = 'theme-color';
+      freshMeta.content = themeDef.swatchBg;
+      document.head.appendChild(freshMeta);
     }
 
     let fontStack = `'Amiri Quran', 'Scheherazade New', serif`;
@@ -342,11 +359,12 @@ export function App() {
   useEffect(() => {
     let cancelled = false;
     async function boot() {
-      const [loadedSettings, manifest, customRiwayat, seededFlag] = await Promise.all([
+      const [loadedSettings, manifest, customRiwayat, seededFlag, tourPromptedFlag] = await Promise.all([
         loadSettings(),
         fetchRiwayatManifest(),
         getAllCustomRiwayat(),
         getMetaFlag<boolean>('notebook_v2_seeded'),
+        getMetaFlag<boolean>('tathbit_tour_prompted_v1'),
       ]);
 
       let loadedCats = await getAllCategories();
@@ -422,6 +440,9 @@ export function App() {
       setSettings(loadedSettings);
       setSettingsLoaded(true);
       setNotebookHydrated(true);
+      if (!tourPromptedFlag) {
+        setWelcomeTourPromptOpen(true);
+      }
       await refreshCachedIds();
     }
     boot().catch((err) => {
@@ -922,9 +943,59 @@ export function App() {
     ]);
   };
 
+  // Silent, privacy-first GitHub release check on startup (cached 12h, skipped offline)
+  useEffect(() => {
+    let cancelled = false;
+    void checkForLatestRelease(false).then((res) => {
+      if (cancelled || !res) return;
+      setUpdateInfo(res);
+      if (res.hasUpdate && getDismissedUpdateVersion() === res.latestVersion) {
+        setUpdateBannerDismissed(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleManualUpdateCheck = useCallback(async () => {
+    const res = await checkForLatestRelease(true);
+    if (res) {
+      setUpdateInfo(res);
+      if (res.hasUpdate) setUpdateBannerDismissed(false);
+    }
+    return res;
+  }, []);
+
+  const handleDismissWelcomeTour = useCallback(() => {
+    setWelcomeTourPromptOpen(false);
+    void setMetaFlag('tathbit_tour_prompted_v1', true);
+  }, []);
+
+  const handleStartWelcomeTour = useCallback(() => {
+    setWelcomeTourPromptOpen(false);
+    void setMetaFlag('tathbit_tour_prompted_v1', true);
+    setActiveView('search');
+    setTourOpen(true);
+  }, []);
+
   const handleOpenPageInMushafFromPlanner = (page: number) => {
     setMushafJumpRequest((prev) => ({ page, mode: 'mushaf_page', seq: (prev?.seq ?? 0) + 1 }));
     setActiveView('browse');
+  };
+
+  const handleMarkPlanReachedFromBrowse = async (trackId: string, page: number) => {
+    const target = plannerTracks.find((x) => x.id === trackId);
+    if (!target) return;
+    const updated = markPlanReachedPage(target, page);
+    if (updated === target) return;
+    await handleSavePlannerTrack(updated);
+    showToast(
+      formatTemplate(t.planner.reachedToast, {
+        plan: target.title,
+        page: formatNumber(page, settings.language),
+      }),
+    );
   };
 
   // === Mushaf Word & Verse Highlight Handlers (IndexedDB + Undo/Redo + Gist Sync) ===
@@ -1822,6 +1893,63 @@ export function App() {
 
         {/* Primary Workspace Content */}
         <main className="app-main-content">
+          {/* First-Run / Post-Reset Welcome Tour Banner */}
+          {welcomeTourPromptOpen && !tourOpen && (
+            <div className="welcome-tour-banner no-print" role="region">
+              <div className="welcome-tour-banner-text">
+                <Sparkles size={17} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                <div>
+                  <strong>{t.tour.welcomeTitle}</strong>
+                  <span>{t.tour.welcomeDesc}</span>
+                </div>
+              </div>
+              <div className="welcome-tour-banner-actions">
+                <button type="button" className="icon-btn primary" onClick={handleStartWelcomeTour}>
+                  <span>{t.tour.startBtn}</span>
+                </button>
+                <button type="button" className="mini-btn" onClick={handleDismissWelcomeTour}>
+                  <span>{t.tour.welcomeLater}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Optional Privacy-First Update Available Banner (Option B) */}
+          {updateInfo?.hasUpdate && !updateBannerDismissed && (
+            <div className="update-available-banner no-print" role="status">
+              <div className="welcome-tour-banner-text">
+                <Sparkles size={15} style={{ color: 'var(--gold)', flexShrink: 0 }} />
+                <span>
+                  {formatTemplate(t.updates.bannerText, {
+                    version: `v${updateInfo.latestVersion}`,
+                  })}
+                </span>
+              </div>
+              <div className="welcome-tour-banner-actions">
+                <a
+                  href={updateInfo.releaseUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mini-btn active"
+                >
+                  <ExternalLink size={12} />
+                  <span>{t.updates.viewReleaseBtn}</span>
+                </a>
+                <button
+                  type="button"
+                  className="tiny-icon-btn"
+                  aria-label={t.notebook.close}
+                  onClick={() => {
+                    dismissUpdateVersion(updateInfo.latestVersion);
+                    setUpdateBannerDismissed(true);
+                  }}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            </div>
+          )}
+
           {activeView === 'search' ? (
             <div className="search-workspace">
               <SearchToolbar
@@ -1971,6 +2099,7 @@ export function App() {
               subgroups={subgroups}
               savedEntries={savedEntries}
               mushafHighlights={mushafHighlights}
+              plannerTracks={plannerTracks}
               isDarkTheme={
                 settings.theme === 'midnight-slate' || settings.theme === 'deep-emerald-night'
               }
@@ -1979,6 +2108,7 @@ export function App() {
               lang={settings.language}
               t={t}
               onTogglePaperMode={(v) => updateSettings({ paperMode: v })}
+              onMarkPlanReached={(trackId, page) => void handleMarkPlanReachedFromBrowse(trackId, page)}
               onAssignSingleVerse={(v, marks) => {
                 const sm = surahMap.get(v.surah);
                 if (!sm) return;
@@ -2146,6 +2276,8 @@ export function App() {
           gistConfig={gistConfig}
           syncBusy={syncBusy}
           pendingOfflinePush={syncMeta.pendingPush}
+          updateInfo={updateInfo}
+          onCheckUpdates={handleManualUpdateCheck}
           lang={settings.language}
           t={t}
           onChangePreferredFilterUnits={(units) =>

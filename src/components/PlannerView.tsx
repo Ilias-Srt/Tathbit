@@ -39,8 +39,10 @@ import {
   computePlanEstimate,
   logPagesOnTrack,
   parkTodayRemainderToCatchUp,
+  sanitizeEditedTrack,
   spinOffBacklogAsTrack,
   toLocalDateKey,
+  type UnifiedCatchUpItem,
 } from '../planner/plannerEngine';
 
 interface PlannerViewProps {
@@ -353,7 +355,7 @@ export function PlannerView({
       `${t.planner.kinds[draft.kind]} (${formatNumber(startPage, lang)}–${formatNumber(endPage, lang)})`;
 
     const saved: PlannerTrack = existing
-      ? {
+      ? sanitizeEditedTrack({
           ...existing,
           title: finalTitle,
           kind: draft.kind,
@@ -366,7 +368,7 @@ export function PlannerView({
           targetDateKey: draftEstimate.targetDateKey,
           autoRepeat: draft.autoRepeat,
           updatedAt: now,
-        }
+        })
       : {
           id: `plan-${now}-${Math.random().toString(36).slice(2, 7)}`,
           title: finalTitle,
@@ -492,6 +494,22 @@ export function PlannerView({
     };
     onSaveTrack(track);
     onToast(t.planner.planSavedToast);
+  };
+
+  const handleCompleteUnifiedCatchUp = (item: UnifiedCatchUpItem, pages?: number) => {
+    const src = tracks.find((x) => x.id === item.trackId);
+    if (!src) return;
+    if (item.entryKind === 'catchup_track') {
+      const done = pages ? Math.min(item.pageCount, pages) : item.pageCount;
+      const updated = logPagesOnTrack(src, done, todayKey, 'catchup');
+      onSaveTrack(updated);
+      onToast(formatTemplate(t.planner.loggedToast, { pages: formatNumber(done, lang) }));
+      return;
+    }
+    const done = pages ? Math.min(item.pageCount, pages) : item.pageCount;
+    const updated = completeBacklogSegment(src, item.segment.id, pages, todayKey);
+    onSaveTrack(updated);
+    onToast(formatTemplate(t.planner.loggedToast, { pages: formatNumber(done, lang) }));
   };
 
   const handleLog = (track: PlannerTrack, pages: number) => {
@@ -673,22 +691,7 @@ export function PlannerView({
                     <button
                       type="button"
                       className="mini-btn active"
-                      onClick={() => {
-                        const src = tracks.find((x) => x.id === smallestCatchUp.trackId);
-                        if (!src) return;
-                        const updated = completeBacklogSegment(
-                          src,
-                          smallestCatchUp.segment.id,
-                          undefined,
-                          todayKey,
-                        );
-                        onSaveTrack(updated);
-                        onToast(
-                          formatTemplate(t.planner.loggedToast, {
-                            pages: formatNumber(smallestCatchUp.pageCount, lang),
-                          }),
-                        );
-                      }}
+                      onClick={() => handleCompleteUnifiedCatchUp(smallestCatchUp)}
                     >
                       <Check size={13} />
                       <span>{t.planner.backlogCompleteBtn}</span>
@@ -697,92 +700,66 @@ export function PlannerView({
                 </div>
               )}
 
-              {/* Full list of outstanding Catch-Up portions across all plans */}
+              {/* Full list of outstanding Catch-Up portions across ALL plans (synced with Catch-Up tracks!) */}
               <div className="planner-catchup-list">
-                {unifiedCatchUp.map((item) => {
-                  const src = tracks.find((x) => x.id === item.trackId);
-                  return (
-                    <div key={`${item.trackId}-${item.segment.id}`} className="planner-catchup-row">
-                      <div className="planner-catchup-row-info">
-                        <span
-                          className="planner-kind-pill"
-                          style={{
-                            color: item.trackColor,
-                            borderColor: item.trackColor,
-                            backgroundColor: `${item.trackColor}18`,
-                          }}
-                        >
-                          {t.planner.kinds[item.trackKind]}
-                        </span>
-                        <strong>{item.trackTitle}</strong>
-                        <span className="meta-pill gold">
-                          {item.segment.startPage === item.segment.endPage
-                            ? formatTemplate(t.planner.singlePage, {
-                                page: formatNumber(item.segment.startPage, lang),
-                              })
-                            : formatTemplate(t.planner.pagesSpan, {
-                                from: formatNumber(item.segment.startPage, lang),
-                                to: formatNumber(item.segment.endPage, lang),
-                              })}{' '}
-                          ({formatNumber(item.pageCount, lang)})
-                        </span>
-                      </div>
+                {unifiedCatchUp.map((item) => (
+                  <div key={`${item.trackId}-${item.segment.id}`} className="planner-catchup-row">
+                    <div className="planner-catchup-row-info">
+                      <span
+                        className="planner-kind-pill"
+                        style={{
+                          color: item.trackColor,
+                          borderColor: item.trackColor,
+                          backgroundColor: `${item.trackColor}18`,
+                        }}
+                      >
+                        {t.planner.kinds[item.trackKind]}
+                      </span>
+                      <strong>{item.trackTitle}</strong>
+                      <span className="meta-pill gold">
+                        {item.segment.startPage === item.segment.endPage
+                          ? formatTemplate(t.planner.singlePage, {
+                              page: formatNumber(item.segment.startPage, lang),
+                            })
+                          : formatTemplate(t.planner.pagesSpan, {
+                              from: formatNumber(item.segment.startPage, lang),
+                              to: formatNumber(item.segment.endPage, lang),
+                            })}{' '}
+                        ({formatNumber(item.pageCount, lang)})
+                      </span>
+                    </div>
 
-                      <div className="planner-backlog-chip-actions">
+                    <div className="planner-backlog-chip-actions">
+                      <button
+                        type="button"
+                        className="tiny-icon-btn"
+                        title={t.planner.openInMushafBtn}
+                        onClick={() => onOpenPageInMushaf(item.segment.startPage)}
+                      >
+                        <BookOpen size={13} />
+                      </button>
+                      {item.pageCount > 2 && (
                         <button
                           type="button"
-                          className="tiny-icon-btn"
-                          title={t.planner.openInMushafBtn}
-                          onClick={() => onOpenPageInMushaf(item.segment.startPage)}
+                          className="mini-btn"
+                          onClick={() => handleCompleteUnifiedCatchUp(item, 2)}
                         >
-                          <BookOpen size={13} />
+                          {formatTemplate(t.planner.backlogChipBtn, {
+                            pages: formatNumber(2, lang),
+                          })}
                         </button>
-                        {src && item.pageCount > 2 && (
-                          <button
-                            type="button"
-                            className="mini-btn"
-                            onClick={() => {
-                              const updated = completeBacklogSegment(src, item.segment.id, 2, todayKey);
-                              onSaveTrack(updated);
-                              onToast(
-                                formatTemplate(t.planner.loggedToast, {
-                                  pages: formatNumber(2, lang),
-                                }),
-                              );
-                            }}
-                          >
-                            {formatTemplate(t.planner.backlogChipBtn, {
-                              pages: formatNumber(2, lang),
-                            })}
-                          </button>
-                        )}
-                        {src && (
-                          <button
-                            type="button"
-                            className="mini-btn active"
-                            onClick={() => {
-                              const updated = completeBacklogSegment(
-                                src,
-                                item.segment.id,
-                                undefined,
-                                todayKey,
-                              );
-                              onSaveTrack(updated);
-                              onToast(
-                                formatTemplate(t.planner.loggedToast, {
-                                  pages: formatNumber(item.pageCount, lang),
-                                }),
-                              );
-                            }}
-                          >
-                            <Check size={12} />
-                            <span>{t.planner.backlogCompleteBtn}</span>
-                          </button>
-                        )}
-                      </div>
+                      )}
+                      <button
+                        type="button"
+                        className="mini-btn active"
+                        onClick={() => handleCompleteUnifiedCatchUp(item)}
+                      >
+                        <Check size={12} />
+                        <span>{t.planner.backlogCompleteBtn}</span>
+                      </button>
                     </div>
-                  );
-                })}
+                  </div>
+                ))}
               </div>
             </section>
           )}
@@ -980,19 +957,21 @@ export function PlannerView({
                               })}
                             </span>
                           </button>
-                          <button
-                            type="button"
-                            className="mini-btn"
-                            title={t.planner.parkRemainderBtn}
-                            onClick={() => {
-                              const updated = parkTodayRemainderToCatchUp(track, todayKey);
-                              onSaveTrack(updated);
-                              onToast(t.planner.strategyAppliedToast);
-                            }}
-                          >
-                            <FolderOutput size={13} />
-                            <span>{t.planner.parkRemainderBtn}</span>
-                          </button>
+                          {track.kind !== 'catchup' && (
+                            <button
+                              type="button"
+                              className="mini-btn"
+                              title={t.planner.parkRemainderBtn}
+                              onClick={() => {
+                                const updated = parkTodayRemainderToCatchUp(track, todayKey);
+                                onSaveTrack(updated);
+                                onToast(t.planner.strategyAppliedToast);
+                              }}
+                            >
+                              <FolderOutput size={13} />
+                              <span>{t.planner.parkRemainderBtn}</span>
+                            </button>
+                          )}
                         </>
                       )}
 
@@ -1102,8 +1081,8 @@ export function PlannerView({
                   </div>
                 )}
 
-                {/* Parked Backlog Queue (when user stayed on track and parked missed pages!) */}
-                {track.backlog.length > 0 && (
+                {/* Parked Backlog Queue (only on main plans; Catch-up plans never have nested backlogs) */}
+                {track.kind !== 'catchup' && track.backlog.length > 0 && (
                   <div className="planner-backlog-box">
                     <div className="planner-backlog-head">
                       <strong>

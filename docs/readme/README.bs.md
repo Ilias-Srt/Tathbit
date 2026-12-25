@@ -19,6 +19,8 @@
 - **Hifz režim učenja i kviz:** Sakrijte sure, stranice, Džuz/Hizb ili cijeli ajet (uz opciju prve riječi) i vježbajte uz statistiku i dnevne nizove.
 - **Poređenje riječ po riječ i između rivajeta:** Jasno označava razlike između sličnih ajeta ili različitih rivajeta.
 - **100% privatno, besplatno i offline:** Bez reklama, bez praćenja, bez obaveznog računa.
+- **15-redni Mushaf, Tok teksta, Papirni mod i Fokus preko cijelog ekrana:** Čitajte u tačnom 604-straničnom Medinskom Mushafu ili kontinuiranom toku za svih 8 rivajeta — sa skrivanjem riječi za hifz (`+ Početak`, `+ Riječ`, `+ Ajet`).
+- **Pametni Planer učenja i hifza (sinhronizovan):** Paralelni planovi za hatmu, hifz i ponavljanje po džuzu, hizbu, suri ili stranicama, označavanje napretka iz bilo kojeg ajeta i objedinjena lista za nadoknadu.
 
 ---
 
@@ -61,6 +63,11 @@
 > **Ugrađena zaštita:** **Historija verzija** (vraćanje jednim klikom) i **ručni JSON backup** u bilo kojem trenutku bez GitHuba.
 
 ---
+
+### Ažuriranje vašeg GitHub forka (Sync fork u 1 klik)
+Kada izađe nova verzija, Tathbit prikazuje obavještenje u aplikaciji (i pod **Sigurnosna kopija i postavke → Verzija i ažuriranja**):
+1. Otvorite svoj fork na GitHubu i kliknite **Sync fork → Update branch**.
+2. GitHub Actions automatski ažurira vašu aplikaciju za ~60 sekundi *(vaše bilješke i planovi ostaju sačuvani)*.
 
 <details>
 <summary><strong>Za programere (Lokalno pokretanje i kur'anski izvori)</strong></summary>

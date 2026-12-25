@@ -427,6 +427,41 @@ export function buildRecoveryStrategies(
   const weekendSessions = analysis.behindPages > track.dailyTargetPages * 1.5 ? 2 : 1;
   const weekendPagesPerSession = roundPace(analysis.behindPages / weekendSessions);
 
+  // Catch-up plans must NEVER recursively park another backlog or create nested catch-ups!
+  if (track.kind === 'catchup') {
+    const recommendSpread = spreadExtraRatio <= 0.35;
+    return [
+      {
+        id: 'spread_gently',
+        recommended: recommendSpread,
+        newDailyPages: spreadDaily,
+        extraDailyPages: spreadExtra,
+        newTargetDateKey: track.targetDateKey,
+        extraDays: 0,
+        backlogFromPage: missedSpan.minPage,
+        backlogToPage: missedSpan.maxPage,
+        backlogPages: 0,
+        resumeFromPage: analysis.todaySpan.fromPage,
+        weekendSessions: 0,
+        weekendPagesPerSession: 0,
+      },
+      {
+        id: 'shift_deadline',
+        recommended: !recommendSpread,
+        newDailyPages: track.dailyTargetPages,
+        extraDailyPages: 0,
+        newTargetDateKey: shiftedTargetDateKey,
+        extraDays,
+        backlogFromPage: missedSpan.minPage,
+        backlogToPage: missedSpan.maxPage,
+        backlogPages: 0,
+        resumeFromPage: analysis.todaySpan.fromPage,
+        weekendSessions: 0,
+        weekendPagesPerSession: 0,
+      },
+    ];
+  }
+
   // Smart recommendation heuristic:
   // - If spreading adds <= 30% extra daily work, recommend "Spread Gently"
   // - If behind by multiple days (spreading would overwhelm), recommend "Stay on Track + Backlog"
@@ -610,8 +645,13 @@ export function logPagesOnTrack(
   note?: string,
   now: number = Date.now(),
 ): PlannerTrack {
-  const safePages = Math.max(0.5, Number(pagesDone.toFixed(1)));
   const totalPages = Math.max(1, track.endPage - track.startPage + 1);
+  const remainingOnCursor = Math.max(0, Number((totalPages - track.currentOffsetPages).toFixed(1)));
+  if (remainingOnCursor <= 0 && !track.autoRepeat) return track;
+
+  const requested = Math.max(0.5, Number(pagesDone.toFixed(1)));
+  const safePages = track.autoRepeat ? requested : Math.min(remainingOnCursor, requested);
+  if (safePages <= 0) return track;
   const span = offsetRangeToPages(
     track.startPage,
     track.endPage,
@@ -732,6 +772,7 @@ export function spinOffBacklogAsTrack(
     currentOffsetPages: 0,
     backlog: [],
     logs: [],
+    sourceTrackId: sourceTrack.id,
     createdAt: now,
     updatedAt: now,
   };
@@ -746,14 +787,46 @@ export function spinOffBacklogAsTrack(
 }
 
 /**
+ * Sanitizes a track after editing its page range so currentOffsetPages and backlog segments
+ * can never exceed the new bounds (prevents >100% progress or out-of-range backlog items).
+ */
+export function sanitizeEditedTrack(track: PlannerTrack): PlannerTrack {
+  const s = Math.min(604, Math.max(1, Math.round(track.startPage)));
+  const e = Math.min(604, Math.max(s, Math.round(track.endPage)));
+  const total = e - s + 1;
+  const clampedOffset = Math.min(total, Math.max(0, Number(track.currentOffsetPages.toFixed(1))));
+  const validBacklog =
+    track.kind === 'catchup'
+      ? []
+      : mergeBacklogSegments(
+          track.backlog
+            .map((seg) => ({
+              ...seg,
+              startPage: Math.max(s, seg.startPage),
+              endPage: Math.min(e, seg.endPage),
+            }))
+            .filter((seg) => seg.startPage <= seg.endPage),
+        );
+  return {
+    ...track,
+    startPage: s,
+    endPage: e,
+    currentOffsetPages: clampedOffset,
+    backlog: validBacklog,
+  };
+}
+
+/**
  * Parks whatever remains of today's portion into the track's Catch-Up backlog
  * so tomorrow continues right on schedule without falling behind.
+ * Never allows recursive parking on a catchup track!
  */
 export function parkTodayRemainderToCatchUp(
   track: PlannerTrack,
   todayKey: string = toLocalDateKey(),
   now: number = Date.now(),
 ): PlannerTrack {
+  if (track.kind === 'catchup') return track;
   const analysis = analyzeTrackProgress(track, todayKey);
   if (analysis.todayRemainingPages <= 0) return track;
   const rem = analysis.todayRemainingPages;
@@ -780,6 +853,7 @@ export function parkTodayRemainderToCatchUp(
 }
 
 export interface UnifiedCatchUpItem {
+  entryKind: 'backlog' | 'catchup_track';
   trackId: string;
   trackTitle: string;
   trackKind: PlannerTrackKind;
@@ -789,15 +863,46 @@ export interface UnifiedCatchUpItem {
 }
 
 /**
- * Aggregates all outstanding Catch-Up segments across ALL tracks, sorted smallest-first
- * so the app can always suggest the quickest win first when today's portion is done.
+ * Aggregates ALL outstanding Catch-Up items across BOTH parked backlog segments AND active
+ * scheduled catch-up tracks (single source of truth, zero double-counting!), sorted smallest-first
+ * so the app always suggests the quickest win first.
  */
 export function collectUnifiedCatchUpQueue(tracks: readonly PlannerTrack[]): UnifiedCatchUpItem[] {
   const items: UnifiedCatchUpItem[] = [];
   for (const tr of tracks) {
+    if (tr.kind === 'catchup') {
+      const total = Math.max(1, tr.endPage - tr.startPage + 1);
+      const remaining = Math.max(0, Number((total - tr.currentOffsetPages).toFixed(1)));
+      if (remaining >= 0.5) {
+        const span = offsetRangeToPages(
+          tr.startPage,
+          tr.endPage,
+          tr.direction,
+          tr.currentOffsetPages,
+          remaining,
+        );
+        items.push({
+          entryKind: 'catchup_track',
+          trackId: tr.id,
+          trackTitle: tr.title,
+          trackKind: 'catchup',
+          trackColor: tr.color,
+          segment: {
+            id: `track-${tr.id}`,
+            startPage: span.minPage,
+            endPage: span.maxPage,
+            createdDateKey: tr.startDateKey,
+          },
+          pageCount: remaining,
+        });
+      }
+      continue;
+    }
+
     for (const seg of tr.backlog) {
       const pageCount = Math.max(1, seg.endPage - seg.startPage + 1);
       items.push({
+        entryKind: 'backlog',
         trackId: tr.id,
         trackTitle: tr.title,
         trackKind: tr.kind,
@@ -808,4 +913,53 @@ export function collectUnifiedCatchUpQueue(tracks: readonly PlannerTrack[]): Uni
     }
   }
   return items.sort((a, b) => a.pageCount - b.pageCount || a.segment.startPage - b.segment.startPage);
+}
+
+export interface EligibleTrackForPage {
+  track: PlannerTrack;
+  pagesToAdvance: number;
+  targetOffset: number;
+}
+
+/**
+ * Returns ONLY active plans where `page` is within the plan's range AND strictly ahead of
+ * current progress (never allows marking a verse/page that lies behind progress!).
+ */
+export function getEligibleTracksForPage(
+  tracks: readonly PlannerTrack[],
+  page: number,
+  todayKey: string = toLocalDateKey(),
+): EligibleTrackForPage[] {
+  const safePage = Math.min(604, Math.max(1, Math.round(page)));
+  const eligible: EligibleTrackForPage[] = [];
+  for (const tr of tracks) {
+    if (safePage < tr.startPage || safePage > tr.endPage) continue;
+    const analysis = analyzeTrackProgress(tr, todayKey);
+    if (analysis.isComplete) continue;
+
+    const targetOffset =
+      tr.direction === 'reverse'
+        ? tr.endPage - safePage + 1
+        : safePage - tr.startPage + 1;
+    const delta = Number((targetOffset - tr.currentOffsetPages).toFixed(1));
+    if (delta > 0) {
+      eligible.push({ track: tr, pagesToAdvance: delta, targetOffset });
+    }
+  }
+  return eligible;
+}
+
+/**
+ * Advances `track` so that the user has reached `page` (inclusive).
+ * Safe no-op if `page` is out of range or behind current progress.
+ */
+export function markPlanReachedPage(
+  track: PlannerTrack,
+  page: number,
+  todayKey: string = toLocalDateKey(),
+  now: number = Date.now(),
+): PlannerTrack {
+  const match = getEligibleTracksForPage([track], page, todayKey)[0];
+  if (!match || match.pagesToAdvance <= 0) return track;
+  return logPagesOnTrack(track, match.pagesToAdvance, todayKey, 'reached', now);
 }

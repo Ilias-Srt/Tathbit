@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tathbit-v9';
+const CACHE_NAME = 'tathbit-v10';
 const PRESERVED_CACHES = new Set([CACHE_NAME, 'tathbit-mushaf-assets-v1']);
 
 function scopeUrl(rel) {
@@ -48,9 +48,9 @@ self.addEventListener('fetch', (event) => {
   if (!url.pathname.startsWith(scopePath)) return;
   const relPath = url.pathname.slice(scopePath.length);
 
-  // Always network-first (bypassing HTTP cache) for Riwayat manifest so updates appear immediately
-  if (relPath === 'data/riwayat/manifest.json') {
-    const manifestKey = scopeUrl('./data/riwayat/manifest.json');
+  // Always network-first (bypassing HTTP cache) for PWA manifest & Riwayat manifest so updates & theme_color apply immediately
+  if (relPath === 'data/riwayat/manifest.json' || relPath === 'manifest.json') {
+    const manifestKey = scopeUrl(`./${relPath}`);
     event.respondWith(
       fetch(request, { cache: 'no-store' })
         .then((response) => {

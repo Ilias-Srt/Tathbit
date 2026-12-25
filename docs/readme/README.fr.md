@@ -19,6 +19,8 @@
 - **Mode révision Hifz & Quiz :** Masquez les sourates, pages, Juz/Hizb ou versets entiers (avec option du premier mot) et entraînez-vous avec suivi de précision et séries quotidiennes.
 - **Comparaison mot à mot et entre Riwayat :** Mettez en évidence chaque différence subtile entre versets similaires ou entre lectures.
 - **100 % privé, gratuit et hors ligne :** Sans publicité, sans suivi, sans compte obligatoire.
+- **Mushaf 15 lignes, Flux continu, Mode Papier & Mode Focus plein écran :** Lisez dans le Mushaf de Médine 604 pages (Hafs V1, Hafs Tajwid V4, Warsh/Qalun/Shu'bah/Duri) ou en Flux continu pour les 8 Riwayat — avec masquage Hifz mot par mot (`+ Début`, `+ Mot`, `+ Verset`) persistant entre les pages.
+- **Planificateur Coran & Hifz (synchronisé) :** Gérez plusieurs plans en parallèle (Lecture, Hifz, Révision) par Juz, Hizb, Sourate ou pages, marquez votre avancement directement depuis n’importe quel verset et rattrapez sereinement grâce à la file de rattrapage unifiée et aux 4 stratégies de reprise.
 
 ---
 
@@ -61,6 +63,11 @@
 > **Sécurité intégrée :** **Historique des versions** intégré (restauration en 1 clic avec instantané de sécurité) et **sauvegarde JSON manuelle** à tout moment sans GitHub.
 
 ---
+
+### Mettre à jour votre copie (Sync fork en 1 clic)
+Lorsqu’une nouvelle version de Tathbit sort, une notification discrète apparaît dans l’application (et sous **Sauvegarde & Paramètres → Version & Mises à jour**). Pour mettre à jour votre copie GitHub Pages :
+1. Ouvrez votre fork sur GitHub et cliquez sur **Sync fork → Update branch**.
+2. GitHub Actions reconstruit automatiquement votre application en ~60 secondes *(vos notes, plans et réglages restent intacts)*.
 
 <details>
 <summary><strong>Pour les développeurs (Installation locale & sources coraniques)</strong></summary>
