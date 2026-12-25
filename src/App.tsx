@@ -4,6 +4,8 @@ import type {
   ActiveView,
   BackupImportMode,
   GistSyncConfig,
+  MushafHighlightRecord,
+  MushafMarkerColor,
   NotebookCategory,
   NotebookSubgroup,
   QuranVerse,
@@ -23,6 +25,7 @@ import {
   clearAllQuizSessions,
   DEFAULT_SETTINGS,
   deleteCategoryCascade,
+  deleteMushafHighlight,
   deleteQuizSession,
   deleteRiwayaFromDb,
   deleteSavedEntry,
@@ -30,6 +33,7 @@ import {
   factoryResetAllStorage,
   getAllCategories,
   getAllCustomRiwayat,
+  getAllMushafHighlights,
   getAllQuizSessions,
   getAllSavedEntries,
   getAllSubgroups,
@@ -39,9 +43,11 @@ import {
   loadSettings,
   putCategoriesBatch,
   putCategory,
+  putMushafHighlight,
   putSavedEntriesBatch,
   putSavedEntry,
   putSubgroup,
+  replaceAllMushafHighlights,
   replaceAllNotebookData,
   saveQuizSession,
   saveRiwayaToDb,
@@ -121,6 +127,7 @@ interface HistorySnapshot {
   categories: NotebookCategory[];
   subgroups: NotebookSubgroup[];
   savedEntries: SavedVerseEntry[];
+  mushafHighlights: MushafHighlightRecord[];
   syncedPrefs: SyncedPreferences;
 }
 
@@ -177,6 +184,7 @@ export function App() {
   const [subgroups, setSubgroups] = useState<NotebookSubgroup[]>([]);
   const [savedEntries, setSavedEntries] = useState<SavedVerseEntry[]>([]);
   const [quizSessions, setQuizSessions] = useState<QuizSessionRecord[]>([]);
+  const [mushafHighlights, setMushafHighlights] = useState<MushafHighlightRecord[]>([]);
   const [undoStack, setUndoStack] = useState<HistorySnapshot[]>([]);
   const [redoStack, setRedoStack] = useState<HistorySnapshot[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | 'ALL'>('ALL');
@@ -327,6 +335,7 @@ export function App() {
       const loadedSgs = await getAllSubgroups();
       let loadedEntries = await getAllSavedEntries();
       const loadedSessions = await getAllQuizSessions();
+      const loadedHighlights = await getAllMushafHighlights();
 
       if (!seededFlag && loadedCats.length === 0) {
         const defaults = createDefaultCategories();
@@ -389,6 +398,7 @@ export function App() {
       setSubgroups(loadedSgs);
       setSavedEntries(sortEntriesCanonically(loadedEntries));
       setQuizSessions(loadedSessions);
+      setMushafHighlights(loadedHighlights);
       setSettings(loadedSettings);
       setSettingsLoaded(true);
       setNotebookHydrated(true);
@@ -536,6 +546,7 @@ export function App() {
           categories,
           subgroups,
           savedEntries,
+          mushafHighlights,
           syncedPrefs: curPrefs,
         };
         setUndoStack((prev) => [...prev.slice(-29), snap]);
@@ -549,7 +560,7 @@ export function App() {
       }
       setSettings(nextSettings);
     },
-    [settings, syncMeta.prefsUpdatedAt, categories, subgroups, savedEntries],
+    [settings, syncMeta.prefsUpdatedAt, categories, subgroups, savedEntries, mushafHighlights],
   );
 
   const resetTypography = useCallback(() => {
@@ -663,11 +674,12 @@ export function App() {
       categories,
       subgroups,
       savedEntries,
+      mushafHighlights,
       syncedPrefs: extractSyncedPrefs(settings, syncMeta.prefsUpdatedAt),
     };
     setUndoStack((prev) => [...prev.slice(-29), snap]);
     setRedoStack([]);
-  }, [categories, subgroups, savedEntries, settings, syncMeta.prefsUpdatedAt]);
+  }, [categories, subgroups, savedEntries, mushafHighlights, settings, syncMeta.prefsUpdatedAt]);
 
   const applyHistorySnapshot = useCallback(
     async (target: HistorySnapshot) => {
@@ -677,6 +689,7 @@ export function App() {
         target.subgroups !== subgroups ||
         sortedEntries.length !== savedEntries.length ||
         sortedEntries.some((e, i) => e !== savedEntries[i]);
+      const highlightsChanged = target.mushafHighlights !== mushafHighlights;
 
       const curPrefs = extractSyncedPrefs(settings, syncMeta.prefsUpdatedAt);
       const prefsChanged = !syncedPrefsValuesEqual(curPrefs, target.syncedPrefs);
@@ -687,6 +700,11 @@ export function App() {
         setCategories(target.categories);
         setSubgroups(target.subgroups);
         setSavedEntries(sortedEntries);
+      }
+
+      if (highlightsChanged) {
+        await replaceAllMushafHighlights(target.mushafHighlights);
+        setMushafHighlights(target.mushafHighlights);
       }
 
       if (prefsChanged) {
@@ -706,11 +724,13 @@ export function App() {
       const restoredCatIds = new Set(target.categories.map((c) => c.id));
       const restoredSgIds = new Set(target.subgroups.map((s) => s.id));
       const restoredEntryIds = new Set(sortedEntries.map((e) => e.id));
+      const restoredHlIds = new Set(target.mushafHighlights.map((h) => h.id));
 
       setSyncMeta((prev) => {
         const nextCatTombs = { ...prev.tombstones.categories };
         const nextSgTombs = { ...prev.tombstones.subgroups };
         const nextEntryTombs = { ...prev.tombstones.entries };
+        const nextHlTombs = { ...(prev.tombstones.mushafHighlights ?? {}) };
         if (notebookChanged) {
           for (const id of restoredCatIds) delete nextCatTombs[id];
           for (const id of restoredSgIds) delete nextSgTombs[id];
@@ -725,6 +745,12 @@ export function App() {
             if (!restoredEntryIds.has(e.id)) nextEntryTombs[e.id] = now;
           }
         }
+        if (highlightsChanged) {
+          for (const id of restoredHlIds) delete nextHlTombs[id];
+          for (const h of mushafHighlights) {
+            if (!restoredHlIds.has(h.id)) nextHlTombs[h.id] = now;
+          }
+        }
         const next: LocalSyncMeta = {
           ...prev,
           prefsUpdatedAt: prefsChanged ? now : prev.prefsUpdatedAt,
@@ -733,13 +759,14 @@ export function App() {
             categories: nextCatTombs,
             subgroups: nextSgTombs,
             entries: nextEntryTombs,
+            mushafHighlights: nextHlTombs,
           },
         };
         saveLocalSyncMeta(next);
         return next;
       });
     },
-    [categories, subgroups, savedEntries, settings, syncMeta.prefsUpdatedAt],
+    [categories, subgroups, savedEntries, mushafHighlights, settings, syncMeta.prefsUpdatedAt],
   );
 
   const handleUndo = useCallback(async () => {
@@ -749,6 +776,7 @@ export function App() {
       categories,
       subgroups,
       savedEntries,
+      mushafHighlights,
       syncedPrefs: extractSyncedPrefs(settings, syncMeta.prefsUpdatedAt),
     };
     setUndoStack((prev) => prev.slice(0, -1));
@@ -760,6 +788,7 @@ export function App() {
     categories,
     subgroups,
     savedEntries,
+    mushafHighlights,
     settings,
     syncMeta.prefsUpdatedAt,
     applyHistorySnapshot,
@@ -774,6 +803,7 @@ export function App() {
       categories,
       subgroups,
       savedEntries,
+      mushafHighlights,
       syncedPrefs: extractSyncedPrefs(settings, syncMeta.prefsUpdatedAt),
     };
     setRedoStack((prev) => prev.slice(0, -1));
@@ -785,12 +815,140 @@ export function App() {
     categories,
     subgroups,
     savedEntries,
+    mushafHighlights,
     settings,
     syncMeta.prefsUpdatedAt,
     applyHistorySnapshot,
     showToast,
     t.header.redoneToast,
   ]);
+
+  // === Mushaf Word & Verse Highlight Handlers (IndexedDB + Undo/Redo + Gist Sync) ===
+
+  const handleToggleMushafWordMark = async (
+    verse: QuranVerse,
+    wordIndex: number,
+    color: MushafMarkerColor,
+  ) => {
+    const id = `${verse.surah}:${verse.ayah}`;
+    const existing = mushafHighlights.find((h) => h.id === id);
+    const nextWordColors = { ...(existing?.wordColors ?? {}) };
+    if (nextWordColors[wordIndex] === color) {
+      delete nextWordColors[wordIndex];
+    } else {
+      nextWordColors[wordIndex] = color;
+    }
+
+    pushUndoSnapshot();
+    const isEmpty = !existing?.wholeVerseColor && Object.keys(nextWordColors).length === 0;
+    const now = Date.now();
+    if (isEmpty) {
+      await deleteMushafHighlight(id);
+      setMushafHighlights((prev) => prev.filter((h) => h.id !== id));
+      setSyncMeta((prev) => {
+        const next: LocalSyncMeta = {
+          ...prev,
+          tombstones: {
+            ...prev.tombstones,
+            mushafHighlights: { ...(prev.tombstones.mushafHighlights ?? {}), [id]: now },
+          },
+        };
+        saveLocalSyncMeta(next);
+        return next;
+      });
+    } else {
+      const record: MushafHighlightRecord = {
+        id,
+        surah: verse.surah,
+        ayah: verse.ayah,
+        riwayaId: settings.activeRiwayaId,
+        wholeVerseColor: existing?.wholeVerseColor,
+        wordColors: nextWordColors,
+        updatedAt: now,
+      };
+      await putMushafHighlight(record);
+      setMushafHighlights((prev) =>
+        [...prev.filter((h) => h.id !== id), record].sort((a, b) =>
+          a.surah !== b.surah ? a.surah - b.surah : a.ayah - b.ayah,
+        ),
+      );
+      setSyncMeta((prev) => {
+        const nextMap = { ...(prev.tombstones.mushafHighlights ?? {}) };
+        delete nextMap[id];
+        const next: LocalSyncMeta = {
+          ...prev,
+          tombstones: { ...prev.tombstones, mushafHighlights: nextMap },
+        };
+        saveLocalSyncMeta(next);
+        return next;
+      });
+    }
+  };
+
+  const handleToggleMushafVerseMark = async (verse: QuranVerse, color: MushafMarkerColor) => {
+    const id = `${verse.surah}:${verse.ayah}`;
+    const existing = mushafHighlights.find((h) => h.id === id);
+    const nextWhole = existing?.wholeVerseColor === color ? undefined : color;
+    const nextWordColors = { ...(existing?.wordColors ?? {}) };
+
+    pushUndoSnapshot();
+    const isEmpty = !nextWhole && Object.keys(nextWordColors).length === 0;
+    const now = Date.now();
+    if (isEmpty) {
+      await deleteMushafHighlight(id);
+      setMushafHighlights((prev) => prev.filter((h) => h.id !== id));
+      setSyncMeta((prev) => {
+        const next: LocalSyncMeta = {
+          ...prev,
+          tombstones: {
+            ...prev.tombstones,
+            mushafHighlights: { ...(prev.tombstones.mushafHighlights ?? {}), [id]: now },
+          },
+        };
+        saveLocalSyncMeta(next);
+        return next;
+      });
+    } else {
+      const record: MushafHighlightRecord = {
+        id,
+        surah: verse.surah,
+        ayah: verse.ayah,
+        riwayaId: settings.activeRiwayaId,
+        wholeVerseColor: nextWhole,
+        wordColors: nextWordColors,
+        updatedAt: now,
+      };
+      await putMushafHighlight(record);
+      setMushafHighlights((prev) =>
+        [...prev.filter((h) => h.id !== id), record].sort((a, b) =>
+          a.surah !== b.surah ? a.surah - b.surah : a.ayah - b.ayah,
+        ),
+      );
+    }
+  };
+
+  const handleClearMushafMarksForVerses = async (verseKeys: string[]) => {
+    const keySet = new Set(verseKeys);
+    const affected = mushafHighlights.filter((h) => keySet.has(h.id));
+    if (affected.length === 0) return;
+
+    pushUndoSnapshot();
+    const now = Date.now();
+    for (const h of affected) {
+      await deleteMushafHighlight(h.id);
+    }
+    setMushafHighlights((prev) => prev.filter((h) => !keySet.has(h.id)));
+    setSyncMeta((prev) => {
+      const nextMap = { ...(prev.tombstones.mushafHighlights ?? {}) };
+      for (const h of affected) nextMap[h.id] = now;
+      const next: LocalSyncMeta = {
+        ...prev,
+        tombstones: { ...prev.tombstones, mushafHighlights: nextMap },
+      };
+      saveLocalSyncMeta(next);
+      return next;
+    });
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1240,9 +1398,12 @@ export function App() {
         quizSessions: [...quizSessions].sort((a, b) => b.timestamp - a.timestamp),
         tombstones: m.tombstones,
         preferences: extractSyncedPrefs(settings, m.prefsUpdatedAt),
+        mushafHighlights: [...mushafHighlights].sort((a, b) =>
+          a.surah !== b.surah ? a.surah - b.surah : a.ayah - b.ayah,
+        ),
       };
     },
-    [categories, subgroups, savedEntries, quizSessions, syncMeta, settings],
+    [categories, subgroups, savedEntries, quizSessions, mushafHighlights, syncMeta, settings],
   );
 
   const applyMergedPayloadLocally = useCallback(async (merged: TathbitSyncPayload) => {
@@ -1252,10 +1413,13 @@ export function App() {
     for (const s of merged.quizSessions) {
       await saveQuizSession(s);
     }
+    const mergedHighlights = merged.mushafHighlights ?? [];
+    await replaceAllMushafHighlights(mergedHighlights);
     setCategories(merged.categories);
     setSubgroups(merged.subgroups);
     setSavedEntries(merged.entries);
     setQuizSessions(merged.quizSessions);
+    setMushafHighlights(mergedHighlights);
     if (merged.preferences) {
       const rp = merged.preferences;
       setSettings((prev) => ({
@@ -1289,6 +1453,7 @@ export function App() {
         entries: p.entries,
         quizSessions: p.quizSessions,
         tombstones: p.tombstones,
+        mushafHighlights: p.mushafHighlights ?? [],
         preferences: p.preferences
           ? {
               language: p.preferences.language,
@@ -1446,6 +1611,7 @@ export function App() {
     subgroups,
     savedEntries,
     quizSessions,
+    mushafHighlights,
     syncMeta.prefsUpdatedAt,
     notebookHydrated,
     gistConfig?.gistId,
@@ -1686,6 +1852,11 @@ export function App() {
               preferredFilterUnits={settings.preferredFilterUnits}
               categories={categories}
               subgroups={subgroups}
+              savedEntries={savedEntries}
+              mushafHighlights={mushafHighlights}
+              isDarkTheme={
+                settings.theme === 'midnight-slate' || settings.theme === 'deep-emerald-night'
+              }
               assignedByVerseKey={assignedByVerseKey}
               lang={settings.language}
               t={t}
@@ -1705,6 +1876,10 @@ export function App() {
                 setActiveView('notebook');
               }}
               onOpenSettings={() => setBackupOpen(true)}
+              onSelectRiwaya={(id) => updateSettings({ activeRiwayaId: id })}
+              onToggleMushafWordMark={handleToggleMushafWordMark}
+              onToggleMushafVerseMark={handleToggleMushafVerseMark}
+              onClearMushafMarksForVerses={handleClearMushafMarksForVerses}
             />
           ) : activeView === 'notebook' ? (
             <NotebookView

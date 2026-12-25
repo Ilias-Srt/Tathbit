@@ -62,6 +62,7 @@ export function loadLocalSyncMeta(): LocalSyncMeta {
         subgroups: parsed.tombstones?.subgroups ?? {},
         entries: parsed.tombstones?.entries ?? {},
         quizSessions: parsed.tombstones?.quizSessions ?? {},
+        mushafHighlights: parsed.tombstones?.mushafHighlights ?? {},
       },
       pendingPush: Boolean(parsed.pendingPush),
       prefsUpdatedAt: typeof parsed.prefsUpdatedAt === 'number' ? parsed.prefsUpdatedAt : 0,

@@ -1,22 +1,32 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
+  BookOpenText,
   Check,
   ChevronLeft,
   ChevronRight,
+  FileText,
   FolderPlus,
   Highlighter,
   Languages,
+  LayoutList,
   Loader2,
 } from 'lucide-react';
 import type {
   Language,
+  MushafHighlightRecord,
+  MushafMarkerColor,
+  MushafPageEditionId,
+  MushafStylePreset,
+  MushafToolMode,
   NavigationUnit,
   NotebookCategory,
   NotebookSubgroup,
   QuranVerse,
+  QuranViewMode,
   RiwayaDataset,
   RiwayaMeta,
+  SavedVerseEntry,
 } from '../types/quran';
 import type { TranslationDict } from '../i18n/en';
 import { formatNumber, formatTemplate, toArabicDigits } from '../i18n';
@@ -24,8 +34,19 @@ import { tokenizeVerse } from '../search/arabicNormalize';
 import { compareVersesDeterministic, type DiffPrecision } from '../search/verseDiff';
 import { buildAlignedRiwayaBlocks, loadRiwayaDataset } from '../data/riwayatRegistry';
 import { getCategoryDisplayName } from '../notebook/notebookLogic';
+import { clearCustomMushafImages, listCustomMushafImagePages } from '../storage/db';
+import { getAvailableMushafEditions } from '../mushaf/mushafAssets';
+import { importCustomMushafFiles } from '../mushaf/customPagesImporter';
 import { BulkSelectionBar } from './BulkSelectionBar';
 import type { AssignedCategoryBadge } from './ResultCard';
+import {
+  MushafToolbar,
+  type HifzPresetId,
+  type MushafFontOverride,
+} from './mushaf/MushafToolbar';
+import { MushafFloatingActionBar } from './mushaf/MushafFloatingActionBar';
+import { ContinuousMushafView } from './mushaf/ContinuousMushafView';
+import { MushafPageView } from './mushaf/MushafPageView';
 
 const QARI_PAIRS: Array<{ key: 'asim' | 'nafi' | 'abuAmr' | 'ibnKathir'; ids: string[] }> = [
   { key: 'asim', ids: ['hafs', 'shubah'] },
@@ -41,6 +62,9 @@ interface QuranBrowserViewProps {
   preferredFilterUnits: NavigationUnit[];
   categories: NotebookCategory[];
   subgroups: NotebookSubgroup[];
+  savedEntries: SavedVerseEntry[];
+  mushafHighlights: MushafHighlightRecord[];
+  isDarkTheme: boolean;
   assignedByVerseKey: Map<string, AssignedCategoryBadge[]>;
   lang: Language;
   t: TranslationDict;
@@ -53,6 +77,10 @@ interface QuranBrowserViewProps {
   onCompareRiwayat: (verse: QuranVerse) => void;
   onJumpToCategory: (categoryId: string, subgroupId: string | null) => void;
   onOpenSettings: () => void;
+  onSelectRiwaya: (riwayaId: string) => void;
+  onToggleMushafWordMark: (verse: QuranVerse, wordIndex: number, color: MushafMarkerColor) => void;
+  onToggleMushafVerseMark: (verse: QuranVerse, color: MushafMarkerColor) => void;
+  onClearMushafMarksForVerses: (verseKeys: string[]) => void;
 }
 
 export function QuranBrowserView({
@@ -62,6 +90,9 @@ export function QuranBrowserView({
   preferredFilterUnits,
   categories,
   subgroups,
+  savedEntries,
+  mushafHighlights,
+  isDarkTheme,
   assignedByVerseKey,
   lang,
   t,
@@ -70,7 +101,44 @@ export function QuranBrowserView({
   onCompareRiwayat,
   onJumpToCategory,
   onOpenSettings,
+  onSelectRiwaya,
+  onToggleMushafWordMark,
+  onToggleMushafVerseMark,
+  onClearMushafMarksForVerses,
 }: QuranBrowserViewProps) {
+  // View Mode Switcher: Cards | Continuous Mushaf | Exact 15-Line Mushaf Page (604)
+  const [viewMode, setViewMode] = useState<QuranViewMode>('cards');
+  const [toolMode, setToolMode] = useState<MushafToolMode>('read');
+  const [markerColor, setMarkerColor] = useState<MushafMarkerColor>('gold');
+  const [markScope, setMarkScope] = useState<'word' | 'verse'>('word');
+  const [hifzScope, setHifzScope] = useState<'word' | 'verse'>('word');
+  const [showNotebookIndicators, setShowNotebookIndicators] = useState<boolean>(true);
+  const [stylePreset, setStylePreset] = useState<MushafStylePreset>(() =>
+    activeRiwayaId === 'warsh' ? 'maghribi' : 'madani',
+  );
+  const [showPageFrame, setShowPageFrame] = useState<boolean>(true);
+  const [fontOverride, setFontOverride] = useState<MushafFontOverride>('default');
+  const [selectedEditionId, setSelectedEditionId] = useState<MushafPageEditionId | null>(null);
+  const [tajweedColorsOn, setTajweedColorsOn] = useState<boolean>(true);
+  const [paperModeOn, setPaperModeOn] = useState<boolean>(false);
+  const [pageContinuousScroll, setPageContinuousScroll] = useState<boolean>(false);
+  const [customImageCount, setCustomImageCount] = useState<number>(0);
+  const [customImportStatus, setCustomImportStatus] = useState<string | null>(null);
+  const [mushafSelectedVerse, setMushafSelectedVerse] = useState<QuranVerse | null>(null);
+  const [mushafJumpToken, setMushafJumpToken] = useState<number>(0);
+  const [liveScrollInfo, setLiveScrollInfo] = useState<{
+    page: number;
+    surah: number;
+    juz: number;
+    hizb: number;
+    hizbQuarter: number;
+  } | null>(null);
+  const [hifzCommand, setHifzCommand] = useState<{
+    seq: number;
+    kind: 'preset' | 'next-word' | 'next-verse' | 'reveal-all' | 'hide-all';
+    preset?: HifzPresetId;
+  } | null>(null);
+  const [clearMarksSeq, setClearMarksSeq] = useState<number>(0);
   // Mutually exclusive browse unit: ONLY ONE is active at a time
   const [browseUnit, setBrowseUnit] = useState<NavigationUnit>(() =>
     preferredFilterUnits.includes('surah') ? 'surah' : preferredFilterUnits[0] ?? 'surah',
@@ -97,6 +165,43 @@ export function QuranBrowserView({
   });
   const [loadedDatasets, setLoadedDatasets] = useState<Record<string, RiwayaDataset>>({});
   const [loadingDatasets, setLoadingDatasets] = useState(false);
+
+  // Load private custom 604-page image pack count on mount
+  useEffect(() => {
+    void listCustomMushafImagePages().then((pages) => setCustomImageCount(pages.length));
+  }, []);
+
+  const availableEditions = useMemo(
+    () => getAvailableMushafEditions(activeRiwayaId, customImageCount),
+    [activeRiwayaId, customImageCount],
+  );
+
+  // Keep selectedEditionId valid when active Riwaya or custom pack changes
+  useEffect(() => {
+    if (availableEditions.length === 0) {
+      setSelectedEditionId(null);
+      return;
+    }
+    if (!selectedEditionId || !availableEditions.some((e) => e.id === selectedEditionId)) {
+      setSelectedEditionId(availableEditions[0].id);
+    }
+  }, [availableEditions, selectedEditionId]);
+
+  // Auto-suggest Maghribi style when switching to Warsh
+  useEffect(() => {
+    if (activeRiwayaId === 'warsh') setStylePreset('maghribi');
+  }, [activeRiwayaId]);
+
+  const activeEditionObj = useMemo(
+    () => availableEditions.find((e) => e.id === selectedEditionId) ?? availableEditions[0] ?? null,
+    [availableEditions, selectedEditionId],
+  );
+
+  const highlightsByVerseKey = useMemo(() => {
+    const map = new Map<string, MushafHighlightRecord>();
+    for (const h of mushafHighlights) map.set(h.id, h);
+    return map;
+  }, [mushafHighlights]);
 
   // Keep browseUnit valid if the user disables the current unit in Settings
   useEffect(() => {
@@ -247,31 +352,100 @@ export function QuranBrowserView({
   const resetLocalSelection = () => {
     setSelectedVerseIds(new Set());
     setMarkingVerseId(null);
+    setMushafSelectedVerse(null);
+    setMushafJumpToken((n) => n + 1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const syncPageFromFirstVerse = (predicate: (v: QuranVerse) => boolean) => {
+    if (!activeDataset) return;
+    const match = activeDataset.verses.find(predicate);
+    if (match) {
+      setSelectedPage(match.page);
+      setSelectedSurah(match.surah);
+      setSelectedJuz(match.juz);
+      setSelectedHizb(match.hizb);
+    }
+  };
+
   const activateSurah = (num: number) => {
+    const safe = Math.min(114, Math.max(1, num));
     setBrowseUnit('surah');
-    setSelectedSurah(Math.min(114, Math.max(1, num)));
+    setSelectedSurah(safe);
+    syncPageFromFirstVerse((v) => v.surah === safe);
     resetLocalSelection();
   };
 
   const activatePage = (num: number) => {
+    const safe = Math.min(604, Math.max(1, num));
     setBrowseUnit('page');
-    setSelectedPage(Math.min(604, Math.max(1, num)));
+    setSelectedPage(safe);
+    syncPageFromFirstVerse((v) => v.page === safe);
     resetLocalSelection();
   };
 
   const activateJuz = (num: number) => {
+    const safe = Math.min(30, Math.max(1, num));
     setBrowseUnit('juz');
-    setSelectedJuz(Math.min(30, Math.max(1, num)));
+    setSelectedJuz(safe);
+    syncPageFromFirstVerse((v) => v.juz === safe);
     resetLocalSelection();
   };
 
   const activateHizb = (num: number) => {
+    const safe = Math.min(60, Math.max(1, num));
     setBrowseUnit('hizb');
-    setSelectedHizb(Math.min(60, Math.max(1, num)));
+    setSelectedHizb(safe);
+    syncPageFromFirstVerse((v) => v.hizb === safe);
     resetLocalSelection();
+  };
+
+  const handleVisibleMushafPageChange = useCallback(
+    (info: { page: number; surah: number; juz: number; hizb: number; hizbQuarter: number }) => {
+      setLiveScrollInfo(info);
+      setSelectedPage(info.page);
+      setSelectedSurah(info.surah);
+      setSelectedJuz(info.juz);
+      setSelectedHizb(info.hizb);
+    },
+    [],
+  );
+
+  const handleImportCustomPack = async (files: FileList) => {
+    try {
+      setCustomImportStatus(
+        formatTemplate(t.mushaf.customImportProgress, { done: '0', total: String(files.length) }),
+      );
+      const res = await importCustomMushafFiles(files, (done, total) => {
+        setCustomImportStatus(
+          formatTemplate(t.mushaf.customImportProgress, {
+            done: formatNumber(done, lang),
+            total: formatNumber(total, lang),
+          }),
+        );
+      });
+      const pages = await listCustomMushafImagePages();
+      setCustomImageCount(pages.length);
+      if (pages.length > 0) setSelectedEditionId('custom-images');
+      setCustomImportStatus(
+        formatTemplate(t.mushaf.customImportDone, { count: formatNumber(res.importedCount, lang) }),
+      );
+    } catch (err) {
+      setCustomImportStatus(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleClearCustomPack = async () => {
+    await clearCustomMushafImages();
+    setCustomImageCount(0);
+    setCustomImportStatus(null);
+  };
+
+  const triggerHifzCommand = (
+    kind: 'preset' | 'next-word' | 'next-verse' | 'reveal-all' | 'hide-all',
+    preset?: HifzPresetId,
+  ) => {
+    setHifzCommand((prev) => ({ seq: (prev?.seq ?? 0) + 1, kind, preset }));
   };
 
   const unitBounds = useMemo(() => {
@@ -363,14 +537,16 @@ export function QuranBrowserView({
           </div>
 
           <div className="browse-nav-arrows">
-            <button
-              type="button"
-              className={`icon-btn ${sectionCompareOn ? 'primary' : ''}`}
-              onClick={() => setSectionCompareOn((v) => !v)}
-            >
-              <Languages size={15} />
-              <span>{t.browse.sectionCompareToggle}</span>
-            </button>
+            {viewMode === 'cards' && (
+              <button
+                type="button"
+                className={`icon-btn ${sectionCompareOn ? 'primary' : ''}`}
+                onClick={() => setSectionCompareOn((v) => !v)}
+              >
+                <Languages size={15} />
+                <span>{t.browse.sectionCompareToggle}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -391,6 +567,66 @@ export function QuranBrowserView({
               {lang === 'ar' ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
             </button>
           </div>
+        </div>
+
+        {/* View Mode Switcher: Cards | Continuous Mushaf | Mushaf Page (604) */}
+        <div className="quran-view-mode-bar no-print">
+          <div className="quran-view-mode-pills" role="tablist" aria-label={t.mushaf.viewLabel}>
+            <span className="group-label">{t.mushaf.viewLabel}:</span>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'cards'}
+              className={`pill-btn ${viewMode === 'cards' ? 'active' : ''}`}
+              onClick={() => {
+                setViewMode('cards');
+                setMushafSelectedVerse(null);
+              }}
+            >
+              <LayoutList size={14} />
+              <span>{t.mushaf.modeCards}</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'continuous'}
+              className={`pill-btn ${viewMode === 'continuous' ? 'active' : ''}`}
+              onClick={() => {
+                setSectionCompareOn(false);
+                setViewMode('continuous');
+                setMushafJumpToken((n) => n + 1);
+              }}
+            >
+              <BookOpenText size={14} />
+              <span>{t.mushaf.modeContinuous}</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'mushaf_page'}
+              className={`pill-btn ${viewMode === 'mushaf_page' ? 'active' : ''}`}
+              onClick={() => {
+                setSectionCompareOn(false);
+                setViewMode('mushaf_page');
+                setBrowseUnit('page');
+              }}
+            >
+              <FileText size={14} />
+              <span>{t.mushaf.modePage}</span>
+            </button>
+          </div>
+
+          {viewMode !== 'cards' && (
+            <span className="mushaf-live-pos-pill">
+              {formatTemplate(t.mushaf.livePositionBadge, {
+                page: formatNumber(liveScrollInfo?.page ?? selectedPage, lang),
+                juz: formatNumber(liveScrollInfo?.juz ?? selectedJuz, lang),
+                hizb: formatNumber(liveScrollInfo?.hizb ?? selectedHizb, lang),
+              })}
+            </span>
+          )}
         </div>
 
         {/* Mutually Exclusive Unit Selectors: Active unit is bright, inactive units are dimmed until clicked */}
@@ -637,7 +873,56 @@ export function QuranBrowserView({
       </div>
 
       {/* Sticky Bulk Selection Bar (normal Browse mode) */}
-      {!sectionCompareOn && (
+      {viewMode !== 'cards' && (
+        <MushafToolbar
+          viewMode={viewMode}
+          toolMode={toolMode}
+          markerColor={markerColor}
+          markScope={markScope}
+          hifzScope={hifzScope}
+          showNotebookIndicators={showNotebookIndicators}
+          stylePreset={stylePreset}
+          showPageFrame={showPageFrame}
+          fontOverride={fontOverride}
+          editions={availableEditions}
+          selectedEdition={activeEditionObj?.id ?? null}
+          tajweedColorsOn={tajweedColorsOn}
+          paperModeOn={paperModeOn}
+          pageContinuousScroll={pageContinuousScroll}
+          supportsWordInteraction={
+            viewMode === 'continuous' ? true : Boolean(activeEditionObj?.supportsWordInteraction)
+          }
+          customImageCount={customImageCount}
+          customImportStatus={customImportStatus}
+          lang={lang}
+          t={t}
+          onChangeToolMode={(m) => {
+            setToolMode(m);
+            if (m !== 'read') setMushafSelectedVerse(null);
+          }}
+          onChangeMarkerColor={setMarkerColor}
+          onChangeMarkScope={setMarkScope}
+          onChangeHifzScope={setHifzScope}
+          onClearPageMarks={() => setClearMarksSeq((n) => n + 1)}
+          onApplyHifzPreset={(p) => triggerHifzCommand('preset', p)}
+          onRevealNextWord={() => triggerHifzCommand('next-word')}
+          onRevealNextVerse={() => triggerHifzCommand('next-verse')}
+          onRevealAll={() => triggerHifzCommand('reveal-all')}
+          onHideAllAgain={() => triggerHifzCommand('hide-all')}
+          onToggleNotebookIndicators={setShowNotebookIndicators}
+          onChangeStylePreset={setStylePreset}
+          onTogglePageFrame={setShowPageFrame}
+          onChangeFontOverride={setFontOverride}
+          onChangeEdition={setSelectedEditionId}
+          onToggleTajweedColors={setTajweedColorsOn}
+          onTogglePaperMode={setPaperModeOn}
+          onTogglePageContinuousScroll={setPageContinuousScroll}
+          onImportCustomFiles={handleImportCustomPack}
+          onClearCustomImages={handleClearCustomPack}
+        />
+      )}
+
+      {viewMode === 'cards' && !sectionCompareOn && (
         <BulkSelectionBar
           totalHits={sectionVerses.length}
           selectedCount={selectedVerseIds.size}
@@ -661,8 +946,71 @@ export function QuranBrowserView({
         />
       )}
 
-      {/* === MODE A: Full-Section Cross-Riwayat Comparison === */}
-      {sectionCompareOn ? (
+      {/* === VIEW MODE: Continuous Mushaf OR Exact 15-Line Mushaf Page (604) === */}
+      {viewMode === 'continuous' ? (
+        <ContinuousMushafView
+          activeDataset={activeDataset}
+          anchorPage={selectedPage}
+          jumpToken={mushafJumpToken}
+          toolMode={toolMode}
+          markerColor={markerColor}
+          markScope={markScope}
+          hifzScope={hifzScope}
+          showNotebookIndicators={showNotebookIndicators}
+          stylePreset={stylePreset}
+          showPageFrame={showPageFrame}
+          fontOverride={fontOverride}
+          selectedVerseKey={
+            mushafSelectedVerse
+              ? `${mushafSelectedVerse.surah}:${mushafSelectedVerse.ayah}`
+              : null
+          }
+          assignedByVerseKey={assignedByVerseKey}
+          highlightsByVerseKey={highlightsByVerseKey}
+          hifzCommand={hifzCommand}
+          clearMarksSeq={clearMarksSeq}
+          lang={lang}
+          t={t}
+          onSelectVerse={(v) => setMushafSelectedVerse(v)}
+          onToggleWordMark={onToggleMushafWordMark}
+          onToggleVerseMark={onToggleMushafVerseMark}
+          onClearMarksForVerses={onClearMushafMarksForVerses}
+          onVisiblePageChange={handleVisibleMushafPageChange}
+        />
+      ) : viewMode === 'mushaf_page' ? (
+        <MushafPageView
+          activeDataset={activeDataset}
+          page={selectedPage}
+          edition={activeEditionObj}
+          toolMode={toolMode}
+          markerColor={markerColor}
+          markScope={markScope}
+          hifzScope={hifzScope}
+          showNotebookIndicators={showNotebookIndicators}
+          tajweedColorsOn={tajweedColorsOn}
+          paperModeOn={paperModeOn}
+          isDarkTheme={isDarkTheme}
+          pageContinuousScroll={pageContinuousScroll}
+          selectedVerseKey={
+            mushafSelectedVerse
+              ? `${mushafSelectedVerse.surah}:${mushafSelectedVerse.ayah}`
+              : null
+          }
+          assignedByVerseKey={assignedByVerseKey}
+          highlightsByVerseKey={highlightsByVerseKey}
+          hifzCommand={hifzCommand}
+          clearMarksSeq={clearMarksSeq}
+          lang={lang}
+          t={t}
+          onChangePage={(p) => activatePage(p)}
+          onSelectVerse={(v) => setMushafSelectedVerse(v)}
+          onToggleWordMark={onToggleMushafWordMark}
+          onToggleVerseMark={onToggleMushafVerseMark}
+          onClearMarksForVerses={onClearMushafMarksForVerses}
+          onSwitchToContinuous={() => setViewMode('continuous')}
+          onSwitchRiwaya={onSelectRiwaya}
+        />
+      ) : sectionCompareOn ? (
         selectedRiwayatIds.length < 2 ? (
           <div className="state-card">
             <p>{t.compare.needAtLeastTwo}</p>
@@ -963,6 +1311,43 @@ export function QuranBrowserView({
             );
           })}
         </div>
+      )}
+
+      {/* Slim Floating Bottom Verse Action Bar in Mushaf Read Mode */}
+      {viewMode !== 'cards' && mushafSelectedVerse && (
+        <MushafFloatingActionBar
+          verse={mushafSelectedVerse}
+          surah={surahMap.get(mushafSelectedVerse.surah)}
+          badges={
+            assignedByVerseKey.get(
+              `${mushafSelectedVerse.surah}:${mushafSelectedVerse.ayah}`,
+            ) ?? []
+          }
+          savedNotes={savedEntries.filter(
+            (e) =>
+              e.surah === mushafSelectedVerse.surah &&
+              (e.ayah === mushafSelectedVerse.ayah ||
+                e.hafsRef === `${mushafSelectedVerse.surah}:${mushafSelectedVerse.ayah}`),
+          )}
+          markedWordIndices={Object.keys(
+            highlightsByVerseKey.get(
+              `${mushafSelectedVerse.surah}:${mushafSelectedVerse.ayah}`,
+            )?.wordColors ?? {},
+          )
+            .map(Number)
+            .sort((a, b) => a - b)}
+          lang={lang}
+          t={t}
+          onAddToCategory={(v, marks) => {
+            onAssignSingleVerse(v, marks);
+          }}
+          onCompareRiwayat={onCompareRiwayat}
+          onJumpToCategory={(catId, sgId) => {
+            setMushafSelectedVerse(null);
+            onJumpToCategory(catId, sgId);
+          }}
+          onClose={() => setMushafSelectedVerse(null)}
+        />
       )}
     </section>
   );

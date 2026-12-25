@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/global.css';
+import './styles/mushaf.css';
 import { App } from './App';
 
 // Register offline-capable PWA Service Worker with strictly relative scope (works on GitHub Pages forks/subpaths)

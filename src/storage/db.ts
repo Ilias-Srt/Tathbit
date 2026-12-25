@@ -1,4 +1,5 @@
 import type {
+  MushafHighlightRecord,
   NotebookCategory,
   NotebookSubgroup,
   QuizSessionRecord,
@@ -9,7 +10,7 @@ import type {
 import { migrateLegacyTheme } from '../styles/themes.ts';
 
 const DB_NAME = 'mutashabihat_workbench_db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 const STORE_SETTINGS = 'settings';
 const STORE_RIWAYAT = 'riwayat';
@@ -18,6 +19,9 @@ const STORE_CATEGORIES = 'categories';
 const STORE_SUBGROUPS = 'subgroups';
 const STORE_ENTRIES = 'saved_entries';
 const STORE_QUIZ_SESSIONS = 'quiz_sessions';
+const STORE_MUSHAF_HIGHLIGHTS = 'mushaf_highlights';
+const STORE_MUSHAF_PAGE_CACHE = 'mushaf_page_cache';
+const STORE_MUSHAF_CUSTOM_IMAGES = 'mushaf_custom_images';
 const LS_PREFS_KEY = 'mutashabihat_ui_prefs_v3';
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -66,6 +70,15 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_QUIZ_SESSIONS)) {
         db.createObjectStore(STORE_QUIZ_SESSIONS, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_MUSHAF_HIGHLIGHTS)) {
+        db.createObjectStore(STORE_MUSHAF_HIGHLIGHTS, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(STORE_MUSHAF_PAGE_CACHE)) {
+        db.createObjectStore(STORE_MUSHAF_PAGE_CACHE, { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains(STORE_MUSHAF_CUSTOM_IMAGES)) {
+        db.createObjectStore(STORE_MUSHAF_CUSTOM_IMAGES, { keyPath: 'page' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -290,6 +303,111 @@ export async function clearAllQuizSessions(): Promise<void> {
   await txPromise(STORE_QUIZ_SESSIONS, 'readwrite', (s) => s.clear());
 }
 
+// === Mushaf Word & Verse Highlights (Synced via GitHub Gist) ===
+
+export async function getAllMushafHighlights(): Promise<MushafHighlightRecord[]> {
+  const rows = await txPromise<MushafHighlightRecord[]>(
+    STORE_MUSHAF_HIGHLIGHTS,
+    'readonly',
+    (s) => s.getAll(),
+  );
+  return rows.sort((a, b) => (a.surah !== b.surah ? a.surah - b.surah : a.ayah - b.ayah));
+}
+
+export async function putMushafHighlight(rec: MushafHighlightRecord): Promise<void> {
+  await txPromise(STORE_MUSHAF_HIGHLIGHTS, 'readwrite', (s) => s.put(rec));
+}
+
+export async function deleteMushafHighlight(id: string): Promise<void> {
+  await txPromise(STORE_MUSHAF_HIGHLIGHTS, 'readwrite', (s) => s.delete(id));
+}
+
+export async function replaceAllMushafHighlights(records: MushafHighlightRecord[]): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_MUSHAF_HIGHLIGHTS, 'readwrite');
+    const store = tx.objectStore(STORE_MUSHAF_HIGHLIGHTS);
+    store.clear();
+    for (const r of records) store.put(r);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// === Mushaf 604-Page Asset Cache (Offline Lazy Loading) ===
+
+export async function getCachedMushafAsset<T = unknown>(key: string): Promise<T | null> {
+  try {
+    const row = await txPromise<{ key: string; value: T; cachedAt: number } | undefined>(
+      STORE_MUSHAF_PAGE_CACHE,
+      'readonly',
+      (s) => s.get(key),
+    );
+    return row ? row.value : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function putCachedMushafAsset<T = unknown>(key: string, value: T): Promise<void> {
+  try {
+    await txPromise(STORE_MUSHAF_PAGE_CACHE, 'readwrite', (s) =>
+      s.put({ key, value, cachedAt: Date.now() }),
+    );
+  } catch {
+    // Non-fatal cache write failure
+  }
+}
+
+// === Private Custom Local 604-Page Image Pack (Device-Only, Never Synced) ===
+
+export interface CustomMushafPageImage {
+  page: number;
+  blob: Blob;
+  mime: string;
+  name: string;
+  importedAt: number;
+}
+
+export async function getCustomMushafPageImage(page: number): Promise<CustomMushafPageImage | null> {
+  const row = await txPromise<CustomMushafPageImage | undefined>(
+    STORE_MUSHAF_CUSTOM_IMAGES,
+    'readonly',
+    (s) => s.get(page),
+  );
+  return row ?? null;
+}
+
+export async function putCustomMushafPageImagesBatch(
+  items: CustomMushafPageImage[],
+): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_MUSHAF_CUSTOM_IMAGES, 'readwrite');
+    const store = tx.objectStore(STORE_MUSHAF_CUSTOM_IMAGES);
+    for (const item of items) store.put(item);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function listCustomMushafImagePages(): Promise<number[]> {
+  try {
+    const keys = await txPromise<IDBValidKey[]>(
+      STORE_MUSHAF_CUSTOM_IMAGES,
+      'readonly',
+      (s) => s.getAllKeys(),
+    );
+    return keys.map((k) => Number(k)).filter((n) => Number.isInteger(n) && n >= 1 && n <= 604).sort((a, b) => a - b);
+  } catch {
+    return [];
+  }
+}
+
+export async function clearCustomMushafImages(): Promise<void> {
+  await txPromise(STORE_MUSHAF_CUSTOM_IMAGES, 'readwrite', (s) => s.clear());
+}
+
 /**
  * Atomically replaces all notebook data (used for Backup "Replace All" import).
  */
@@ -333,6 +451,8 @@ export async function factoryResetAllStorage(): Promise<void> {
           STORE_SUBGROUPS,
           STORE_ENTRIES,
           STORE_QUIZ_SESSIONS,
+          STORE_MUSHAF_HIGHLIGHTS,
+          STORE_MUSHAF_CUSTOM_IMAGES,
           STORE_RIWAYAT,
         ],
         'readwrite',
@@ -343,6 +463,8 @@ export async function factoryResetAllStorage(): Promise<void> {
       tx.objectStore(STORE_SUBGROUPS).clear();
       tx.objectStore(STORE_ENTRIES).clear();
       tx.objectStore(STORE_QUIZ_SESSIONS).clear();
+      tx.objectStore(STORE_MUSHAF_HIGHLIGHTS).clear();
+      tx.objectStore(STORE_MUSHAF_CUSTOM_IMAGES).clear();
 
       // Remove only custom user-imported Riwayat; keep built-in KFGQPC Riwayat cached for offline use
       const riwayatStore = tx.objectStore(STORE_RIWAYAT);

@@ -387,6 +387,16 @@ const localSync = {
   ],
   quizSessions: [],
   tombstones: createEmptyTombstones(),
+  mushafHighlights: [
+    {
+      id: '2:255',
+      surah: 2,
+      ayah: 255,
+      riwayaId: 'hafs',
+      wordColors: { 0: 'gold', 3: 'emerald' },
+      updatedAt: 2000,
+    },
+  ],
   preferences: {
     language: 'de',
     theme: 'warm-parchment',
@@ -453,6 +463,8 @@ assert.equal(smartMerged.preferences?.theme, 'deep-emerald-night', 'Newer remote
 assert.equal(smartMerged.preferences?.activeRiwayaId, 'warsh');
 assert.equal(smartMerged.preferences?.quranFontChoice, 'moroccan-muhammadi');
 assert.deepEqual(smartMerged.preferences?.preferredFilterUnits, ['surah', 'hizb']);
+assert.equal(smartMerged.mushafHighlights?.length, 1);
+assert.equal(smartMerged.mushafHighlights?.[0]?.wordColors?.[0], 'gold');
 
 // Restore epoch must beat stale remote payload
 const restoredSnap = buildRestoredSyncPayload(

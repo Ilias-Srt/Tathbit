@@ -1,4 +1,5 @@
 import type {
+  MushafHighlightRecord,
   NotebookCategory,
   NotebookSubgroup,
   QuizSessionRecord,
@@ -15,6 +16,7 @@ export function createEmptyTombstones(): SyncTombstones {
     subgroups: {},
     entries: {},
     quizSessions: {},
+    mushafHighlights: {},
   };
 }
 
@@ -117,6 +119,10 @@ export function mergeSyncPayloads(
     subgroups: mergeTombstoneMaps(local.tombstones.subgroups, remote.tombstones.subgroups),
     entries: mergeTombstoneMaps(local.tombstones.entries, remote.tombstones.entries),
     quizSessions: mergeTombstoneMaps(local.tombstones.quizSessions, remote.tombstones.quizSessions),
+    mushafHighlights: mergeTombstoneMaps(
+      local.tombstones.mushafHighlights ?? {},
+      remote.tombstones.mushafHighlights ?? {},
+    ),
   };
 
   const mergedCategories = mergeByIdWithTombstones(
@@ -164,6 +170,14 @@ export function mergeSyncPayloads(
     tombstones.quizSessions,
   ).sort((a, b) => b.timestamp - a.timestamp);
 
+  const mergedMushafHighlights = mergeByIdWithTombstones(
+    local.mushafHighlights ?? [],
+    remote.mushafHighlights ?? [],
+    tombstones.mushafHighlights ?? {},
+  ).sort((a, b) => (a.surah !== b.surah ? a.surah - b.surah : a.ayah - b.ayah));
+
+  const mergedPrefs = mergePreferences(local.preferences, remote.preferences);
+
   return {
     schemaVersion: 3,
     app: 'Tathbit',
@@ -174,9 +188,8 @@ export function mergeSyncPayloads(
     entries: sortEntriesCanonically([...byDupKey.values()]),
     quizSessions: mergedQuizSessions,
     tombstones,
-    ...(mergePreferences(local.preferences, remote.preferences)
-      ? { preferences: mergePreferences(local.preferences, remote.preferences) }
-      : {}),
+    ...(mergedPrefs ? { preferences: mergedPrefs } : {}),
+    mushafHighlights: mergedMushafHighlights,
   };
 }
 
@@ -210,8 +223,12 @@ export function normalizeSyncPayload(payload: TathbitSyncPayload): TathbitSyncPa
       subgroups: { ...(payload.tombstones?.subgroups ?? {}) },
       entries: { ...(payload.tombstones?.entries ?? {}) },
       quizSessions: { ...(payload.tombstones?.quizSessions ?? {}) },
+      mushafHighlights: { ...(payload.tombstones?.mushafHighlights ?? {}) },
     },
     ...(payload.preferences ? { preferences: cloneSyncedPreferences(payload.preferences) } : {}),
+    mushafHighlights: [...(payload.mushafHighlights ?? [])].sort((a, b) =>
+      a.surah !== b.surah ? a.surah - b.surah : a.ayah - b.ayah,
+    ),
   };
 }
 
@@ -247,6 +264,9 @@ export function buildRestoredSyncPayload(
   const restoredPrefs = revisionPayload.preferences
     ? { ...cloneSyncedPreferences(revisionPayload.preferences)!, updatedAt: now }
     : undefined;
+  const restoredHighlights: MushafHighlightRecord[] = (revisionPayload.mushafHighlights ?? [])
+    .map((h) => ({ ...h, wordColors: { ...h.wordColors }, updatedAt: now }))
+    .sort((a, b) => (a.surah !== b.surah ? a.surah - b.surah : a.ayah - b.ayah));
 
   return {
     schemaVersion: 3,
@@ -259,6 +279,7 @@ export function buildRestoredSyncPayload(
     quizSessions,
     tombstones: createEmptyTombstones(),
     ...(restoredPrefs ? { preferences: restoredPrefs } : {}),
+    mushafHighlights: restoredHighlights,
   };
 }
 
@@ -279,6 +300,10 @@ export function parseSyncPayloadFromJson(raw: unknown): TathbitSyncPayload {
       ? cloneSyncedPreferences(obj.preferences as SyncedPreferences)
       : undefined;
 
+  const rawHighlights = Array.isArray(obj.mushafHighlights)
+    ? (obj.mushafHighlights as MushafHighlightRecord[])
+    : [];
+
   return normalizeSyncPayload({
     schemaVersion: 3,
     app: 'Tathbit',
@@ -293,7 +318,9 @@ export function parseSyncPayloadFromJson(raw: unknown): TathbitSyncPayload {
       subgroups: rawTomb.subgroups ?? {},
       entries: rawTomb.entries ?? {},
       quizSessions: rawTomb.quizSessions ?? {},
+      mushafHighlights: rawTomb.mushafHighlights ?? {},
     },
     ...(rawPrefs ? { preferences: rawPrefs } : {}),
+    mushafHighlights: rawHighlights,
   });
 }

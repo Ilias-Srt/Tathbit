@@ -36,6 +36,29 @@ export type QuranFontChoice =
   | 'scheherazade-new';
 export type ActiveView = 'search' | 'browse' | 'notebook' | 'quiz';
 export type NavigationUnit = 'surah' | 'page' | 'juz' | 'hizb';
+export type QuranViewMode = 'cards' | 'continuous' | 'mushaf_page';
+export type MushafStylePreset = 'madani' | 'maghribi';
+export type MushafToolMode = 'read' | 'mark' | 'hifz';
+export type MushafMarkerColor = 'gold' | 'emerald' | 'coral' | 'sky' | 'plum';
+export type MushafPageEditionId =
+  | 'hafs-v1'
+  | 'hafs-v4-tajweed'
+  | 'hafs-svg'
+  | 'warsh-svg'
+  | 'qalun-svg'
+  | 'shubah-svg'
+  | 'duri-svg'
+  | 'custom-images';
+
+export interface MushafHighlightRecord {
+  id: string; // canonical "surah:ayah"
+  surah: number;
+  ayah: number;
+  riwayaId: string;
+  wholeVerseColor?: MushafMarkerColor;
+  wordColors: Record<number, MushafMarkerColor>;
+  updatedAt: number;
+}
 
 export type SearchMode = 'tolerant' | 'rasm' | 'exact_tashkeel';
 export type MatchPosition =
@@ -222,6 +245,7 @@ export interface SyncTombstones {
   subgroups: Record<string, number>;
   entries: Record<string, number>;
   quizSessions: Record<string, number>;
+  mushafHighlights?: Record<string, number>;
 }
 
 export interface SyncedPreferences {
@@ -246,6 +270,7 @@ export interface TathbitSyncPayload {
   quizSessions: QuizSessionRecord[];
   tombstones: SyncTombstones;
   preferences?: SyncedPreferences;
+  mushafHighlights?: MushafHighlightRecord[];
 }
 
 export interface GistSyncConfig {

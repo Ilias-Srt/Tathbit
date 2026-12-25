@@ -1,6 +1,6 @@
 {
   "name": "tathbit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Tathbit (تثبيت) — 100% local-first offline PWA for collecting, comparing, and memorizing Quranic Mutashabihat across eight canonical Riwayat.",
