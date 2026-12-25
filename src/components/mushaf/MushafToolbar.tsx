@@ -15,7 +15,6 @@ import type {
   Language,
   MushafMarkerColor,
   MushafPageEditionId,
-  MushafStylePreset,
   MushafToolMode,
   QuranViewMode,
 } from '../../types/quran';
@@ -23,14 +22,6 @@ import type { TranslationDict } from '../../i18n/en';
 import type { MushafEditionOption } from '../../mushaf/mushafAssets';
 import type { HifzRule } from './hifzState';
 import { formatNumber } from '../../i18n';
-
-export type MushafFontOverride =
-  | 'default'
-  | 'moroccan-muhammadi'
-  | 'kfgqpc-warsh'
-  | 'kfgqpc-hafs'
-  | 'amiri-quran'
-  | 'scheherazade-new';
 
 export const MARKER_COLOR_SWATCHES: Array<{ id: MushafMarkerColor; hex: string }> = [
   { id: 'gold', hex: '#d99b1e' },
@@ -48,9 +39,6 @@ interface MushafToolbarProps {
   hifzScope: 'word' | 'verse';
   activeHifzRule: HifzRule;
   showNotebookIndicators: boolean;
-  stylePreset: MushafStylePreset;
-  showPageFrame: boolean;
-  fontOverride: MushafFontOverride;
   editions: MushafEditionOption[];
   selectedEdition: MushafPageEditionId | null;
   tajweedColorsOn: boolean;
@@ -68,9 +56,6 @@ interface MushafToolbarProps {
   onClearPageMarks: () => void;
   onSelectHifzRule: (rule: Exclude<HifzRule, 'none'>) => void;
   onToggleNotebookIndicators: (v: boolean) => void;
-  onChangeStylePreset: (preset: MushafStylePreset) => void;
-  onTogglePageFrame: (v: boolean) => void;
-  onChangeFontOverride: (font: MushafFontOverride) => void;
   onChangeEdition: (id: MushafPageEditionId) => void;
   onToggleTajweedColors: (v: boolean) => void;
   onTogglePaperMode: (v: boolean) => void;
@@ -87,9 +72,6 @@ export function MushafToolbar({
   hifzScope,
   activeHifzRule,
   showNotebookIndicators,
-  stylePreset,
-  showPageFrame,
-  fontOverride,
   editions,
   selectedEdition,
   tajweedColorsOn,
@@ -107,9 +89,6 @@ export function MushafToolbar({
   onClearPageMarks,
   onSelectHifzRule,
   onToggleNotebookIndicators,
-  onChangeStylePreset,
-  onTogglePageFrame,
-  onChangeFontOverride,
   onChangeEdition,
   onToggleTajweedColors,
   onTogglePaperMode,
@@ -160,7 +139,7 @@ export function MushafToolbar({
           </button>
         </div>
 
-        {/* Single Options Button (all secondary Mushaf settings neatly tucked inside!) */}
+        {/* Edition Selector (when multiple Mushaf editions exist) + Lean Options Drawer */}
         <div className="mushaf-toolbar-right">
           {viewMode === 'mushaf_page' && editions.length > 1 && (
             <select
@@ -232,7 +211,7 @@ export function MushafToolbar({
         </div>
       )}
 
-      {/* Contextual Preset Row ONLY in HIFZ Mode (Action buttons live cleanly in the slim bottom Hifz Dock!) */}
+      {/* Contextual Preset Row ONLY in HIFZ Mode (Clear, unambiguous wording!) */}
       {toolMode === 'hifz' && (
         <div className="mushaf-subbar">
           <div className="mushaf-inline-group">
@@ -248,6 +227,13 @@ export function MushafToolbar({
               <>
                 <button
                   type="button"
+                  className={`pill-btn ${activeHifzRule === 'openings' ? 'active' : ''}`}
+                  onClick={() => onSelectHifzRule('openings')}
+                >
+                  {t.mushaf.presetOpenings}
+                </button>
+                <button
+                  type="button"
                   className={`pill-btn ${activeHifzRule === 'endings' ? 'active' : ''}`}
                   onClick={() => onSelectHifzRule('endings')}
                 >
@@ -259,13 +245,6 @@ export function MushafToolbar({
                   onClick={() => onSelectHifzRule('marked')}
                 >
                   {t.mushaf.presetMarked}
-                </button>
-                <button
-                  type="button"
-                  className={`pill-btn ${activeHifzRule === 'openings' ? 'active' : ''}`}
-                  onClick={() => onSelectHifzRule('openings')}
-                >
-                  {t.mushaf.presetOpenings}
                 </button>
               </>
             )}
@@ -293,7 +272,7 @@ export function MushafToolbar({
         </div>
       )}
 
-      {/* Collapsible Secondary Settings Drawer */}
+      {/* Lean Collapsible Options Drawer (Fonts & sizes live globally in the top Aa Display menu) */}
       {optionsOpen && (
         <div className="mushaf-options-drawer">
           <label className="toggle-chip">
@@ -304,53 +283,6 @@ export function MushafToolbar({
             />
             <span>{t.mushaf.showNotebookIndicators}</span>
           </label>
-
-          {viewMode === 'continuous' && (
-            <>
-              <div className="mushaf-inline-group">
-                <span className="group-label">{t.mushaf.styleLabel}</span>
-                <button
-                  type="button"
-                  className={`pill-btn ${stylePreset === 'madani' ? 'active' : ''}`}
-                  onClick={() => onChangeStylePreset('madani')}
-                >
-                  {t.mushaf.styleMadani}
-                </button>
-                <button
-                  type="button"
-                  className={`pill-btn ${stylePreset === 'maghribi' ? 'active' : ''}`}
-                  onClick={() => onChangeStylePreset('maghribi')}
-                >
-                  {t.mushaf.styleMaghribi}
-                </button>
-              </div>
-
-              <label className="toggle-chip">
-                <input
-                  type="checkbox"
-                  checked={showPageFrame}
-                  onChange={(e) => onTogglePageFrame(e.target.checked)}
-                />
-                <span>{t.mushaf.pageFrameToggle}</span>
-              </label>
-
-              <div className="mushaf-inline-group">
-                <span className="group-label">{t.mushaf.fontLabel}</span>
-                <select
-                  className="mushaf-edition-select"
-                  value={fontOverride}
-                  onChange={(e) => onChangeFontOverride(e.target.value as MushafFontOverride)}
-                >
-                  <option value="default">{t.mushaf.fontDefault}</option>
-                  <option value="moroccan-muhammadi">Moroccan Mushaf Al-Muhammadi (Maghribi)</option>
-                  <option value="kfgqpc-warsh">KFGQPC Warsh</option>
-                  <option value="kfgqpc-hafs">KFGQPC Hafs</option>
-                  <option value="amiri-quran">Amiri Quran</option>
-                  <option value="scheherazade-new">Scheherazade New</option>
-                </select>
-              </div>
-            </>
-          )}
 
           {viewMode === 'mushaf_page' && (
             <>
@@ -435,7 +367,7 @@ export function MushafToolbar({
 }
 
 /**
- * Slim bottom Hifz Recitation Dock — stays cleanly reachable even in Focus Mode
+ * Slim bottom Hifz Recitation Dock — stays cleanly reachable even in full-screen Focus Mode
  * with ONLY the 4 essential buttons: + Opening | + Word | + Verse | Show/Hide All.
  */
 interface MushafHifzDockProps {

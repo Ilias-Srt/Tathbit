@@ -209,7 +209,7 @@ function SingleMushafPageCard({
       const vk = `${s}:${a}`;
       const hl = highlightsByVerseKey.get(vk);
       const isMarked = Boolean(hl?.wholeVerseColor || Object.keys(hl?.wordColors ?? {}).length > 0);
-      const isHidden = computeSvgVerseHidden(hifzState, vk, isMarked);
+      const isHidden = toolMode === 'hifz' && computeSvgVerseHidden(hifzState, vk, isMarked);
       const badges = assignedByVerseKey.get(vk) ?? [];
       const isSelected = selectedVerseKey === vk;
 
@@ -250,6 +250,7 @@ function SingleMushafPageCard({
     });
   }, [
     svgMarkup,
+    toolMode,
     hifzState,
     highlightsByVerseKey,
     assignedByVerseKey,
@@ -397,6 +398,7 @@ function SingleMushafPageCard({
                   const verseColor = hl?.wholeVerseColor;
                   const isMarked = Boolean(verseColor || wordColor);
                   const isHidden =
+                    toolMode === 'hifz' &&
                     !w.isAyahEnd &&
                     computeWordHidden(
                       hifzState,

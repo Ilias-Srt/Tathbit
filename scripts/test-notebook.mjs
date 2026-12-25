@@ -33,6 +33,15 @@ import {
   revealNextVerseInList,
   revealNextWordInList,
 } from '../src/components/mushaf/hifzState.ts';
+import {
+  analyzeTrackProgress,
+  applyRecoveryStrategy,
+  buildRecoveryStrategies,
+  completeBacklogSegment,
+  computePlanEstimate,
+  logPagesOnTrack,
+  spinOffBacklogAsTrack,
+} from '../src/planner/plannerEngine.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -623,5 +632,92 @@ assert.equal(computeWordHidden(hifz, '2:6:0', 0, 4, false), false, 'Second + Ope
 assert.equal(computeWordHidden(hifz, '2:6:1', 1, 4, false), false, 'Second + Opening reveals 2:6 word 1');
 assert.equal(computeWordHidden(hifz, '2:6:2', 2, 4, false), true, '2:6 word 2 stays hidden');
 console.log('  ✓ Persistent cross-page Hifz hiding & on-demand +Opening/+Word/+Verse verified');
+
+// 17. Smart Quran Planner: Bi-directional calculator, behind-schedule recovery strategies, backlog & Gist sync merge
+const est30 = computePlanEstimate({
+  kind: 'tilawah',
+  startPage: 1,
+  endPage: 604,
+  startDateKey: '2026-03-01',
+  activeWeekdays: [0, 1, 2, 3, 4, 5, 6],
+  mode: 'by_days',
+  targetDays: 30,
+});
+assert.equal(est30.totalPages, 604);
+assert.ok(est30.dailyPages >= 20 && est30.dailyPages <= 20.5, `Expected ~20.1 p/day, got ${est30.dailyPages}`);
+assert.ok(est30.prayerSplitPages !== null && est30.prayerSplitPages >= 4, 'Must suggest ~4 pages per prayer');
+
+// Simulate a track started 5 days ago with 4 pages/day where user only logged 4 pages (so 16 pages / 4 days behind!)
+const sampleTrack = {
+  id: 'plan-test-1',
+  title: 'Daily Tilawah',
+  kind: 'tilawah',
+  color: '#059669',
+  startPage: 1,
+  endPage: 100,
+  direction: 'forward',
+  startDateKey: '2026-03-01',
+  targetDateKey: '2026-03-25',
+  activeWeekdays: [0, 1, 2, 3, 4, 5, 6],
+  dailyTargetPages: 4,
+  currentOffsetPages: 4,
+  backlog: [],
+  logs: [{ dateKey: '2026-03-01', pagesDone: 4, fromPage: 1, toPage: 4, loggedAt: 1000 }],
+  createdAt: 1000,
+  updatedAt: 1000,
+};
+const behindAnalysis = analyzeTrackProgress(sampleTrack, '2026-03-06'); // 5 elapsed days = 20 expected, 4 done -> 16 behind
+assert.equal(behindAnalysis.status, 'behind');
+assert.equal(behindAnalysis.behindPages, 16);
+assert.equal(behindAnalysis.daysBehind, 4);
+
+const strategies = buildRecoveryStrategies(sampleTrack, '2026-03-06');
+assert.equal(strategies.length, 4, 'Must offer all 4 recovery strategies');
+const stayOnTrackStrat = strategies.find((s) => s.id === 'stay_on_track_backlog');
+assert.ok(stayOnTrackStrat && stayOnTrackStrat.recommended, 'When 4 days behind, Stay on Track + Backlog should be recommended');
+assert.equal(stayOnTrackStrat.backlogFromPage, 5);
+assert.equal(stayOnTrackStrat.backlogToPage, 20);
+assert.equal(stayOnTrackStrat.resumeFromPage, 21);
+
+// Apply "Stay on Track + Park Backlog" -> user immediately resumes at Page 21 with Pages 5–20 cleanly parked!
+const recovered = applyRecoveryStrategy(sampleTrack, 'stay_on_track_backlog', '2026-03-06', 2000);
+const afterRecovery = analyzeTrackProgress(recovered, '2026-03-06');
+assert.equal(afterRecovery.status, 'on_track', 'Track must immediately return to on_track after parking backlog');
+assert.equal(afterRecovery.todaySpan.fromPage, 21);
+assert.equal(afterRecovery.backlogPages, 16);
+
+// Complete 4 pages of backlog, then spin off the remaining 12 pages into a separate Catch-up Track
+const chipped = completeBacklogSegment(recovered, recovered.backlog[0].id, 4, '2026-03-06', 3000);
+assert.equal(chipped.backlog[0].startPage, 9);
+assert.equal(chipped.backlog[0].endPage, 20);
+
+const spun = spinOffBacklogAsTrack(chipped, 'Catch-up: Daily Tilawah', 4, '2026-03-06', 4000);
+assert.ok(spun && spun.updatedSource.backlog.length === 0 && spun.catchupTrack.startPage === 9 && spun.catchupTrack.endPage === 20);
+
+// Log today's 4 pages on main track -> advances cursor cleanly
+const loggedTrack = logPagesOnTrack(spun.updatedSource, 4, '2026-03-06', undefined, 5000);
+assert.equal(loggedTrack.currentOffsetPages, 24);
+
+// Verify plannerTracks sync cleanly through mergeSyncPayloads (including tombstones!)
+const syncA = {
+  schemaVersion: 3,
+  app: 'Tathbit',
+  updatedAt: 5000,
+  restoreEpoch: 0,
+  categories: defaultCats,
+  subgroups: [],
+  entries: [],
+  quizSessions: [],
+  tombstones: createEmptyTombstones(),
+  plannerTracks: [loggedTrack],
+};
+const syncB = {
+  ...syncA,
+  updatedAt: 6000,
+  plannerTracks: [loggedTrack, spun.catchupTrack],
+};
+const mergedPlannerSync = mergeSyncPayloads(syncA, syncB);
+assert.equal(mergedPlannerSync.plannerTracks?.length, 2, 'Gist Smart Merge must sync parallel planner tracks across devices');
+console.log('  ✓ Smart Planner (bi-directional pace, 4 recovery strategies, backlog spin-off & Gist sync) verified');
 
 console.log('\nALL TATHBIT TESTS PASSED SUCCESSFULLY!');

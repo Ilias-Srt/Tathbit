@@ -1,4 +1,4 @@
-import { BookMarked, BookOpen, Database, GraduationCap, Search } from 'lucide-react';
+import { BookMarked, BookOpen, CalendarDays, GraduationCap, Search } from 'lucide-react';
 import type { ActiveView, Language } from '../types/quran';
 import type { TranslationDict } from '../i18n/en';
 import { formatNumber } from '../i18n';
@@ -6,25 +6,27 @@ import { formatNumber } from '../i18n';
 interface MobileBottomNavProps {
   activeView: ActiveView;
   savedCount: number;
+  plannerCount: number;
   lang: Language;
   t: TranslationDict;
   onSelectSearch: () => void;
   onSelectBrowse: () => void;
   onSelectNotebook: () => void;
+  onSelectPlanner: () => void;
   onSelectQuiz: () => void;
-  onOpenRiwayat: () => void;
 }
 
 export function MobileBottomNav({
   activeView,
   savedCount,
+  plannerCount,
   lang,
   t,
   onSelectSearch,
   onSelectBrowse,
   onSelectNotebook,
+  onSelectPlanner,
   onSelectQuiz,
-  onOpenRiwayat,
 }: MobileBottomNavProps) {
   return (
     <nav
@@ -66,16 +68,25 @@ export function MobileBottomNav({
 
       <button
         type="button"
+        className={`mobile-nav-item ${activeView === 'planner' ? 'active' : ''}`}
+        onClick={onSelectPlanner}
+      >
+        <span className="mobile-nav-icon-wrap">
+          <CalendarDays size={18} />
+          {plannerCount > 0 && (
+            <span className="mobile-nav-badge">{formatNumber(plannerCount, lang)}</span>
+          )}
+        </span>
+        <span>{t.nav.mobilePlanner}</span>
+      </button>
+
+      <button
+        type="button"
         className={`mobile-nav-item ${activeView === 'quiz' ? 'active' : ''}`}
         onClick={onSelectQuiz}
       >
         <GraduationCap size={18} />
         <span>{t.nav.mobileQuiz}</span>
-      </button>
-
-      <button type="button" className="mobile-nav-item" onClick={onOpenRiwayat}>
-        <Database size={18} />
-        <span>{t.nav.mobileRiwayat}</span>
       </button>
     </nav>
   );

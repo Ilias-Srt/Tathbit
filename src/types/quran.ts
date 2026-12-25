@@ -34,7 +34,7 @@ export type QuranFontChoice =
   | 'moroccan-muhammadi'
   | 'amiri-quran'
   | 'scheherazade-new';
-export type ActiveView = 'search' | 'browse' | 'notebook' | 'quiz';
+export type ActiveView = 'search' | 'browse' | 'notebook' | 'planner' | 'quiz';
 export type NavigationUnit = 'surah' | 'page' | 'juz' | 'hizb';
 export type QuranViewMode = 'cards' | 'continuous' | 'mushaf_page';
 export type MushafStylePreset = 'madani' | 'maghribi';
@@ -246,6 +246,7 @@ export interface SyncTombstones {
   entries: Record<string, number>;
   quizSessions: Record<string, number>;
   mushafHighlights?: Record<string, number>;
+  plannerTracks?: Record<string, number>;
 }
 
 export interface SyncedPreferences {
@@ -271,6 +272,7 @@ export interface TathbitSyncPayload {
   tombstones: SyncTombstones;
   preferences?: SyncedPreferences;
   mushafHighlights?: MushafHighlightRecord[];
+  plannerTracks?: PlannerTrack[];
 }
 
 export interface GistSyncConfig {
@@ -320,4 +322,53 @@ export interface QuizSessionRecord {
   totalAnswered: number;
   accuracyPct: number;
   items?: QuizSessionItem[];
+}
+
+// === Smart Quran Reading, Hifz & Revision Planner (Synced via GitHub Gist) ===
+
+export type PlannerTrackKind = 'tilawah' | 'hifz' | 'murajaah' | 'catchup';
+export type PlannerDirection = 'forward' | 'reverse';
+export type PlannerRecoveryStrategyId =
+  | 'spread_gently'
+  | 'stay_on_track_backlog'
+  | 'shift_deadline'
+  | 'weekend_boost';
+
+export interface PlannerBacklogSegment {
+  id: string;
+  startPage: number; // inclusive 1..604
+  endPage: number; // inclusive 1..604
+  createdDateKey: string; // YYYY-MM-DD
+  label?: string;
+}
+
+export interface PlannerDayLog {
+  dateKey: string; // YYYY-MM-DD (local date)
+  pagesDone: number;
+  fromPage: number;
+  toPage: number;
+  note?: string;
+  loggedAt: number;
+}
+
+export interface PlannerTrack {
+  id: string;
+  title: string;
+  kind: PlannerTrackKind;
+  color: string;
+  startPage: number; // 1..604
+  endPage: number; // 1..604 (>= startPage)
+  direction: PlannerDirection;
+  startDateKey: string; // YYYY-MM-DD
+  targetDateKey: string; // YYYY-MM-DD
+  activeWeekdays: number[]; // 0=Sun..6=Sat
+  dailyTargetPages: number; // e.g. 0.5, 1, 2, 4, 10, 20
+  currentOffsetPages: number; // 0..totalPages (position along track, incl. parked backlog)
+  backlog: PlannerBacklogSegment[];
+  logs: PlannerDayLog[];
+  autoRepeat?: boolean;
+  cycleCount?: number;
+  archived?: boolean;
+  createdAt: number;
+  updatedAt: number;
 }

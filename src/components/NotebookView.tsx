@@ -187,6 +187,13 @@ export function NotebookView({
     [entries, selectedCategoryId, selectedSubgroupFilter, filters, activeVerseLookup, activeByHafsSpanLookup],
   );
 
+  useEffect(() => {
+    document.body.classList.toggle('tathbit-focus-mode', focusMode);
+    return () => {
+      document.body.classList.remove('tathbit-focus-mode');
+    };
+  }, [focusMode]);
+
   // Reset rendered page size when switching category, subgroup, or filters
   useEffect(() => {
     setVisibleLimit(60);

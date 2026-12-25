@@ -21,7 +21,6 @@ import type {
   MushafHighlightRecord,
   MushafMarkerColor,
   MushafPageEditionId,
-  MushafStylePreset,
   MushafToolMode,
   NavigationUnit,
   NotebookCategory,
@@ -43,11 +42,7 @@ import { getAvailableMushafEditions } from '../mushaf/mushafAssets';
 import { importCustomMushafFiles } from '../mushaf/customPagesImporter';
 import { BulkSelectionBar } from './BulkSelectionBar';
 import type { AssignedCategoryBadge } from './ResultCard';
-import {
-  MushafHifzDock,
-  MushafToolbar,
-  type MushafFontOverride,
-} from './mushaf/MushafToolbar';
+import { MushafHifzDock, MushafToolbar } from './mushaf/MushafToolbar';
 import {
   createInitialHifzState,
   type HifzRule,
@@ -90,6 +85,7 @@ interface QuranBrowserViewProps {
   onToggleMushafWordMark: (verse: QuranVerse, wordIndex: number, color: MushafMarkerColor) => void;
   onToggleMushafVerseMark: (verse: QuranVerse, color: MushafMarkerColor) => void;
   onClearMushafMarksForVerses: (verseKeys: string[]) => void;
+  externalJumpRequest?: { page: number; mode?: QuranViewMode; seq: number } | null;
 }
 
 export function QuranBrowserView({
@@ -114,9 +110,10 @@ export function QuranBrowserView({
   onToggleMushafWordMark,
   onToggleMushafVerseMark,
   onClearMushafMarksForVerses,
+  externalJumpRequest,
 }: QuranBrowserViewProps) {
-  // View Mode Switcher: Cards | Continuous Mushaf | Exact 15-Line Mushaf Page (604)
-  const [viewMode, setViewMode] = useState<QuranViewMode>('cards');
+  // View Mode Switcher: Fixed 15-Line Mushaf (604) | Seamless Continuous Flow | Verse Cards
+  const [viewMode, setViewMode] = useState<QuranViewMode>('mushaf_page');
   const [focusMode, setFocusMode] = useState<boolean>(false);
   const [toolMode, setToolMode] = useState<MushafToolMode>('read');
   const [markerColor, setMarkerColor] = useState<MushafMarkerColor>('gold');
@@ -128,11 +125,6 @@ export function QuranBrowserView({
     kind: 'next-opening' | 'next-word' | 'next-verse';
   } | null>(null);
   const [showNotebookIndicators, setShowNotebookIndicators] = useState<boolean>(true);
-  const [stylePreset, setStylePreset] = useState<MushafStylePreset>(() =>
-    activeRiwayaId === 'warsh' ? 'maghribi' : 'madani',
-  );
-  const [showPageFrame, setShowPageFrame] = useState<boolean>(true);
-  const [fontOverride, setFontOverride] = useState<MushafFontOverride>('default');
   const [selectedEditionId, setSelectedEditionId] = useState<MushafPageEditionId | null>(null);
   const [tajweedColorsOn, setTajweedColorsOn] = useState<boolean>(true);
   const [paperModeOn, setPaperModeOn] = useState<boolean>(false);
@@ -197,10 +189,37 @@ export function QuranBrowserView({
     }
   }, [availableEditions, selectedEditionId]);
 
-  // Auto-suggest Maghribi style when switching to Warsh
+  // Toggle true full-screen Focus Mode (hides top app header, desktop sidebar & mobile bottom nav)
   useEffect(() => {
-    if (activeRiwayaId === 'warsh') setStylePreset('maghribi');
-  }, [activeRiwayaId]);
+    document.body.classList.toggle('tathbit-focus-mode', focusMode);
+    return () => {
+      document.body.classList.remove('tathbit-focus-mode');
+    };
+  }, [focusMode]);
+
+  // Honor external jump requests from the Planner ("Open Today's Pages in Mushaf")
+  useEffect(() => {
+    if (!externalJumpRequest) return;
+    const safePage = Math.min(604, Math.max(1, externalJumpRequest.page));
+    setBrowseUnit('page');
+    setSelectedPage(safePage);
+    if (externalJumpRequest.mode) {
+      setViewMode(externalJumpRequest.mode);
+    } else if (viewMode === 'cards') {
+      setViewMode('mushaf_page');
+    }
+    if (activeDataset) {
+      const match = activeDataset.verses.find((v) => v.page === safePage);
+      if (match) {
+        setSelectedSurah(match.surah);
+        setSelectedJuz(match.juz);
+        setSelectedHizb(match.hizb);
+      }
+    }
+    setMushafJumpToken((n) => n + 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalJumpRequest?.seq]);
 
   const activeEditionObj = useMemo(
     () => availableEditions.find((e) => e.id === selectedEditionId) ?? availableEditions[0] ?? null,
@@ -646,21 +665,22 @@ export function QuranBrowserView({
       ) : (
         /* === STREAMLINED 2-ROW HEADER (No giant stacked cards or duplicate bars!) === */
         <div className="notebook-top-card browse-header-card no-print">
-          {/* Row 1: View Mode Switcher + Focus Mode + (Cards-only) Compare Riwayat */}
+          {/* Row 1: View Mode Switcher (Mushaf | Continuous Flow | Cards) + Focus Mode */}
           <div className="browse-header-row1">
             <div className="quran-view-mode-pills" role="tablist" aria-label={t.mushaf.viewLabel}>
               <button
                 type="button"
                 role="tab"
-                aria-selected={viewMode === 'cards'}
-                className={`pill-btn ${viewMode === 'cards' ? 'active' : ''}`}
+                aria-selected={viewMode === 'mushaf_page'}
+                className={`pill-btn ${viewMode === 'mushaf_page' ? 'active' : ''}`}
                 onClick={() => {
-                  setViewMode('cards');
-                  setMushafSelectedVerse(null);
+                  setSectionCompareOn(false);
+                  setViewMode('mushaf_page');
+                  setBrowseUnit('page');
                 }}
               >
-                <LayoutList size={14} />
-                <span>{t.mushaf.modeCards}</span>
+                <FileText size={14} />
+                <span>{t.mushaf.modePage}</span>
               </button>
 
               <button
@@ -681,16 +701,15 @@ export function QuranBrowserView({
               <button
                 type="button"
                 role="tab"
-                aria-selected={viewMode === 'mushaf_page'}
-                className={`pill-btn ${viewMode === 'mushaf_page' ? 'active' : ''}`}
+                aria-selected={viewMode === 'cards'}
+                className={`pill-btn ${viewMode === 'cards' ? 'active' : ''}`}
                 onClick={() => {
-                  setSectionCompareOn(false);
-                  setViewMode('mushaf_page');
-                  setBrowseUnit('page');
+                  setViewMode('cards');
+                  setMushafSelectedVerse(null);
                 }}
               >
-                <FileText size={14} />
-                <span>{t.mushaf.modePage}</span>
+                <LayoutList size={14} />
+                <span>{t.mushaf.modeCards}</span>
               </button>
             </div>
 
@@ -995,9 +1014,6 @@ export function QuranBrowserView({
           hifzScope={hifzScope}
           activeHifzRule={hifzState.rule}
           showNotebookIndicators={showNotebookIndicators}
-          stylePreset={stylePreset}
-          showPageFrame={showPageFrame}
-          fontOverride={fontOverride}
           editions={availableEditions}
           selectedEdition={activeEditionObj?.id ?? null}
           tajweedColorsOn={tajweedColorsOn}
@@ -1015,9 +1031,6 @@ export function QuranBrowserView({
           onClearPageMarks={() => setClearMarksSeq((n) => n + 1)}
           onSelectHifzRule={handleSelectHifzRule}
           onToggleNotebookIndicators={setShowNotebookIndicators}
-          onChangeStylePreset={setStylePreset}
-          onTogglePageFrame={setShowPageFrame}
-          onChangeFontOverride={setFontOverride}
           onChangeEdition={setSelectedEditionId}
           onToggleTajweedColors={setTajweedColorsOn}
           onTogglePaperMode={setPaperModeOn}
@@ -1051,7 +1064,7 @@ export function QuranBrowserView({
         />
       )}
 
-      {/* === VIEW MODE: Continuous Mushaf OR Exact 15-Line Mushaf Page (604) === */}
+      {/* === VIEW MODE: Continuous Flow OR Exact 15-Line Mushaf Page (604) === */}
       {viewMode === 'continuous' ? (
         <ContinuousMushafView
           activeDataset={activeDataset}
@@ -1064,9 +1077,6 @@ export function QuranBrowserView({
           hifzState={hifzState}
           hifzActionCmd={hifzActionCmd}
           showNotebookIndicators={showNotebookIndicators}
-          stylePreset={stylePreset}
-          showPageFrame={showPageFrame}
-          fontOverride={fontOverride}
           selectedVerseKey={
             mushafSelectedVerse
               ? `${mushafSelectedVerse.surah}:${mushafSelectedVerse.ayah}`

@@ -8,7 +8,9 @@ import type {
   MushafMarkerColor,
   NotebookCategory,
   NotebookSubgroup,
+  PlannerTrack,
   QuranVerse,
+  QuranViewMode,
   QuizSessionRecord,
   RiwayaDataset,
   RiwayaMeta,
@@ -26,6 +28,7 @@ import {
   DEFAULT_SETTINGS,
   deleteCategoryCascade,
   deleteMushafHighlight,
+  deletePlannerTrack,
   deleteQuizSession,
   deleteRiwayaFromDb,
   deleteSavedEntry,
@@ -34,6 +37,7 @@ import {
   getAllCategories,
   getAllCustomRiwayat,
   getAllMushafHighlights,
+  getAllPlannerTracks,
   getAllQuizSessions,
   getAllSavedEntries,
   getAllSubgroups,
@@ -44,11 +48,13 @@ import {
   putCategoriesBatch,
   putCategory,
   putMushafHighlight,
+  putPlannerTrack,
   putSavedEntriesBatch,
   putSavedEntry,
   putSubgroup,
   replaceAllMushafHighlights,
   replaceAllNotebookData,
+  replaceAllPlannerTracks,
   saveQuizSession,
   saveRiwayaToDb,
   saveSettings,
@@ -103,6 +109,7 @@ import {
 import { buildRestoredSyncPayload, mergeSyncPayloads } from './sync/syncMerge';
 import { CompareVersesModal } from './components/CompareVersesModal';
 import { QuranBrowserView } from './components/QuranBrowserView';
+import { PlannerView } from './components/PlannerView';
 import { QuizView } from './components/QuizView';
 
 const EMPTY_SCOPE: SearchFilterScope = {
@@ -128,6 +135,7 @@ interface HistorySnapshot {
   subgroups: NotebookSubgroup[];
   savedEntries: SavedVerseEntry[];
   mushafHighlights: MushafHighlightRecord[];
+  plannerTracks: PlannerTrack[];
   syncedPrefs: SyncedPreferences;
 }
 
@@ -185,6 +193,12 @@ export function App() {
   const [savedEntries, setSavedEntries] = useState<SavedVerseEntry[]>([]);
   const [quizSessions, setQuizSessions] = useState<QuizSessionRecord[]>([]);
   const [mushafHighlights, setMushafHighlights] = useState<MushafHighlightRecord[]>([]);
+  const [plannerTracks, setPlannerTracks] = useState<PlannerTrack[]>([]);
+  const [mushafJumpRequest, setMushafJumpRequest] = useState<{
+    page: number;
+    mode?: QuranViewMode;
+    seq: number;
+  } | null>(null);
   const [undoStack, setUndoStack] = useState<HistorySnapshot[]>([]);
   const [redoStack, setRedoStack] = useState<HistorySnapshot[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | 'ALL'>('ALL');
@@ -336,6 +350,7 @@ export function App() {
       let loadedEntries = await getAllSavedEntries();
       const loadedSessions = await getAllQuizSessions();
       const loadedHighlights = await getAllMushafHighlights();
+      const loadedTracks = await getAllPlannerTracks();
 
       if (!seededFlag && loadedCats.length === 0) {
         const defaults = createDefaultCategories();
@@ -399,6 +414,7 @@ export function App() {
       setSavedEntries(sortEntriesCanonically(loadedEntries));
       setQuizSessions(loadedSessions);
       setMushafHighlights(loadedHighlights);
+      setPlannerTracks(loadedTracks);
       setSettings(loadedSettings);
       setSettingsLoaded(true);
       setNotebookHydrated(true);
@@ -547,6 +563,7 @@ export function App() {
           subgroups,
           savedEntries,
           mushafHighlights,
+          plannerTracks,
           syncedPrefs: curPrefs,
         };
         setUndoStack((prev) => [...prev.slice(-29), snap]);
@@ -560,7 +577,7 @@ export function App() {
       }
       setSettings(nextSettings);
     },
-    [settings, syncMeta.prefsUpdatedAt, categories, subgroups, savedEntries, mushafHighlights],
+    [settings, syncMeta.prefsUpdatedAt, categories, subgroups, savedEntries, mushafHighlights, plannerTracks],
   );
 
   const resetTypography = useCallback(() => {
@@ -675,11 +692,12 @@ export function App() {
       subgroups,
       savedEntries,
       mushafHighlights,
+      plannerTracks,
       syncedPrefs: extractSyncedPrefs(settings, syncMeta.prefsUpdatedAt),
     };
     setUndoStack((prev) => [...prev.slice(-29), snap]);
     setRedoStack([]);
-  }, [categories, subgroups, savedEntries, mushafHighlights, settings, syncMeta.prefsUpdatedAt]);
+  }, [categories, subgroups, savedEntries, mushafHighlights, plannerTracks, settings, syncMeta.prefsUpdatedAt]);
 
   const applyHistorySnapshot = useCallback(
     async (target: HistorySnapshot) => {
@@ -690,6 +708,7 @@ export function App() {
         sortedEntries.length !== savedEntries.length ||
         sortedEntries.some((e, i) => e !== savedEntries[i]);
       const highlightsChanged = target.mushafHighlights !== mushafHighlights;
+      const plannerChanged = target.plannerTracks !== plannerTracks;
 
       const curPrefs = extractSyncedPrefs(settings, syncMeta.prefsUpdatedAt);
       const prefsChanged = !syncedPrefsValuesEqual(curPrefs, target.syncedPrefs);
@@ -705,6 +724,11 @@ export function App() {
       if (highlightsChanged) {
         await replaceAllMushafHighlights(target.mushafHighlights);
         setMushafHighlights(target.mushafHighlights);
+      }
+
+      if (plannerChanged) {
+        await replaceAllPlannerTracks(target.plannerTracks);
+        setPlannerTracks(target.plannerTracks);
       }
 
       if (prefsChanged) {
@@ -725,12 +749,14 @@ export function App() {
       const restoredSgIds = new Set(target.subgroups.map((s) => s.id));
       const restoredEntryIds = new Set(sortedEntries.map((e) => e.id));
       const restoredHlIds = new Set(target.mushafHighlights.map((h) => h.id));
+      const restoredTrackIds = new Set(target.plannerTracks.map((tr) => tr.id));
 
       setSyncMeta((prev) => {
         const nextCatTombs = { ...prev.tombstones.categories };
         const nextSgTombs = { ...prev.tombstones.subgroups };
         const nextEntryTombs = { ...prev.tombstones.entries };
         const nextHlTombs = { ...(prev.tombstones.mushafHighlights ?? {}) };
+        const nextPlanTombs = { ...(prev.tombstones.plannerTracks ?? {}) };
         if (notebookChanged) {
           for (const id of restoredCatIds) delete nextCatTombs[id];
           for (const id of restoredSgIds) delete nextSgTombs[id];
@@ -751,6 +777,12 @@ export function App() {
             if (!restoredHlIds.has(h.id)) nextHlTombs[h.id] = now;
           }
         }
+        if (plannerChanged) {
+          for (const id of restoredTrackIds) delete nextPlanTombs[id];
+          for (const tr of plannerTracks) {
+            if (!restoredTrackIds.has(tr.id)) nextPlanTombs[tr.id] = now;
+          }
+        }
         const next: LocalSyncMeta = {
           ...prev,
           prefsUpdatedAt: prefsChanged ? now : prev.prefsUpdatedAt,
@@ -760,13 +792,14 @@ export function App() {
             subgroups: nextSgTombs,
             entries: nextEntryTombs,
             mushafHighlights: nextHlTombs,
+            plannerTracks: nextPlanTombs,
           },
         };
         saveLocalSyncMeta(next);
         return next;
       });
     },
-    [categories, subgroups, savedEntries, mushafHighlights, settings, syncMeta.prefsUpdatedAt],
+    [categories, subgroups, savedEntries, mushafHighlights, plannerTracks, settings, syncMeta.prefsUpdatedAt],
   );
 
   const handleUndo = useCallback(async () => {
@@ -777,6 +810,7 @@ export function App() {
       subgroups,
       savedEntries,
       mushafHighlights,
+      plannerTracks,
       syncedPrefs: extractSyncedPrefs(settings, syncMeta.prefsUpdatedAt),
     };
     setUndoStack((prev) => prev.slice(0, -1));
@@ -789,6 +823,7 @@ export function App() {
     subgroups,
     savedEntries,
     mushafHighlights,
+    plannerTracks,
     settings,
     syncMeta.prefsUpdatedAt,
     applyHistorySnapshot,
@@ -804,6 +839,7 @@ export function App() {
       subgroups,
       savedEntries,
       mushafHighlights,
+      plannerTracks,
       syncedPrefs: extractSyncedPrefs(settings, syncMeta.prefsUpdatedAt),
     };
     setRedoStack((prev) => prev.slice(0, -1));
@@ -816,12 +852,75 @@ export function App() {
     subgroups,
     savedEntries,
     mushafHighlights,
+    plannerTracks,
     settings,
     syncMeta.prefsUpdatedAt,
     applyHistorySnapshot,
     showToast,
     t.header.redoneToast,
   ]);
+
+  // === Smart Planner Handlers (IndexedDB + Undo/Redo + Gist Sync) ===
+
+  const handleSavePlannerTrack = async (track: PlannerTrack) => {
+    pushUndoSnapshot();
+    await putPlannerTrack(track);
+    setPlannerTracks((prev) => {
+      const idx = prev.findIndex((x) => x.id === track.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = track;
+        return next;
+      }
+      return [...prev, track];
+    });
+    setSyncMeta((prev) => {
+      const nextPlanTombs = { ...(prev.tombstones.plannerTracks ?? {}) };
+      delete nextPlanTombs[track.id];
+      const next: LocalSyncMeta = {
+        ...prev,
+        tombstones: { ...prev.tombstones, plannerTracks: nextPlanTombs },
+      };
+      saveLocalSyncMeta(next);
+      return next;
+    });
+  };
+
+  const handleDeletePlannerTrack = async (trackId: string) => {
+    pushUndoSnapshot();
+    await deletePlannerTrack(trackId);
+    setPlannerTracks((prev) => prev.filter((x) => x.id !== trackId));
+    const delTs = Date.now();
+    setSyncMeta((prev) => {
+      const next: LocalSyncMeta = {
+        ...prev,
+        tombstones: {
+          ...prev.tombstones,
+          plannerTracks: { ...(prev.tombstones.plannerTracks ?? {}), [trackId]: delTs },
+        },
+      };
+      saveLocalSyncMeta(next);
+      return next;
+    });
+  };
+
+  const handleSpinOffCatchupTrack = async (
+    updatedSource: PlannerTrack,
+    catchupTrack: PlannerTrack,
+  ) => {
+    pushUndoSnapshot();
+    await putPlannerTrack(updatedSource);
+    await putPlannerTrack(catchupTrack);
+    setPlannerTracks((prev) => [
+      ...prev.map((x) => (x.id === updatedSource.id ? updatedSource : x)),
+      catchupTrack,
+    ]);
+  };
+
+  const handleOpenPageInMushafFromPlanner = (page: number) => {
+    setMushafJumpRequest((prev) => ({ page, mode: 'mushaf_page', seq: (prev?.seq ?? 0) + 1 }));
+    setActiveView('browse');
+  };
 
   // === Mushaf Word & Verse Highlight Handlers (IndexedDB + Undo/Redo + Gist Sync) ===
 
@@ -1401,9 +1500,10 @@ export function App() {
         mushafHighlights: [...mushafHighlights].sort((a, b) =>
           a.surah !== b.surah ? a.surah - b.surah : a.ayah - b.ayah,
         ),
+        plannerTracks: [...plannerTracks].sort((a, b) => a.createdAt - b.createdAt),
       };
     },
-    [categories, subgroups, savedEntries, quizSessions, mushafHighlights, syncMeta, settings],
+    [categories, subgroups, savedEntries, quizSessions, mushafHighlights, plannerTracks, syncMeta, settings],
   );
 
   const applyMergedPayloadLocally = useCallback(async (merged: TathbitSyncPayload) => {
@@ -1415,11 +1515,14 @@ export function App() {
     }
     const mergedHighlights = merged.mushafHighlights ?? [];
     await replaceAllMushafHighlights(mergedHighlights);
+    const mergedTracks = merged.plannerTracks ?? [];
+    await replaceAllPlannerTracks(mergedTracks);
     setCategories(merged.categories);
     setSubgroups(merged.subgroups);
     setSavedEntries(merged.entries);
     setQuizSessions(merged.quizSessions);
     setMushafHighlights(mergedHighlights);
+    setPlannerTracks(mergedTracks);
     if (merged.preferences) {
       const rp = merged.preferences;
       setSettings((prev) => ({
@@ -1454,6 +1557,7 @@ export function App() {
         quizSessions: p.quizSessions,
         tombstones: p.tombstones,
         mushafHighlights: p.mushafHighlights ?? [],
+        plannerTracks: p.plannerTracks ?? [],
         preferences: p.preferences
           ? {
               language: p.preferences.language,
@@ -1612,6 +1716,7 @@ export function App() {
     savedEntries,
     quizSessions,
     mushafHighlights,
+    plannerTracks,
     syncMeta.prefsUpdatedAt,
     notebookHydrated,
     gistConfig?.gistId,
@@ -1680,6 +1785,7 @@ export function App() {
           categories={categories}
           subgroups={subgroups}
           entries={savedEntries}
+          plannerCount={plannerTracks.length}
           selectedCategoryId={selectedCategoryId}
           selectedSubgroupFilter={selectedSubgroupFilter}
           mobileOpen={mobileSidebarOpen}
@@ -1687,6 +1793,7 @@ export function App() {
           t={t}
           onSelectSearch={() => setActiveView('search')}
           onSelectBrowse={() => setActiveView('browse')}
+          onSelectPlanner={() => setActiveView('planner')}
           onSelectQuiz={() => setActiveView('quiz')}
           onSelectNotebookCategory={(catId, sgFilter = 'ALL') => {
             setSelectedCategoryId(catId);
@@ -1880,6 +1987,19 @@ export function App() {
               onToggleMushafWordMark={handleToggleMushafWordMark}
               onToggleMushafVerseMark={handleToggleMushafVerseMark}
               onClearMushafMarksForVerses={handleClearMushafMarksForVerses}
+              externalJumpRequest={mushafJumpRequest}
+            />
+          ) : activeView === 'planner' ? (
+            <PlannerView
+              tracks={plannerTracks}
+              activeDataset={activeDataset}
+              lang={settings.language}
+              t={t}
+              onSaveTrack={(tr) => void handleSavePlannerTrack(tr)}
+              onDeleteTrack={(id) => void handleDeletePlannerTrack(id)}
+              onSpinOffCatchup={(src, catchup) => void handleSpinOffCatchupTrack(src, catchup)}
+              onOpenPageInMushaf={handleOpenPageInMushafFromPlanner}
+              onToast={showToast}
             />
           ) : activeView === 'notebook' ? (
             <NotebookView
@@ -1932,13 +2052,14 @@ export function App() {
       <MobileBottomNav
         activeView={activeView}
         savedCount={savedEntries.length}
+        plannerCount={plannerTracks.length}
         lang={settings.language}
         t={t}
         onSelectSearch={() => setActiveView('search')}
         onSelectBrowse={() => setActiveView('browse')}
         onSelectNotebook={() => setActiveView('notebook')}
+        onSelectPlanner={() => setActiveView('planner')}
         onSelectQuiz={() => setActiveView('quiz')}
-        onOpenRiwayat={() => setManagerOpen(true)}
       />
 
       {/* Modals */}

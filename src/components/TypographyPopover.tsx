@@ -46,14 +46,14 @@ export function TypographyPopover({
           <button
             type="button"
             className="mini-btn"
-            onClick={() => onUpdate({ quranFontSize: clamp(settings.quranFontSize - 2, 20, 58) })}
+            onClick={() => onUpdate({ quranFontSize: clamp(settings.quranFontSize - 2, 18, 64) })}
           >
             −
           </button>
           <input
             type="range"
-            min={20}
-            max={58}
+            min={18}
+            max={64}
             step={1}
             value={settings.quranFontSize}
             onChange={(e) => onUpdate({ quranFontSize: Number(e.target.value) })}
@@ -61,7 +61,7 @@ export function TypographyPopover({
           <button
             type="button"
             className="mini-btn"
-            onClick={() => onUpdate({ quranFontSize: clamp(settings.quranFontSize + 2, 20, 58) })}
+            onClick={() => onUpdate({ quranFontSize: clamp(settings.quranFontSize + 2, 18, 64) })}
           >
             +
           </button>

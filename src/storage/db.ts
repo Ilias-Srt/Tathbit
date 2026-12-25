@@ -2,6 +2,7 @@ import type {
   MushafHighlightRecord,
   NotebookCategory,
   NotebookSubgroup,
+  PlannerTrack,
   QuizSessionRecord,
   RiwayaDataset,
   SavedVerseEntry,
@@ -10,7 +11,7 @@ import type {
 import { migrateLegacyTheme } from '../styles/themes.ts';
 
 const DB_NAME = 'mutashabihat_workbench_db';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 const STORE_SETTINGS = 'settings';
 const STORE_RIWAYAT = 'riwayat';
@@ -22,6 +23,7 @@ const STORE_QUIZ_SESSIONS = 'quiz_sessions';
 const STORE_MUSHAF_HIGHLIGHTS = 'mushaf_highlights';
 const STORE_MUSHAF_PAGE_CACHE = 'mushaf_page_cache';
 const STORE_MUSHAF_CUSTOM_IMAGES = 'mushaf_custom_images';
+const STORE_PLANNER_TRACKS = 'planner_tracks';
 const LS_PREFS_KEY = 'mutashabihat_ui_prefs_v3';
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -79,6 +81,9 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_MUSHAF_CUSTOM_IMAGES)) {
         db.createObjectStore(STORE_MUSHAF_CUSTOM_IMAGES, { keyPath: 'page' });
+      }
+      if (!db.objectStoreNames.contains(STORE_PLANNER_TRACKS)) {
+        db.createObjectStore(STORE_PLANNER_TRACKS, { keyPath: 'id' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -408,6 +413,35 @@ export async function clearCustomMushafImages(): Promise<void> {
   await txPromise(STORE_MUSHAF_CUSTOM_IMAGES, 'readwrite', (s) => s.clear());
 }
 
+// === Smart Quran Reading, Hifz & Revision Planner Tracks (Synced via GitHub Gist) ===
+
+export async function getAllPlannerTracks(): Promise<PlannerTrack[]> {
+  const rows = await txPromise<PlannerTrack[]>(STORE_PLANNER_TRACKS, 'readonly', (s) =>
+    s.getAll(),
+  );
+  return rows.sort((a, b) => a.createdAt - b.createdAt);
+}
+
+export async function putPlannerTrack(track: PlannerTrack): Promise<void> {
+  await txPromise(STORE_PLANNER_TRACKS, 'readwrite', (s) => s.put(track));
+}
+
+export async function deletePlannerTrack(id: string): Promise<void> {
+  await txPromise(STORE_PLANNER_TRACKS, 'readwrite', (s) => s.delete(id));
+}
+
+export async function replaceAllPlannerTracks(tracks: PlannerTrack[]): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_PLANNER_TRACKS, 'readwrite');
+    const store = tx.objectStore(STORE_PLANNER_TRACKS);
+    store.clear();
+    for (const tr of tracks) store.put(tr);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 /**
  * Atomically replaces all notebook data (used for Backup "Replace All" import).
  */
@@ -453,6 +487,7 @@ export async function factoryResetAllStorage(): Promise<void> {
           STORE_QUIZ_SESSIONS,
           STORE_MUSHAF_HIGHLIGHTS,
           STORE_MUSHAF_CUSTOM_IMAGES,
+          STORE_PLANNER_TRACKS,
           STORE_RIWAYAT,
         ],
         'readwrite',
@@ -465,6 +500,7 @@ export async function factoryResetAllStorage(): Promise<void> {
       tx.objectStore(STORE_QUIZ_SESSIONS).clear();
       tx.objectStore(STORE_MUSHAF_HIGHLIGHTS).clear();
       tx.objectStore(STORE_MUSHAF_CUSTOM_IMAGES).clear();
+      tx.objectStore(STORE_PLANNER_TRACKS).clear();
 
       // Remove only custom user-imported Riwayat; keep built-in KFGQPC Riwayat cached for offline use
       const riwayatStore = tx.objectStore(STORE_RIWAYAT);

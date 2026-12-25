@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import {
   BookMarked,
   BookOpen,
+  CalendarDays,
   Database,
   Download,
   Edit3,
@@ -30,6 +31,7 @@ interface AppSidebarProps {
   categories: NotebookCategory[];
   subgroups: NotebookSubgroup[];
   entries: SavedVerseEntry[];
+  plannerCount: number;
   selectedCategoryId: string | 'ALL';
   selectedSubgroupFilter: 'ALL' | 'NONE' | string;
   mobileOpen: boolean;
@@ -37,6 +39,7 @@ interface AppSidebarProps {
   t: TranslationDict;
   onSelectSearch: () => void;
   onSelectBrowse: () => void;
+  onSelectPlanner: () => void;
   onSelectQuiz: () => void;
   onSelectNotebookCategory: (catId: string | 'ALL', sgFilter?: 'ALL' | 'NONE' | string) => void;
   onOpenNewCategory: () => void;
@@ -54,6 +57,7 @@ export function AppSidebar({
   categories,
   subgroups,
   entries,
+  plannerCount,
   selectedCategoryId,
   selectedSubgroupFilter,
   mobileOpen,
@@ -61,6 +65,7 @@ export function AppSidebar({
   t,
   onSelectSearch,
   onSelectBrowse,
+  onSelectPlanner,
   onSelectQuiz,
   onSelectNotebookCategory,
   onOpenNewCategory,
@@ -148,6 +153,21 @@ export function AppSidebar({
             <BookMarked size={17} />
             <span style={{ flex: 1, textAlign: 'start' }}>{t.nav.myNotebook}</span>
             <span className="sidebar-count">{formatNumber(entries.length, lang)}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`sidebar-nav-btn ${activeView === 'planner' ? 'active' : ''}`}
+            onClick={() => {
+              onSelectPlanner();
+              onCloseMobile();
+            }}
+          >
+            <CalendarDays size={17} />
+            <span style={{ flex: 1, textAlign: 'start' }}>{t.nav.planner}</span>
+            {plannerCount > 0 && (
+              <span className="sidebar-count">{formatNumber(plannerCount, lang)}</span>
+            )}
           </button>
 
           <button

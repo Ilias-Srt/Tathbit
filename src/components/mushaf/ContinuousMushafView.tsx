@@ -4,7 +4,6 @@ import type {
   Language,
   MushafHighlightRecord,
   MushafMarkerColor,
-  MushafStylePreset,
   MushafToolMode,
   QuranVerse,
   RiwayaDataset,
@@ -12,7 +11,6 @@ import type {
 } from '../../types/quran';
 import type { TranslationDict } from '../../i18n/en';
 import type { AssignedCategoryBadge } from '../ResultCard';
-import type { MushafFontOverride } from './MushafToolbar';
 import {
   computeWordHidden,
   revealNextOpeningInList,
@@ -38,9 +36,6 @@ interface ContinuousMushafViewProps {
   hifzState: PersistentHifzState;
   hifzActionCmd: { seq: number; kind: 'next-opening' | 'next-word' | 'next-verse' } | null;
   showNotebookIndicators: boolean;
-  stylePreset: MushafStylePreset;
-  showPageFrame: boolean;
-  fontOverride: MushafFontOverride;
   selectedVerseKey: string | null;
   assignedByVerseKey: Map<string, AssignedCategoryBadge[]>;
   highlightsByVerseKey: Map<string, MushafHighlightRecord>;
@@ -61,28 +56,6 @@ interface ContinuousMushafViewProps {
   }) => void;
 }
 
-function getFontStack(override: MushafFontOverride, stylePreset: MushafStylePreset): string | undefined {
-  if (override === 'moroccan-muhammadi') {
-    return `'Moroccan Muhammadi', 'KFGQPC Warsh', 'Amiri Quran', serif`;
-  }
-  if (override === 'kfgqpc-warsh') {
-    return `'KFGQPC Warsh', 'Amiri Quran', serif`;
-  }
-  if (override === 'kfgqpc-hafs') {
-    return `'KFGQPC Hafs', 'Amiri Quran', serif`;
-  }
-  if (override === 'amiri-quran') {
-    return `'Amiri Quran', 'Scheherazade New', serif`;
-  }
-  if (override === 'scheherazade-new') {
-    return `'Scheherazade New', 'Amiri Quran', serif`;
-  }
-  if (stylePreset === 'maghribi') {
-    return `'Moroccan Muhammadi', 'KFGQPC Warsh', 'Amiri Quran', serif`;
-  }
-  return undefined;
-}
-
 export function ContinuousMushafView({
   activeDataset,
   anchorPage,
@@ -94,9 +67,6 @@ export function ContinuousMushafView({
   hifzState,
   hifzActionCmd,
   showNotebookIndicators,
-  stylePreset,
-  showPageFrame,
-  fontOverride,
   selectedVerseKey,
   assignedByVerseKey,
   highlightsByVerseKey,
@@ -334,13 +304,8 @@ export function ContinuousMushafView({
     });
   };
 
-  const customFontFamily = getFontStack(fontOverride, stylePreset);
-
   return (
-    <div
-      ref={containerRef}
-      className={`continuous-mushaf-shell style-${stylePreset} ${showPageFrame ? 'with-frame' : ''}`}
-    >
+    <div ref={containerRef} className="continuous-mushaf-shell">
       {pageWindow.start > 1 && (
         <div className="mushaf-load-prev-bar no-print">
           <button
@@ -363,194 +328,179 @@ export function ContinuousMushafView({
         </div>
       )}
 
-      {renderedPages.map((pageNum) => {
-        const verses = pagesMap.get(pageNum) ?? [];
-        if (verses.length === 0) return null;
-        const first = verses[0];
-        const firstSurah = surahMap.get(first.surah);
-        const quarterKey = Math.min(4, Math.max(1, first.hizbQuarter)) as 1 | 2 | 3 | 4;
-        const pageLabel = formatTemplate(t.verse.page, { page: formatNumber(pageNum, lang) });
-        const juzLabel = formatTemplate(t.verse.juz, { juz: formatNumber(first.juz, lang) });
-        const hizbLabel = `${formatTemplate(t.verse.hizb, { hizb: formatNumber(first.hizb, lang) })}${
-          quarterKey > 1 ? ` · ${t.verse.quarters[quarterKey]}` : ''
-        }`;
+      {/* ONE seamless continuous book stream (uses global Aa font & size, subtle inline page markers) */}
+      <article className="mushaf-flow-sheet">
+        {renderedPages.map((pageNum, pIdx) => {
+          const verses = pagesMap.get(pageNum) ?? [];
+          if (verses.length === 0) return null;
+          const first = verses[0];
+          const quarterKey = Math.min(4, Math.max(1, first.hizbQuarter)) as 1 | 2 | 3 | 4;
+          const pageLabel = formatTemplate(t.verse.page, { page: formatNumber(pageNum, lang) });
+          const juzLabel = formatTemplate(t.verse.juz, { juz: formatNumber(first.juz, lang) });
+          const hizbLabel = `${formatTemplate(t.verse.hizb, { hizb: formatNumber(first.hizb, lang) })}${
+            quarterKey > 1 ? ` · ${t.verse.quarters[quarterKey]}` : ''
+          }`;
 
-        return (
-          <article
-            key={pageNum}
-            data-mushaf-page={pageNum}
-            className={`mushaf-book-sheet style-${stylePreset} ${showPageFrame ? 'framed' : ''}`}
-          >
-            <header className="mushaf-sheet-header">
-              <span className="mushaf-sheet-surah">
-                {firstSurah
-                  ? lang === 'ar'
-                    ? `سورة ${firstSurah.nameAr}`
-                    : `${firstSurah.nameEn} · ${firstSurah.nameAr}`
-                  : ''}
-              </span>
-              <span className="mushaf-sheet-meta">
-                {pageLabel} · {juzLabel} · {hizbLabel}
-              </span>
-            </header>
-
-            <div
-              className="mushaf-continuous-body quran-text"
-              dir="rtl"
-              lang="ar"
-              style={customFontFamily ? { fontFamily: customFontFamily } : undefined}
+          return (
+            <section
+              key={pageNum}
+              data-mushaf-page={pageNum}
+              className="mushaf-flow-segment"
             >
-              {verses.map((v, vIdx) => {
-                const vk = `${v.surah}:${v.ayah}`;
-                const surahMeta = surahMap.get(v.surah);
-                const startsSurah = v.ayah === 1;
-                const showBismillah =
-                  startsSurah &&
-                  v.surah !== 1 &&
-                  v.surah !== 9 &&
-                  !(v.surah === 1 && activeDataset.meta.numberingSystem === 'Kufi');
-                const prevOnPage = vIdx > 0 ? verses[vIdx - 1] : null;
-                const hizbBoundary =
-                  prevOnPage &&
-                  (prevOnPage.hizb !== v.hizb || prevOnPage.hizbQuarter !== v.hizbQuarter);
-                const vQuarter = Math.min(4, Math.max(1, v.hizbQuarter)) as 1 | 2 | 3 | 4;
+              {pIdx > 0 && (
+                <div className="mushaf-inline-page-divider" aria-label={pageLabel}>
+                  <span>
+                    {pageLabel} · {juzLabel} · {hizbLabel}
+                  </span>
+                </div>
+              )}
 
-                const tokens = tokenizeVerse(v.text);
-                const searchableIndices: number[] = [];
-                const orderByTokIdx = new Map<number, number>();
-                for (let i = 0; i < tokens.length; i++) {
-                  if (isSearchableToken(tokens[i])) {
-                    orderByTokIdx.set(i, searchableIndices.length);
-                    searchableIndices.push(i);
+              <div className="mushaf-continuous-body quran-text" dir="rtl" lang="ar">
+                {verses.map((v, vIdx) => {
+                  const vk = `${v.surah}:${v.ayah}`;
+                  const surahMeta = surahMap.get(v.surah);
+                  const startsSurah = v.ayah === 1;
+                  const showBismillah =
+                    startsSurah &&
+                    v.surah !== 1 &&
+                    v.surah !== 9 &&
+                    !(v.surah === 1 && activeDataset.meta.numberingSystem === 'Kufi');
+                  const prevOnPage = vIdx > 0 ? verses[vIdx - 1] : null;
+                  const hizbBoundary =
+                    prevOnPage &&
+                    (prevOnPage.hizb !== v.hizb || prevOnPage.hizbQuarter !== v.hizbQuarter);
+                  const vQuarter = Math.min(4, Math.max(1, v.hizbQuarter)) as 1 | 2 | 3 | 4;
+
+                  const tokens = tokenizeVerse(v.text);
+                  const searchableIndices: number[] = [];
+                  const orderByTokIdx = new Map<number, number>();
+                  for (let i = 0; i < tokens.length; i++) {
+                    if (isSearchableToken(tokens[i])) {
+                      orderByTokIdx.set(i, searchableIndices.length);
+                      searchableIndices.push(i);
+                    }
                   }
-                }
 
-                const badges = assignedByVerseKey.get(vk) ?? [];
-                const primaryCatColor =
-                  showNotebookIndicators && badges.length > 0 ? badges[0].category.color : undefined;
-                const highlight = highlightsByVerseKey.get(vk);
-                const isSelected = selectedVerseKey === vk;
+                  const badges = assignedByVerseKey.get(vk) ?? [];
+                  const primaryCatColor =
+                    showNotebookIndicators && badges.length > 0 ? badges[0].category.color : undefined;
+                  const highlight = highlightsByVerseKey.get(vk);
+                  const isSelected = selectedVerseKey === vk;
 
-                return (
-                  <span key={v.id} className="mushaf-verse-unit">
-                    {startsSurah && surahMeta && (
-                      <span
-                        className={`mushaf-surah-ornament style-${stylePreset}`}
-                        dir="rtl"
-                        lang="ar"
-                      >
-                        <span className="mushaf-surah-ornament-title">
-                          سورة {surahMeta.nameAr}
+                  return (
+                    <span key={v.id} className="mushaf-verse-unit">
+                      {startsSurah && surahMeta && (
+                        <span className="mushaf-surah-ornament" dir="rtl" lang="ar">
+                          <span className="mushaf-surah-ornament-title">
+                            سورة {surahMeta.nameAr}
+                          </span>
                         </span>
-                      </span>
-                    )}
+                      )}
 
-                    {showBismillah && (
-                      <span className="mushaf-bismillah-line" dir="rtl" lang="ar">
-                        {BISMILLAH_TEXT}
-                      </span>
-                    )}
+                      {showBismillah && (
+                        <span className="mushaf-bismillah-line" dir="rtl" lang="ar">
+                          {BISMILLAH_TEXT}
+                        </span>
+                      )}
 
-                    {hizbBoundary && (
+                      {hizbBoundary && (
+                        <span
+                          className="mushaf-hizb-inline-badge"
+                          title={formatTemplate(t.verse.hizb, { hizb: String(v.hizb) })}
+                        >
+                          ۞ {toArabicDigits(v.hizb)}
+                          {vQuarter > 1 ? ` · ${t.verse.quarters[vQuarter]}` : ''}
+                        </span>
+                      )}
+
                       <span
-                        className={`mushaf-hizb-inline-badge style-${stylePreset}`}
-                        title={formatTemplate(t.verse.hizb, { hizb: String(v.hizb) })}
+                        className={`mushaf-verse-span ${isSelected ? 'is-selected' : ''} ${
+                          highlight?.wholeVerseColor ? `hl-verse-${highlight.wholeVerseColor}` : ''
+                        } ${primaryCatColor ? 'has-notebook-indicator' : ''}`}
+                        style={
+                          primaryCatColor
+                            ? ({ '--nb-cat-color': primaryCatColor } as React.CSSProperties)
+                            : undefined
+                        }
                       >
-                        ۞ {stylePreset === 'maghribi' ? `ح ${toArabicDigits(v.hizb)}` : toArabicDigits(v.hizb)}
-                        {vQuarter > 1 ? ` · ${t.verse.quarters[vQuarter]}` : ''}
-                      </span>
-                    )}
+                        {tokens.map((tok, idx) => {
+                          const wk = `${vk}:${idx}`;
+                          const orderInVerse = orderByTokIdx.get(idx);
+                          const wordColor = highlight?.wordColors?.[idx];
+                          const isMarked = Boolean(highlight?.wholeVerseColor || wordColor);
+                          const isHidden =
+                            toolMode === 'hifz' &&
+                            orderInVerse !== undefined &&
+                            computeWordHidden(
+                              hifzState,
+                              wk,
+                              orderInVerse,
+                              searchableIndices.length,
+                              isMarked,
+                            );
 
-                    <span
-                      className={`mushaf-verse-span ${isSelected ? 'is-selected' : ''} ${
-                        highlight?.wholeVerseColor ? `hl-verse-${highlight.wholeVerseColor}` : ''
-                      } ${primaryCatColor ? 'has-notebook-indicator' : ''}`}
-                      style={
-                        primaryCatColor
-                          ? ({ '--nb-cat-color': primaryCatColor } as React.CSSProperties)
-                          : undefined
-                      }
-                    >
-                      {tokens.map((tok, idx) => {
-                        const wk = `${vk}:${idx}`;
-                        const orderInVerse = orderByTokIdx.get(idx);
-                        const wordColor = highlight?.wordColors?.[idx];
-                        const isMarked = Boolean(highlight?.wholeVerseColor || wordColor);
-                        const isHidden =
-                          orderInVerse !== undefined &&
-                          computeWordHidden(
-                            hifzState,
-                            wk,
-                            orderInVerse,
-                            searchableIndices.length,
-                            isMarked,
-                          );
-
-                        return (
-                          <span key={idx}>
-                            <span
-                              role="button"
-                              tabIndex={0}
-                              data-surah={v.surah}
-                              data-ayah={v.ayah}
-                              data-word-idx={idx}
-                              className={`mushaf-word ${isHidden ? 'is-hidden' : ''} ${
-                                wordColor ? `hl-word-${wordColor}` : ''
-                              }`}
-                              onClick={() =>
-                                handleWordClick(
-                                  v,
-                                  idx,
-                                  orderInVerse ?? 0,
-                                  searchableIndices,
-                                  highlight,
-                                )
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
+                          return (
+                            <span key={idx}>
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                data-surah={v.surah}
+                                data-ayah={v.ayah}
+                                data-word-idx={idx}
+                                className={`mushaf-word ${isHidden ? 'is-hidden' : ''} ${
+                                  wordColor ? `hl-word-${wordColor}` : ''
+                                }`}
+                                onClick={() =>
                                   handleWordClick(
                                     v,
                                     idx,
                                     orderInVerse ?? 0,
                                     searchableIndices,
                                     highlight,
-                                  );
+                                  )
                                 }
-                              }}
-                            >
-                              <span className="mushaf-word-ink">{tok}</span>
-                            </span>{' '}
-                          </span>
-                        );
-                      })}
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        className="ayah-end-ornament mushaf-ayah-end"
-                        onClick={() => onSelectVerse(v)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            onSelectVerse(v);
-                          }
-                        }}
-                        title={`${v.surah}:${v.ayah}`}
-                      >
-                        ﴿{toArabicDigits(v.ayah)}﴾
-                      </span>{' '}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    handleWordClick(
+                                      v,
+                                      idx,
+                                      orderInVerse ?? 0,
+                                      searchableIndices,
+                                      highlight,
+                                    );
+                                  }
+                                }}
+                              >
+                                <span className="mushaf-word-ink">{tok}</span>
+                              </span>{' '}
+                            </span>
+                          );
+                        })}
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          className="ayah-end-ornament mushaf-ayah-end"
+                          onClick={() => onSelectVerse(v)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              onSelectVerse(v);
+                            }
+                          }}
+                          title={`${v.surah}:${v.ayah}`}
+                        >
+                          ﴿{toArabicDigits(v.ayah)}﴾
+                        </span>{' '}
+                      </span>
                     </span>
-                  </span>
-                );
-              })}
-            </div>
-
-            <footer className="mushaf-sheet-footer">
-              <span>{formatNumber(pageNum, lang)}</span>
-            </footer>
-          </article>
-        );
-      })}
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </article>
 
       <div ref={bottomSentinelRef} className="mushaf-scroll-sentinel" />
     </div>
