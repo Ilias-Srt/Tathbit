@@ -69,9 +69,11 @@ interface QuranBrowserViewProps {
   savedEntries: SavedVerseEntry[];
   mushafHighlights: MushafHighlightRecord[];
   isDarkTheme: boolean;
+  paperModeOn: boolean;
   assignedByVerseKey: Map<string, AssignedCategoryBadge[]>;
   lang: Language;
   t: TranslationDict;
+  onTogglePaperMode: (v: boolean) => void;
   onAssignSingleVerse: (verse: QuranVerse, highlightedWordIndices: number[]) => void;
   onBulkAssignVerses: (
     verses: Array<{ verse: QuranVerse; highlightedWordIndices: number[] }>,
@@ -98,9 +100,11 @@ export function QuranBrowserView({
   savedEntries,
   mushafHighlights,
   isDarkTheme,
+  paperModeOn,
   assignedByVerseKey,
   lang,
   t,
+  onTogglePaperMode,
   onAssignSingleVerse,
   onBulkAssignVerses,
   onCompareRiwayat,
@@ -127,7 +131,6 @@ export function QuranBrowserView({
   const [showNotebookIndicators, setShowNotebookIndicators] = useState<boolean>(true);
   const [selectedEditionId, setSelectedEditionId] = useState<MushafPageEditionId | null>(null);
   const [tajweedColorsOn, setTajweedColorsOn] = useState<boolean>(true);
-  const [paperModeOn, setPaperModeOn] = useState<boolean>(false);
   const [pageContinuousScroll, setPageContinuousScroll] = useState<boolean>(false);
   const [customImageCount, setCustomImageCount] = useState<number>(0);
   const [customImportStatus, setCustomImportStatus] = useState<string | null>(null);
@@ -1033,7 +1036,7 @@ export function QuranBrowserView({
           onToggleNotebookIndicators={setShowNotebookIndicators}
           onChangeEdition={setSelectedEditionId}
           onToggleTajweedColors={setTajweedColorsOn}
-          onTogglePaperMode={setPaperModeOn}
+          onTogglePaperMode={onTogglePaperMode}
           onTogglePageContinuousScroll={setPageContinuousScroll}
           onImportCustomFiles={handleImportCustomPack}
           onClearCustomImages={handleClearCustomPack}
@@ -1098,6 +1101,7 @@ export function QuranBrowserView({
         <MushafPageView
           activeDataset={activeDataset}
           page={selectedPage}
+          jumpToken={mushafJumpToken}
           edition={activeEditionObj}
           toolMode={toolMode}
           markerColor={markerColor}
@@ -1122,6 +1126,7 @@ export function QuranBrowserView({
           t={t}
           onUpdateHifzState={setHifzState}
           onChangePage={(p) => activatePage(p)}
+          onVisiblePageChange={handleVisibleMushafPageChange}
           onSelectVerse={(v) => setMushafSelectedVerse(v)}
           onToggleWordMark={onToggleMushafWordMark}
           onToggleVerseMark={onToggleMushafVerseMark}

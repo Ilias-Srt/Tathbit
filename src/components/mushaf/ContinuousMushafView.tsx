@@ -23,7 +23,7 @@ import { formatNumber, formatTemplate, toArabicDigits } from '../../i18n';
 import { isSearchableToken, tokenizeVerse } from '../../search/arabicNormalize';
 
 const BISMILLAH_TEXT = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
-const MAX_DOM_PAGES = 16;
+const MAX_DOM_PAGES = 80;
 
 interface ContinuousMushafViewProps {
   activeDataset: RiwayaDataset;
@@ -108,7 +108,8 @@ export function ContinuousMushafView({
     return map;
   }, [activeDataset]);
 
-  // Reset window cleanly whenever user explicitly jumps via Surah / Page / Juz / Hizb selector
+  // Reset window cleanly ONLY on explicit jump via Surah / Page / Juz / Hizb selector or Riwaya change
+  // (NEVER on scroll-triggered anchorPage updates — prevents previous pages from disappearing & jumping!)
   useEffect(() => {
     const safeStart = Math.min(604, Math.max(1, anchorPage));
     setPageWindow({
@@ -116,7 +117,8 @@ export function ContinuousMushafView({
       end: Math.min(604, safeStart + 3),
     });
     setActiveVisiblePage(safeStart);
-  }, [anchorPage, jumpToken, activeDataset.meta.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpToken, activeDataset.meta.id]);
 
   // Infinite scroll downwards via IntersectionObserver
   useEffect(() => {

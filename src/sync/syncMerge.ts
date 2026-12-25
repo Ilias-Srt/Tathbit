@@ -77,6 +77,7 @@ function cloneSyncedPreferences(p?: SyncedPreferences): SyncedPreferences | unde
     quranFontChoice: p.quranFontChoice,
     preferredFilterUnits: Array.isArray(p.preferredFilterUnits) ? [...p.preferredFilterUnits] : ['surah', 'page', 'juz', 'hizb'],
     displayName: typeof p.displayName === 'string' ? p.displayName : '',
+    paperMode: Boolean(p.paperMode),
     updatedAt: typeof p.updatedAt === 'number' && Number.isFinite(p.updatedAt) ? p.updatedAt : 0,
   };
 }

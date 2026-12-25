@@ -93,6 +93,21 @@ export function ThemeStudioPopover({
           );
         })}
       </div>
+
+      {/* Global Paper Mode Checkbox (Mushaf, Flow, Cards, Search, Notebook & Quiz) */}
+      <div className="theme-paper-mode-row">
+        <label className="toggle-chip" style={{ width: '100%' }}>
+          <input
+            type="checkbox"
+            checked={Boolean(settings.paperMode)}
+            onChange={(e) => onUpdate({ paperMode: e.target.checked })}
+          />
+          <span>{t.mushaf.paperMode}</span>
+        </label>
+        <p className="popover-subtitle" style={{ marginTop: '0.28rem' }}>
+          {t.mushaf.paperModeHint}
+        </p>
+      </div>
     </div>
   );
 }

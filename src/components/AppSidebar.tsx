@@ -9,10 +9,12 @@ import {
   FolderPlus,
   GraduationCap,
   HelpCircle,
+  Languages,
   Layers,
   RotateCcw,
   Search,
   Trash2,
+  UserCircle2,
   X,
 } from 'lucide-react';
 import type {
@@ -23,7 +25,7 @@ import type {
   SavedVerseEntry,
 } from '../types/quran';
 import type { TranslationDict } from '../i18n/en';
-import { formatNumber } from '../i18n';
+import { formatNumber, SUPPORTED_LANGUAGES } from '../i18n';
 import { getCategoryDisplayName } from '../notebook/notebookLogic';
 
 interface AppSidebarProps {
@@ -35,6 +37,7 @@ interface AppSidebarProps {
   selectedCategoryId: string | 'ALL';
   selectedSubgroupFilter: 'ALL' | 'NONE' | string;
   mobileOpen: boolean;
+  displayName?: string;
   lang: Language;
   t: TranslationDict;
   onSelectSearch: () => void;
@@ -49,6 +52,8 @@ interface AppSidebarProps {
   onOpenRiwayatManager: () => void;
   onOpenBackup: () => void;
   onOpenHelp: () => void;
+  onOpenPersonalSpace: () => void;
+  onChangeLanguage: (lang: Language) => void;
   onCloseMobile: () => void;
 }
 
@@ -61,6 +66,7 @@ export function AppSidebar({
   selectedCategoryId,
   selectedSubgroupFilter,
   mobileOpen,
+  displayName,
   lang,
   t,
   onSelectSearch,
@@ -75,6 +81,8 @@ export function AppSidebar({
   onOpenRiwayatManager,
   onOpenBackup,
   onOpenHelp,
+  onOpenPersonalSpace,
+  onChangeLanguage,
   onCloseMobile,
 }: AppSidebarProps) {
   const categoryCounts = useMemo(() => {
@@ -114,6 +122,37 @@ export function AppSidebar({
           <button type="button" className="mini-btn" onClick={onCloseMobile} aria-label={t.notebook.close}>
             <X size={15} />
           </button>
+        </div>
+
+        {/* Mobile-Only Quick Account & Language Controls (declutters top mobile header!) */}
+        <div className="sidebar-mobile-quick-panel">
+          <button
+            type="button"
+            className="sidebar-nav-btn subtle"
+            onClick={() => {
+              onOpenPersonalSpace();
+              onCloseMobile();
+            }}
+          >
+            <UserCircle2 size={16} />
+            <span>{displayName?.trim() || t.personalSpace.btnSignIn}</span>
+          </button>
+
+          <label className="sidebar-mobile-lang-row">
+            <Languages size={15} />
+            <select
+              className="select-full"
+              aria-label="UI Language"
+              value={lang}
+              onChange={(e) => onChangeLanguage(e.target.value as Language)}
+            >
+              {SUPPORTED_LANGUAGES.map((opt) => (
+                <option key={opt.code} value={opt.code}>
+                  {opt.nativeLabel}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
         {/* Primary Navigation Links */}

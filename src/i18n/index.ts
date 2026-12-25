@@ -7,26 +7,33 @@ import { id } from './id';
 import { ur } from './ur';
 import { bs, es, it, nl, ru, uk } from './localesEurope';
 import { bn, fa, ms, zh } from './localesAsia';
+import { mergeDict } from './mergeDict';
+import { v14LocalePatches } from './v14Locales';
 import type { Language } from '../types/quran';
+
+function withV14(code: Language, base: TranslationDict): TranslationDict {
+  const patch = v14LocalePatches[code];
+  return patch ? mergeDict(base, patch) : base;
+}
 
 export const translations: Record<Language, TranslationDict> = {
   en,
   ar,
   de,
-  fr,
-  es,
-  it,
-  nl,
-  tr,
-  ru,
-  uk,
-  bs,
-  id,
-  ms,
-  zh,
-  ur,
-  bn,
-  fa,
+  fr: withV14('fr', fr),
+  es: withV14('es', es),
+  it: withV14('it', it),
+  nl: withV14('nl', nl),
+  tr: withV14('tr', tr),
+  ru: withV14('ru', ru),
+  uk: withV14('uk', uk),
+  bs: withV14('bs', bs),
+  id: withV14('id', id),
+  ms: withV14('ms', ms),
+  zh: withV14('zh', zh),
+  ur: withV14('ur', ur),
+  bn: withV14('bn', bn),
+  fa: withV14('fa', fa),
 };
 
 export interface LanguageOption {

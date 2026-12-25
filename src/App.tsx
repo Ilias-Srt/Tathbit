@@ -148,6 +148,7 @@ function extractSyncedPrefs(s: UserSettings, updatedAt: number): SyncedPreferenc
     quranFontChoice: s.quranFontChoice,
     preferredFilterUnits: [...s.preferredFilterUnits],
     displayName: s.displayName ?? '',
+    paperMode: Boolean(s.paperMode),
     updatedAt,
   };
 }
@@ -160,6 +161,7 @@ function syncedPrefsValuesEqual(a: SyncedPreferences, b: SyncedPreferences): boo
     a.activeRiwayaId === b.activeRiwayaId &&
     a.quranFontChoice === b.quranFontChoice &&
     a.displayName === b.displayName &&
+    Boolean(a.paperMode) === Boolean(b.paperMode) &&
     a.preferredFilterUnits.length === b.preferredFilterUnits.length &&
     a.preferredFilterUnits.every((u, idx) => u === b.preferredFilterUnits[idx])
   );
@@ -300,15 +302,17 @@ export function App() {
     root.dataset.theme = settings.theme;
     root.dataset.accent = settings.accentPreset;
     root.dataset.density = settings.cardDensity;
+    root.dataset.paperMode = settings.paperMode ? 'true' : 'false';
     root.style.setProperty('--ui-scale', String(settings.uiScale));
     root.style.setProperty('--quran-font-size', `${settings.quranFontSize}px`);
     root.style.setProperty('--quran-line-height', String(settings.quranLineHeight));
 
-    // Keep browser theme-color meta synced with active theme
+    // Keep browser & Android system navigation bar color synced cleanly with active theme
     const themeDef = CURATED_THEMES.find((th) => th.id === settings.theme);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme && themeDef) {
-      metaTheme.setAttribute('content', themeDef.swatchBg);
+    if (themeDef) {
+      root.style.colorScheme = themeDef.isDark ? 'dark' : 'light';
+      if (metaTheme) metaTheme.setAttribute('content', themeDef.swatchBg);
     }
 
     let fontStack = `'Amiri Quran', 'Scheherazade New', serif`;
@@ -741,6 +745,7 @@ export function App() {
           quranFontChoice: target.syncedPrefs.quranFontChoice,
           preferredFilterUnits: [...target.syncedPrefs.preferredFilterUnits],
           displayName: target.syncedPrefs.displayName,
+          paperMode: Boolean(target.syncedPrefs.paperMode),
         }));
       }
 
@@ -1535,6 +1540,7 @@ export function App() {
         preferredFilterUnits:
           rp.preferredFilterUnits.length > 0 ? [...rp.preferredFilterUnits] : prev.preferredFilterUnits,
         displayName: rp.displayName,
+        paperMode: Boolean(rp.paperMode),
       }));
     }
     const nextMeta: LocalSyncMeta = {
@@ -1567,6 +1573,7 @@ export function App() {
               quranFontChoice: p.preferences.quranFontChoice,
               preferredFilterUnits: p.preferences.preferredFilterUnits,
               displayName: p.preferences.displayName,
+              paperMode: Boolean(p.preferences.paperMode),
             }
           : null,
       }),
@@ -1789,6 +1796,7 @@ export function App() {
           selectedCategoryId={selectedCategoryId}
           selectedSubgroupFilter={selectedSubgroupFilter}
           mobileOpen={mobileSidebarOpen}
+          displayName={settings.displayName}
           lang={settings.language}
           t={t}
           onSelectSearch={() => setActiveView('search')}
@@ -1807,6 +1815,8 @@ export function App() {
           onOpenRiwayatManager={() => setManagerOpen(true)}
           onOpenBackup={() => setBackupOpen(true)}
           onOpenHelp={() => setHelpOpen(true)}
+          onOpenPersonalSpace={() => setPersonalSpaceOpen(true)}
+          onChangeLanguage={(lang) => updateSettings({ language: lang })}
           onCloseMobile={() => setMobileSidebarOpen(false)}
         />
 
@@ -1964,9 +1974,11 @@ export function App() {
               isDarkTheme={
                 settings.theme === 'midnight-slate' || settings.theme === 'deep-emerald-night'
               }
+              paperModeOn={Boolean(settings.paperMode)}
               assignedByVerseKey={assignedByVerseKey}
               lang={settings.language}
               t={t}
+              onTogglePaperMode={(v) => updateSettings({ paperMode: v })}
               onAssignSingleVerse={(v, marks) => {
                 const sm = surahMap.get(v.surah);
                 if (!sm) return;

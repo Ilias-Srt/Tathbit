@@ -307,6 +307,76 @@
   font-weight: 600;
 }
 
+/* === Global Paper Mode across Flow, Cards, Search, Notebook & Quiz === */
+html[data-paper-mode='true'] .mushaf-flow-sheet,
+html[data-paper-mode='true'] .verse-card,
+html[data-paper-mode='true'] .quiz-card,
+html[data-paper-mode='true'] .compare-verse-card {
+  background: #faf5e8;
+  color: #1a1712;
+  --text-primary: #1a1712;
+  --text-secondary: #4a4030;
+  --text-quran: #1a1712;
+  --text-muted: #645845;
+  --border: #e0d3b6;
+  --border-strong: #c8b68e;
+  --bg-surface: #faf5e8;
+  --bg-app: #f3ead5;
+  --bg-subtle: #ebe1c9;
+  --mushaf-cover-bg: #e7dcc2;
+  --gold-soft: rgba(180, 128, 30, 0.14);
+  --bg-accent-soft: rgba(21, 115, 71, 0.12);
+  border-color: #d6c59c;
+}
+
+.theme-paper-mode-row {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.mushaf-warsh-hint {
+  width: 100%;
+  max-width: 720px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding: 0.48rem 0.78rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.sidebar-mobile-quick-panel {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .sidebar-mobile-quick-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding-bottom: 0.65rem;
+    margin-bottom: 0.4rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar-mobile-lang-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.3rem 0.55rem;
+    border-radius: var(--radius-sm);
+    background: var(--bg-app);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+  }
+}
+
 /* === True Full-Screen Focus Mode (Hides Top App Header, Sidebar & Mobile Bottom Nav!) === */
 body.tathbit-focus-mode .app-header,
 body.tathbit-focus-mode .app-sidebar,
@@ -1496,4 +1566,81 @@ body.tathbit-focus-mode .mushaf-floating-bar {
 .planner-smart-tip {
   color: var(--accent) !important;
   font-weight: 600;
+}
+
+/* Unified Smart Catch-Up Hub */
+.planner-catchup-hub {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-lg);
+  padding: 1rem 1.15rem;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.planner-catchup-hub-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.planner-catchup-suggestion {
+  background: var(--bg-accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  padding: 0.72rem 0.9rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+}
+
+.planner-catchup-suggestion.celebrate {
+  background: rgba(21, 128, 61, 0.14);
+  border-color: #15803d;
+}
+
+.planner-catchup-suggestion-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  font-size: 0.84rem;
+}
+
+.planner-catchup-suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.38rem;
+}
+
+.planner-catchup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.planner-catchup-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.72rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  font-size: 0.83rem;
+}
+
+.planner-catchup-row-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
 }

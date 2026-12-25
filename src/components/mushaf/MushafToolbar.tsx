@@ -284,6 +284,16 @@ export function MushafToolbar({
             <span>{t.mushaf.showNotebookIndicators}</span>
           </label>
 
+          <label className="toggle-chip" title={t.mushaf.paperModeHint}>
+            <input
+              type="checkbox"
+              checked={paperModeOn}
+              onChange={(e) => onTogglePaperMode(e.target.checked)}
+            />
+            <FileImage size={13} />
+            <span>{t.mushaf.paperMode}</span>
+          </label>
+
           {viewMode === 'mushaf_page' && (
             <>
               {activeEditionObj?.supportsTajweedToggle && (
@@ -296,16 +306,6 @@ export function MushafToolbar({
                   <span>{t.mushaf.tajweedColors}</span>
                 </button>
               )}
-
-              <button
-                type="button"
-                className={`pill-btn ${paperModeOn ? 'active' : ''}`}
-                onClick={() => onTogglePaperMode(!paperModeOn)}
-                title={t.mushaf.paperModeHint}
-              >
-                <FileImage size={13} />
-                <span>{t.mushaf.paperMode}</span>
-              </button>
 
               <label className="toggle-chip">
                 <input

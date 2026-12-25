@@ -202,10 +202,10 @@ export function Header({
           </div>
           </div>
 
-          {/* Help & Tutorial Button */}
+          {/* Help & Tutorial Button (moves into Hamburger drawer on mobile < 768px) */}
           <button
             type="button"
-            className="icon-btn touch-target"
+            className="icon-btn touch-target hide-on-mobile"
             title={t.header.helpBtn}
             onClick={onOpenHelp}
             aria-label={t.header.helpBtn}
@@ -213,21 +213,19 @@ export function Header({
             <HelpCircle size={16} />
           </button>
 
-          {/* Personal Space / Login Button */}
+          {/* Personal Space Button (moves into Hamburger drawer on mobile < 768px) */}
           <button
             type="button"
-            className="icon-btn personal-space-btn touch-target"
+            className="icon-btn personal-space-btn touch-target hide-on-mobile"
             title={t.personalSpace.title}
             onClick={onOpenPersonalSpace}
           >
             <UserCircle2 size={16} />
-            <span className="hide-on-mobile">
-              {settings.displayName?.trim() || t.personalSpace.btnSignIn}
-            </span>
+            <span>{settings.displayName?.trim() || t.personalSpace.btnSignIn}</span>
           </button>
 
-          {/* Multilingual UI Language Picker (7 Languages, LTR & RTL) */}
-          <div className="lang-picker touch-target" title="UI Language">
+          {/* Multilingual UI Language Picker (moves into Hamburger drawer on mobile < 768px) */}
+          <div className="lang-picker touch-target hide-on-mobile" title="UI Language">
             <Languages size={15} />
             <select
               className="lang-select"

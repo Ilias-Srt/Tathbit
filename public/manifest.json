@@ -6,7 +6,7 @@
   "scope": "./",
   "display": "standalone",
   "background_color": "#FAF6EE",
-  "theme_color": "#14532D",
+  "theme_color": "#FAF6EE",
   "orientation": "any",
   "categories": ["education", "books"],
   "icons": [

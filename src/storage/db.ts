@@ -39,6 +39,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   notebookDisplayActiveRiwaya: true,
   preferredFilterUnits: ['surah', 'page', 'juz', 'hizb'],
   displayName: '',
+  paperMode: false,
 };
 
 let dbPromise: Promise<IDBDatabase> | null = null;

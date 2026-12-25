@@ -172,6 +172,7 @@ export interface UserSettings {
   notebookDisplayActiveRiwaya: boolean;
   preferredFilterUnits: NavigationUnit[];
   displayName?: string;
+  paperMode?: boolean;
 }
 
 // === Phase 2 & 3: Categories, Subgroups & Saved Verses Notebook ===
@@ -257,6 +258,7 @@ export interface SyncedPreferences {
   quranFontChoice: QuranFontChoice;
   preferredFilterUnits: NavigationUnit[];
   displayName: string;
+  paperMode?: boolean;
   updatedAt: number;
 }
 

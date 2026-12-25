@@ -37,9 +37,11 @@ import {
   analyzeTrackProgress,
   applyRecoveryStrategy,
   buildRecoveryStrategies,
+  collectUnifiedCatchUpQueue,
   completeBacklogSegment,
   computePlanEstimate,
   logPagesOnTrack,
+  parkTodayRemainderToCatchUp,
   spinOffBacklogAsTrack,
 } from '../src/planner/plannerEngine.ts';
 
@@ -718,6 +720,17 @@ const syncB = {
 };
 const mergedPlannerSync = mergeSyncPayloads(syncA, syncB);
 assert.equal(mergedPlannerSync.plannerTracks?.length, 2, 'Gist Smart Merge must sync parallel planner tracks across devices');
-console.log('  ✓ Smart Planner (bi-directional pace, 4 recovery strategies, backlog spin-off & Gist sync) verified');
+
+// 17b. Unified Catch-Up Hub: parkTodayRemainderToCatchUp + smallest-first ordering across tracks
+const partialTrack = parkTodayRemainderToCatchUp(
+  { ...sampleTrack, id: 'plan-small', title: 'Short Hifz', startPage: 582, endPage: 604, dailyTargetPages: 2, currentOffsetPages: 0, startDateKey: '2026-03-06', logs: [] },
+  '2026-03-06',
+  7000,
+);
+const unifiedQueue = collectUnifiedCatchUpQueue([recovered, partialTrack]);
+assert.equal(unifiedQueue.length, 2, 'Unified Catch-Up queue must collect segments across multiple tracks');
+assert.equal(unifiedQueue[0].trackId, 'plan-small', 'Smallest Catch-Up portion (2p) must be suggested FIRST before larger 16p portion');
+assert.equal(unifiedQueue[0].pageCount, 2);
+console.log('  ✓ Smart Planner (bi-directional pace, 4 recovery strategies, Unified Catch-Up Hub & Gist sync) verified');
 
 console.log('\nALL TATHBIT TESTS PASSED SUCCESSFULLY!');

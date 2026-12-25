@@ -45,6 +45,7 @@ const MARKER_SVG_FILL: Record<MushafMarkerColor, string> = {
 interface MushafPageViewProps {
   activeDataset: RiwayaDataset;
   page: number;
+  jumpToken: number;
   edition: MushafEditionOption | null;
   toolMode: MushafToolMode;
   markerColor: MushafMarkerColor;
@@ -65,6 +66,13 @@ interface MushafPageViewProps {
   t: TranslationDict;
   onUpdateHifzState: (updater: (prev: PersistentHifzState) => PersistentHifzState) => void;
   onChangePage: (page: number) => void;
+  onVisiblePageChange?: (info: {
+    page: number;
+    surah: number;
+    juz: number;
+    hizb: number;
+    hizbQuarter: number;
+  }) => void;
   onSelectVerse: (verse: QuranVerse) => void;
   onToggleWordMark: (verse: QuranVerse, wordIndex: number, color: MushafMarkerColor) => void;
   onToggleVerseMark: (verse: QuranVerse, color: MushafMarkerColor) => void;
@@ -195,12 +203,42 @@ function SingleMushafPageCard({
     onReportQcfData,
   ]);
 
-  // Apply dynamic interactive colors & persistent Hifz covers onto inline SVG ayah polygons
+  // Apply dynamic interactive colors & 100% opaque persistent Hifz covers onto inline SVG ayah polygons.
+  // CRITICAL: SVG uses DOM painter's order! In quran-ws SVGs, <path class="ayahPolygon"> sits BEFORE the
+  // Arabic glyph <g>, so highlights stay cleanly UNDER the ink, whereas opaque Hifz covers MUST be moved
+  // to the end of <svg> (AFTER the glyphs) so they 100% occlude the Arabic text!
   useEffect(() => {
     const host = svgHostRef.current;
     if (!host || !svgMarkup) return;
-    const polygons = host.querySelectorAll<SVGPathElement>('path.ayahPolygon, path[surah][ayah]');
-    const coverFill = paperModeOn || !isDarkTheme ? '#e5decb' : '#1b352c';
+    const svgEl = host.querySelector('svg');
+    if (!svgEl) return;
+
+    const polygons = Array.from(
+      svgEl.querySelectorAll<SVGPathElement>('path.ayahPolygon, path[surah][ayah]'),
+    );
+    // Remember each polygon's original parent & nextSibling once so we can move hidden covers to top & restore cleanly
+    let underLayer = svgEl.querySelector<SVGGElement>('g.tathbit-svg-under-layer');
+    let overLayer = svgEl.querySelector<SVGGElement>('g.tathbit-svg-over-layer');
+    if (!underLayer) {
+      underLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      underLayer.setAttribute('class', 'tathbit-svg-under-layer');
+      const firstPoly = polygons[0];
+      if (firstPoly && firstPoly.parentNode === svgEl) {
+        svgEl.insertBefore(underLayer, firstPoly);
+      } else {
+        svgEl.insertBefore(underLayer, svgEl.firstChild);
+      }
+    }
+    if (!overLayer) {
+      overLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      overLayer.setAttribute('class', 'tathbit-svg-over-layer');
+      svgEl.appendChild(overLayer);
+    }
+
+    // When .svg-dark-invert is active, filter: invert(0.92) inverts light fills into solid dark covers!
+    const darkInverted = isDarkTheme && !paperModeOn;
+    const coverFill = darkInverted ? '#e6ece9' : '#e5decb';
+    const coverStroke = darkInverted ? '#256c4c' : '#8b6f2f';
 
     polygons.forEach((poly) => {
       const s = Number(poly.getAttribute('surah'));
@@ -217,35 +255,61 @@ function SingleMushafPageCard({
       poly.style.transition = 'fill 0.14s ease, fill-opacity 0.14s ease';
 
       if (isHidden) {
+        // Move ABOVE Arabic text glyphs so the opaque cover completely hides the verse!
+        if (poly.parentNode !== overLayer) overLayer.appendChild(poly);
         poly.setAttribute('fill', coverFill);
-        poly.setAttribute('fill-opacity', '0.97');
-        poly.style.stroke = 'var(--accent)';
-        poly.style.strokeWidth = '0.8';
+        poly.setAttribute('fill-opacity', '1');
+        poly.setAttribute('opacity', '1');
+        poly.style.fill = coverFill;
+        poly.style.fillOpacity = '1';
+        poly.style.opacity = '1';
+        poly.style.stroke = coverStroke;
+        poly.style.strokeWidth = '0.9';
         poly.style.strokeDasharray = '3 2';
-      } else if (hl?.wholeVerseColor) {
-        poly.setAttribute('fill', MARKER_SVG_FILL[hl.wholeVerseColor]);
-        poly.setAttribute('fill-opacity', '1');
-        poly.style.stroke = isSelected ? 'var(--accent)' : 'none';
-        poly.style.strokeWidth = isSelected ? '1.2' : '0';
-        poly.style.strokeDasharray = 'none';
-      } else if (isSelected) {
-        poly.setAttribute('fill', 'rgba(21, 115, 71, 0.22)');
-        poly.setAttribute('fill-opacity', '1');
-        poly.style.stroke = '#157347';
-        poly.style.strokeWidth = '1.2';
-        poly.style.strokeDasharray = 'none';
-      } else if (showNotebookIndicators && badges.length > 0) {
-        poly.setAttribute('fill', badges[0].category.color);
-        poly.setAttribute('fill-opacity', '0.16');
-        poly.style.stroke = badges[0].category.color;
-        poly.style.strokeWidth = '0.6';
-        poly.style.strokeDasharray = 'none';
       } else {
-        poly.setAttribute('fill', 'transparent');
-        poly.setAttribute('fill-opacity', '0');
-        poly.style.stroke = 'none';
-        poly.style.strokeWidth = '0';
-        poly.style.strokeDasharray = 'none';
+        // Move BELOW Arabic text glyphs so highlights & selections tint behind crisp ink
+        if (poly.parentNode !== underLayer) underLayer.appendChild(poly);
+        if (hl?.wholeVerseColor) {
+          poly.setAttribute('fill', MARKER_SVG_FILL[hl.wholeVerseColor]);
+          poly.setAttribute('fill-opacity', '1');
+          poly.setAttribute('opacity', '1');
+          poly.style.fill = MARKER_SVG_FILL[hl.wholeVerseColor];
+          poly.style.fillOpacity = '1';
+          poly.style.opacity = '1';
+          poly.style.stroke = isSelected ? 'var(--accent)' : 'none';
+          poly.style.strokeWidth = isSelected ? '1.2' : '0';
+          poly.style.strokeDasharray = 'none';
+        } else if (isSelected) {
+          poly.setAttribute('fill', 'rgba(21, 115, 71, 0.22)');
+          poly.setAttribute('fill-opacity', '1');
+          poly.setAttribute('opacity', '1');
+          poly.style.fill = 'rgba(21, 115, 71, 0.22)';
+          poly.style.fillOpacity = '1';
+          poly.style.opacity = '1';
+          poly.style.stroke = '#157347';
+          poly.style.strokeWidth = '1.2';
+          poly.style.strokeDasharray = 'none';
+        } else if (showNotebookIndicators && badges.length > 0) {
+          poly.setAttribute('fill', badges[0].category.color);
+          poly.setAttribute('fill-opacity', '0.16');
+          poly.setAttribute('opacity', '1');
+          poly.style.fill = badges[0].category.color;
+          poly.style.fillOpacity = '0.16';
+          poly.style.opacity = '1';
+          poly.style.stroke = badges[0].category.color;
+          poly.style.strokeWidth = '0.6';
+          poly.style.strokeDasharray = 'none';
+        } else {
+          poly.setAttribute('fill', 'transparent');
+          poly.setAttribute('fill-opacity', '0');
+          poly.setAttribute('opacity', '1');
+          poly.style.fill = 'transparent';
+          poly.style.fillOpacity = '0';
+          poly.style.opacity = '1';
+          poly.style.stroke = 'none';
+          poly.style.strokeWidth = '0';
+          poly.style.strokeDasharray = 'none';
+        }
       }
     });
   }, [
@@ -463,6 +527,7 @@ function SingleMushafPageCard({
 export function MushafPageView({
   activeDataset,
   page,
+  jumpToken,
   edition,
   toolMode,
   markerColor,
@@ -483,6 +548,7 @@ export function MushafPageView({
   t,
   onUpdateHifzState,
   onChangePage,
+  onVisiblePageChange,
   onSelectVerse,
   onToggleWordMark,
   onToggleVerseMark,
@@ -490,8 +556,10 @@ export function MushafPageView({
   onSwitchToContinuous,
   onSwitchRiwaya,
 }: MushafPageViewProps) {
+  const [scrollStartPage, setScrollStartPage] = useState<number>(page);
   const [scrollPagesEnd, setScrollPagesEnd] = useState<number>(() => Math.min(604, page + 2));
 
+  const workspaceRef = useRef<HTMLDivElement | null>(null);
   const qcfDataByPageRef = useRef<Map<number, QcfPageData>>(new Map());
   const lastCmdSeqRef = useRef<number>(0);
   const lastClearSeqRef = useRef<number>(clearMarksSeq);
@@ -507,9 +575,50 @@ export function MushafPageView({
     [activeDataset],
   );
 
+  // Only re-anchor continuous scroll window on explicit jumpToken, mode toggle, or edition change
+  // (NOT when scrolling updates `page` — prevents jumping back to page 1 when disabling continuous scroll!)
   useEffect(() => {
+    setScrollStartPage(page);
     setScrollPagesEnd(Math.min(604, page + 2));
-  }, [page, pageContinuousScroll]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpToken, pageContinuousScroll, edition?.id]);
+
+  // Track currently visible page during Continuous Page Scroll so turning it OFF keeps your exact page!
+  useEffect(() => {
+    if (!pageContinuousScroll || !onVisiblePageChange) return;
+    const root = workspaceRef.current;
+    if (!root) return;
+    const nodes = Array.from(root.querySelectorAll<HTMLElement>('[data-mushaf-page]'));
+    if (nodes.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        let bestPage = -1;
+        let bestRatio = 0;
+        for (const en of entries) {
+          if (en.isIntersecting && en.intersectionRatio >= bestRatio) {
+            bestRatio = en.intersectionRatio;
+            bestPage = Number((en.target as HTMLElement).dataset.mushafPage);
+          }
+        }
+        if (bestPage >= 1 && bestPage <= 604) {
+          const first = activeDataset.verses.find((v) => v.page === bestPage);
+          if (first) {
+            onVisiblePageChange({
+              page: bestPage,
+              surah: first.surah,
+              juz: first.juz,
+              hizb: first.hizb,
+              hizbQuarter: first.hizbQuarter,
+            });
+          }
+        }
+      },
+      { threshold: [0.25, 0.55], rootMargin: '-15% 0px -35% 0px' },
+    );
+    for (const n of nodes) observer.observe(n);
+    return () => observer.disconnect();
+  }, [pageContinuousScroll, scrollStartPage, scrollPagesEnd, activeDataset, onVisiblePageChange]);
 
   useEffect(() => {
     if (!pageContinuousScroll) return;
@@ -745,13 +854,14 @@ export function MushafPageView({
 
   const pagesToRender: number[] = [];
   if (pageContinuousScroll) {
-    for (let p = page; p <= scrollPagesEnd; p++) pagesToRender.push(p);
+    for (let p = scrollStartPage; p <= scrollPagesEnd; p++) pagesToRender.push(p);
   } else {
     pagesToRender.push(page);
   }
 
   return (
     <div
+      ref={workspaceRef}
       className="mushaf-page-workspace"
       onTouchStart={(e) => {
         if (pageContinuousScroll || e.touches.length !== 1) return;
@@ -767,6 +877,15 @@ export function MushafPageView({
         else if (dx < 0 && page > 1) onChangePage(page - 1);
       }}
     >
+      {edition.id === 'warsh-svg' && (
+        <div className="mushaf-warsh-hint no-print">
+          <span>{t.mushaf.warshMaghribiFlowHint}</span>
+          <button type="button" className="mini-btn" onClick={onSwitchToContinuous}>
+            {t.mushaf.switchToContinuousBtn}
+          </button>
+        </div>
+      )}
+
       {pagesToRender.map((pNum) => (
         <SingleMushafPageCard
           key={`${edition.id}-${pNum}`}

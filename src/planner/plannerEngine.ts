@@ -744,3 +744,68 @@ export function spinOffBacklogAsTrack(
 
   return { updatedSource, catchupTrack };
 }
+
+/**
+ * Parks whatever remains of today's portion into the track's Catch-Up backlog
+ * so tomorrow continues right on schedule without falling behind.
+ */
+export function parkTodayRemainderToCatchUp(
+  track: PlannerTrack,
+  todayKey: string = toLocalDateKey(),
+  now: number = Date.now(),
+): PlannerTrack {
+  const analysis = analyzeTrackProgress(track, todayKey);
+  if (analysis.todayRemainingPages <= 0) return track;
+  const rem = analysis.todayRemainingPages;
+  const span = offsetRangeToPages(
+    track.startPage,
+    track.endPage,
+    track.direction,
+    track.currentOffsetPages,
+    rem,
+  );
+  const newSeg: PlannerBacklogSegment = {
+    id: `bl-${now}-${Math.random().toString(36).slice(2, 6)}`,
+    startPage: span.minPage,
+    endPage: span.maxPage,
+    createdDateKey: todayKey,
+  };
+  const totalPages = Math.max(1, track.endPage - track.startPage + 1);
+  return {
+    ...track,
+    currentOffsetPages: Math.min(totalPages, Number((track.currentOffsetPages + rem).toFixed(1))),
+    backlog: mergeBacklogSegments([...track.backlog, newSeg]),
+    updatedAt: now,
+  };
+}
+
+export interface UnifiedCatchUpItem {
+  trackId: string;
+  trackTitle: string;
+  trackKind: PlannerTrackKind;
+  trackColor: string;
+  segment: PlannerBacklogSegment;
+  pageCount: number;
+}
+
+/**
+ * Aggregates all outstanding Catch-Up segments across ALL tracks, sorted smallest-first
+ * so the app can always suggest the quickest win first when today's portion is done.
+ */
+export function collectUnifiedCatchUpQueue(tracks: readonly PlannerTrack[]): UnifiedCatchUpItem[] {
+  const items: UnifiedCatchUpItem[] = [];
+  for (const tr of tracks) {
+    for (const seg of tr.backlog) {
+      const pageCount = Math.max(1, seg.endPage - seg.startPage + 1);
+      items.push({
+        trackId: tr.id,
+        trackTitle: tr.title,
+        trackKind: tr.kind,
+        trackColor: tr.color,
+        segment: seg,
+        pageCount,
+      });
+    }
+  }
+  return items.sort((a, b) => a.pageCount - b.pageCount || a.segment.startPage - b.segment.startPage);
+}

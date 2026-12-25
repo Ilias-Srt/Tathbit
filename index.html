@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#14532D" />
+    <meta name="theme-color" content="#FAF6EE" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Tathbit" />
@@ -22,7 +22,26 @@
         var raw = localStorage.getItem('mutashabihat_ui_prefs_v3');
         if (raw) {
           var p = JSON.parse(raw);
-          if (p.theme) document.documentElement.dataset.theme = p.theme;
+          if (p.theme) {
+            document.documentElement.dataset.theme = p.theme;
+            var bgMap = {
+              'warm-parchment': '#FAF6EE',
+              'pure-ivory': '#F7F8FA',
+              'desert-sand': '#F2E8D5',
+              'sage-mist': '#EEF4F0',
+              'soft-sky': '#EFF4F9',
+              'rose-quartz': '#FAF1F2',
+              'midnight-slate': '#111827',
+              'deep-emerald-night': '#0C1A16'
+            };
+            var bg = bgMap[p.theme];
+            if (bg) {
+              var mt = document.querySelector('meta[name="theme-color"]');
+              if (mt) mt.setAttribute('content', bg);
+              document.documentElement.style.colorScheme =
+                p.theme === 'midnight-slate' || p.theme === 'deep-emerald-night' ? 'dark' : 'light';
+            }
+          }
           if (p.accentPreset) document.documentElement.dataset.accent = p.accentPreset;
           if (p.cardDensity) document.documentElement.dataset.density = p.cardDensity;
           if (p.language) {

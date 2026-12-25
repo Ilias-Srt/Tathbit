@@ -34,9 +34,11 @@ import {
   analyzeTrackProgress,
   applyRecoveryStrategy,
   buildRecoveryStrategies,
+  collectUnifiedCatchUpQueue,
   completeBacklogSegment,
   computePlanEstimate,
   logPagesOnTrack,
+  parkTodayRemainderToCatchUp,
   spinOffBacklogAsTrack,
   toLocalDateKey,
 } from '../planner/plannerEngine';
@@ -53,7 +55,7 @@ interface PlannerViewProps {
   onToast: (msg: string) => void;
 }
 
-type ScopePreset = 'whole' | 'juz' | 'surah' | 'pages';
+type ScopePreset = 'whole' | 'juz' | 'hizb' | 'surah' | 'pages';
 
 interface EditorDraft {
   id: string | null;
@@ -65,6 +67,8 @@ interface EditorDraft {
   endPage: number;
   juzFrom: number;
   juzTo: number;
+  hizbFrom: number;
+  hizbTo: number;
   surahFrom: number;
   surahTo: number;
   direction: PlannerDirection;
@@ -111,6 +115,8 @@ export function PlannerView({
     endPage: 604,
     juzFrom: 1,
     juzTo: 30,
+    hizbFrom: 1,
+    hizbTo: 60,
     surahFrom: 1,
     surahTo: 114,
     direction: 'forward',
@@ -160,6 +166,19 @@ export function PlannerView({
     return map;
   }, [activeDataset]);
 
+  const hizbPageBounds = useMemo(() => {
+    const map = new Map<number, { min: number; max: number }>();
+    for (const v of activeDataset?.verses ?? []) {
+      const cur = map.get(v.hizb);
+      if (!cur) map.set(v.hizb, { min: v.page, max: v.page });
+      else {
+        if (v.page < cur.min) cur.min = v.page;
+        if (v.page > cur.max) cur.max = v.page;
+      }
+    }
+    return map;
+  }, [activeDataset]);
+
   const surahPageBounds = useMemo(() => {
     const map = new Map<number, { min: number; max: number }>();
     for (const v of activeDataset?.verses ?? []) {
@@ -184,6 +203,17 @@ export function PlannerView({
       return {
         startPage: Math.max(1, (lo - 1) * 20 + 1),
         endPage: Math.min(604, hi * 20 + 4),
+      };
+    }
+    if (d.scope === 'hizb') {
+      const lo = Math.min(d.hizbFrom, d.hizbTo);
+      const hi = Math.max(d.hizbFrom, d.hizbTo);
+      const bLo = hizbPageBounds.get(lo);
+      const bHi = hizbPageBounds.get(hi);
+      if (bLo && bHi) return { startPage: bLo.min, endPage: bHi.max };
+      return {
+        startPage: Math.max(1, (lo - 1) * 10 + 1),
+        endPage: Math.min(604, hi * 10 + 4),
       };
     }
     if (d.scope === 'surah') {
@@ -229,6 +259,20 @@ export function PlannerView({
     [tracks, todayKey],
   );
 
+  const unifiedCatchUp = useMemo(() => collectUnifiedCatchUpQueue(tracks), [tracks]);
+  const totalCatchUpPages = useMemo(
+    () => unifiedCatchUp.reduce((acc, item) => acc + item.pageCount, 0),
+    [unifiedCatchUp],
+  );
+  const smallestCatchUp = unifiedCatchUp[0] ?? null;
+  const anyTrackFinishedToday = useMemo(
+    () =>
+      trackAnalyses.some(
+        ({ analysis }) => !analysis.isComplete && analysis.isActiveToday && analysis.todayRemainingPages === 0,
+      ),
+    [trackAnalyses],
+  );
+
   const overview = useMemo(() => {
     let totalTargetToday = 0;
     let totalDoneToday = 0;
@@ -260,6 +304,8 @@ export function PlannerView({
       endPage: 604,
       juzFrom: 1,
       juzTo: 30,
+      hizbFrom: 1,
+      hizbTo: 60,
       surahFrom: 1,
       surahTo: 114,
       direction: 'forward',
@@ -284,6 +330,8 @@ export function PlannerView({
       endPage: tr.endPage,
       juzFrom: 1,
       juzTo: 30,
+      hizbFrom: 1,
+      hizbTo: 60,
       surahFrom: 1,
       surahTo: 114,
       direction: tr.direction,
@@ -575,6 +623,170 @@ export function PlannerView({
         </div>
       ) : (
         <div className="planner-tracks-list">
+          {/* === UNIFIED SMART CATCH-UP HUB (Across all Khatmah / Hifz / Revision tracks!) === */}
+          {unifiedCatchUp.length > 0 && (
+            <section className="planner-catchup-hub">
+              <div className="planner-catchup-hub-head">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <Sparkles size={16} style={{ color: 'var(--accent)' }} />
+                  <strong>
+                    {formatTemplate(t.planner.catchUpHubTitle, {
+                      pages: formatNumber(totalCatchUpPages, lang),
+                    })}
+                  </strong>
+                </div>
+                <span className="meta-pill">
+                  {formatTemplate(t.planner.catchUpItemsCount, {
+                    count: formatNumber(unifiedCatchUp.length, lang),
+                  })}
+                </span>
+              </div>
+
+              {/* Smart Next-Step Recommendation (always highlights the smallest quick-win chunk!) */}
+              {smallestCatchUp && (
+                <div className={`planner-catchup-suggestion ${anyTrackFinishedToday ? 'celebrate' : ''}`}>
+                  <div className="planner-catchup-suggestion-text">
+                    <strong>
+                      {anyTrackFinishedToday
+                        ? t.planner.catchUpFinishedTodayTitle
+                        : t.planner.catchUpSmallestTitle}
+                    </strong>
+                    <span>
+                      {formatTemplate(t.planner.catchUpSmallestDesc, {
+                        track: smallestCatchUp.trackTitle,
+                        kind: t.planner.kinds[smallestCatchUp.trackKind],
+                        from: formatNumber(smallestCatchUp.segment.startPage, lang),
+                        to: formatNumber(smallestCatchUp.segment.endPage, lang),
+                        pages: formatNumber(smallestCatchUp.pageCount, lang),
+                      })}
+                    </span>
+                  </div>
+                  <div className="planner-catchup-suggestion-actions">
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      onClick={() => onOpenPageInMushaf(smallestCatchUp.segment.startPage)}
+                    >
+                      <BookOpen size={13} />
+                      <span>{t.planner.openInMushafBtn}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="mini-btn active"
+                      onClick={() => {
+                        const src = tracks.find((x) => x.id === smallestCatchUp.trackId);
+                        if (!src) return;
+                        const updated = completeBacklogSegment(
+                          src,
+                          smallestCatchUp.segment.id,
+                          undefined,
+                          todayKey,
+                        );
+                        onSaveTrack(updated);
+                        onToast(
+                          formatTemplate(t.planner.loggedToast, {
+                            pages: formatNumber(smallestCatchUp.pageCount, lang),
+                          }),
+                        );
+                      }}
+                    >
+                      <Check size={13} />
+                      <span>{t.planner.backlogCompleteBtn}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Full list of outstanding Catch-Up portions across all plans */}
+              <div className="planner-catchup-list">
+                {unifiedCatchUp.map((item) => {
+                  const src = tracks.find((x) => x.id === item.trackId);
+                  return (
+                    <div key={`${item.trackId}-${item.segment.id}`} className="planner-catchup-row">
+                      <div className="planner-catchup-row-info">
+                        <span
+                          className="planner-kind-pill"
+                          style={{
+                            color: item.trackColor,
+                            borderColor: item.trackColor,
+                            backgroundColor: `${item.trackColor}18`,
+                          }}
+                        >
+                          {t.planner.kinds[item.trackKind]}
+                        </span>
+                        <strong>{item.trackTitle}</strong>
+                        <span className="meta-pill gold">
+                          {item.segment.startPage === item.segment.endPage
+                            ? formatTemplate(t.planner.singlePage, {
+                                page: formatNumber(item.segment.startPage, lang),
+                              })
+                            : formatTemplate(t.planner.pagesSpan, {
+                                from: formatNumber(item.segment.startPage, lang),
+                                to: formatNumber(item.segment.endPage, lang),
+                              })}{' '}
+                          ({formatNumber(item.pageCount, lang)})
+                        </span>
+                      </div>
+
+                      <div className="planner-backlog-chip-actions">
+                        <button
+                          type="button"
+                          className="tiny-icon-btn"
+                          title={t.planner.openInMushafBtn}
+                          onClick={() => onOpenPageInMushaf(item.segment.startPage)}
+                        >
+                          <BookOpen size={13} />
+                        </button>
+                        {src && item.pageCount > 2 && (
+                          <button
+                            type="button"
+                            className="mini-btn"
+                            onClick={() => {
+                              const updated = completeBacklogSegment(src, item.segment.id, 2, todayKey);
+                              onSaveTrack(updated);
+                              onToast(
+                                formatTemplate(t.planner.loggedToast, {
+                                  pages: formatNumber(2, lang),
+                                }),
+                              );
+                            }}
+                          >
+                            {formatTemplate(t.planner.backlogChipBtn, {
+                              pages: formatNumber(2, lang),
+                            })}
+                          </button>
+                        )}
+                        {src && (
+                          <button
+                            type="button"
+                            className="mini-btn active"
+                            onClick={() => {
+                              const updated = completeBacklogSegment(
+                                src,
+                                item.segment.id,
+                                undefined,
+                                todayKey,
+                              );
+                              onSaveTrack(updated);
+                              onToast(
+                                formatTemplate(t.planner.loggedToast, {
+                                  pages: formatNumber(item.pageCount, lang),
+                                }),
+                              );
+                            }}
+                          >
+                            <Check size={12} />
+                            <span>{t.planner.backlogCompleteBtn}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {trackAnalyses.map(({ track, analysis }) => {
             const strategies =
               analysis.status === 'behind' ? buildRecoveryStrategies(track, todayKey) : [];
@@ -755,18 +967,33 @@ export function PlannerView({
                       </button>
 
                       {analysis.todayRemainingPages > 0 && (
-                        <button
-                          type="button"
-                          className="icon-btn primary"
-                          onClick={() => handleLog(track, analysis.todayRemainingPages)}
-                        >
-                          <Check size={14} />
-                          <span>
-                            {formatTemplate(t.planner.completeTodayBtn, {
-                              pages: formatNumber(analysis.todayRemainingPages, lang),
-                            })}
-                          </span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            className="icon-btn primary"
+                            onClick={() => handleLog(track, analysis.todayRemainingPages)}
+                          >
+                            <Check size={14} />
+                            <span>
+                              {formatTemplate(t.planner.completeTodayBtn, {
+                                pages: formatNumber(analysis.todayRemainingPages, lang),
+                              })}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="mini-btn"
+                            title={t.planner.parkRemainderBtn}
+                            onClick={() => {
+                              const updated = parkTodayRemainderToCatchUp(track, todayKey);
+                              onSaveTrack(updated);
+                              onToast(t.planner.strategyAppliedToast);
+                            }}
+                          >
+                            <FolderOutput size={13} />
+                            <span>{t.planner.parkRemainderBtn}</span>
+                          </button>
+                        </>
                       )}
 
                       <div className="planner-custom-log">
@@ -1046,7 +1273,7 @@ export function PlannerView({
               <div className="form-field">
                 <label className="field-label">{t.planner.fieldKind}</label>
                 <div className="planner-chip-row">
-                  {(['tilawah', 'hifz', 'murajaah', 'catchup'] as PlannerTrackKind[]).map((k) => (
+                  {(['tilawah', 'hifz', 'murajaah'] as PlannerTrackKind[]).map((k) => (
                     <button
                       key={k}
                       type="button"
@@ -1075,11 +1302,11 @@ export function PlannerView({
                 </div>
               </div>
 
-              {/* Quran Scope */}
+              {/* Quran Scope (Whole | Juz | Hizb | Surah | Pages) */}
               <div className="form-field">
                 <label className="field-label">{t.planner.fieldScope}</label>
                 <div className="planner-chip-row">
-                  {(['whole', 'juz', 'surah', 'pages'] as ScopePreset[]).map((sc) => (
+                  {(['whole', 'juz', 'hizb', 'surah', 'pages'] as ScopePreset[]).map((sc) => (
                     <button
                       key={sc}
                       type="button"
@@ -1090,12 +1317,45 @@ export function PlannerView({
                         ? t.planner.scopeWhole
                         : sc === 'juz'
                           ? t.planner.scopeJuz
-                          : sc === 'surah'
-                            ? t.planner.scopeSurah
-                            : t.planner.scopePages}
+                          : sc === 'hizb'
+                            ? t.planner.scopeHizb
+                            : sc === 'surah'
+                              ? t.planner.scopeSurah
+                              : t.planner.scopePages}
                     </button>
                   ))}
                 </div>
+
+                {draft.scope === 'hizb' && (
+                  <div className="planner-range-pair">
+                    <select
+                      className="select-full"
+                      value={draft.hizbFrom}
+                      onChange={(e) =>
+                        setDraft((p) => ({ ...p, hizbFrom: Number(e.target.value) }))
+                      }
+                    >
+                      {Array.from({ length: 60 }, (_, i) => i + 1).map((h) => (
+                        <option key={h} value={h}>
+                          {t.search.from}:{' '}
+                          {formatTemplate(t.verse.hizb, { hizb: formatNumber(h, lang) })}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      className="select-full"
+                      value={draft.hizbTo}
+                      onChange={(e) => setDraft((p) => ({ ...p, hizbTo: Number(e.target.value) }))}
+                    >
+                      {Array.from({ length: 60 }, (_, i) => i + 1).map((h) => (
+                        <option key={h} value={h}>
+                          {t.search.to}:{' '}
+                          {formatTemplate(t.verse.hizb, { hizb: formatNumber(h, lang) })}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 {draft.scope === 'juz' && (
                   <div className="planner-range-pair">
