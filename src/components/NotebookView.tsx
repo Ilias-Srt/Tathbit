@@ -13,8 +13,10 @@ import {
   GraduationCap,
   Highlighter,
   Languages,
+  Maximize2,
   Plus,
   Printer,
+  SlidersHorizontal,
   StickyNote,
   Trash2,
 } from 'lucide-react';
@@ -106,6 +108,7 @@ export function NotebookView({
 }: NotebookViewProps) {
   const [filters, setFilters] = useState<NotebookFilterState>(EMPTY_NOTEBOOK_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
   const [surahSearch, setSurahSearch] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(60);
 
@@ -849,7 +852,34 @@ export function NotebookView({
         </div>
       </div>
 
-      {/* Category / Subgroup Header Card */}
+      {/* 1-Click Focus Mode Bar (hides category settings, filters & checkboxes for clean drilling) */}
+      {focusMode ? (
+        <div className="mushaf-focus-bar no-print">
+          <button type="button" className="mini-btn" onClick={() => setFocusMode(false)}>
+            <SlidersHorizontal size={14} />
+            <span>{t.mushaf.exitFocusBtn}</span>
+          </button>
+
+          <span className="mushaf-focus-label">
+            {currentTitle}
+            {activeSubgroup ? ` › ${activeSubgroup.name}` : ''}
+          </span>
+
+          {studyMode.enabled && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <button type="button" className="mini-btn" onClick={handleRevealAll}>
+                <Eye size={13} />
+                <span>{t.study.revealAll}</span>
+              </button>
+              <button type="button" className="mini-btn" onClick={handleHideAll}>
+                <EyeOff size={13} />
+                <span>{t.study.hideAll}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+      /* Category / Subgroup Header Card */
       <div
         className="notebook-top-card no-print"
         style={
@@ -910,6 +940,16 @@ export function NotebookView({
             >
               <Printer size={15} />
               <span>{t.notebook.printBtn}</span>
+            </button>
+
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setFocusMode(true)}
+              title={t.mushaf.focusModeBtn}
+            >
+              <Maximize2 size={15} />
+              <span>{t.mushaf.focusModeBtn}</span>
             </button>
           </div>
         </div>
@@ -1179,9 +1219,10 @@ export function NotebookView({
           </div>
         )}
       </div>
+      )}
 
-      {/* === Refined Study Mode Panel === */}
-      {studyMode.enabled && (
+      {/* === Refined Study Mode Panel (hidden in Focus Mode; quick Reveal/Hide lives in the Focus bar!) === */}
+      {!focusMode && studyMode.enabled && (
         <div className="study-mode-panel no-print">
           <div className="study-mode-top">
             <div className="study-mode-title">
@@ -1256,15 +1297,17 @@ export function NotebookView({
         </div>
       )}
 
-      <div className="results-header-bar no-print">
-        <div className="results-stats">
-          {formatTemplate(t.notebook.filterSummary, {
-            shown: formatNumber(visibleEntries.length, lang),
-            total: formatNumber(baseScopedEntries.length, lang),
-          })}
+      {!focusMode && (
+        <div className="results-header-bar no-print">
+          <div className="results-stats">
+            {formatTemplate(t.notebook.filterSummary, {
+              shown: formatNumber(visibleEntries.length, lang),
+              total: formatNumber(baseScopedEntries.length, lang),
+            })}
+          </div>
+          <div className="results-order-badge">{t.search.canonicalOrder}</div>
         </div>
-        <div className="results-order-badge">{t.search.canonicalOrder}</div>
-      </div>
+      )}
 
       {visibleEntries.length === 0 ? (
         <div className="state-card no-print">

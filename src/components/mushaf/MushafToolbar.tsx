@@ -1,8 +1,6 @@
 import { useRef, useState } from 'react';
 import {
   BookOpen,
-  ChevronDown,
-  ChevronUp,
   Eye,
   EyeOff,
   FileImage,
@@ -23,9 +21,9 @@ import type {
 } from '../../types/quran';
 import type { TranslationDict } from '../../i18n/en';
 import type { MushafEditionOption } from '../../mushaf/mushafAssets';
+import type { HifzRule } from './hifzState';
 import { formatNumber } from '../../i18n';
 
-export type HifzPresetId = 'all' | 'openings' | 'endings' | 'marked';
 export type MushafFontOverride =
   | 'default'
   | 'moroccan-muhammadi'
@@ -48,6 +46,7 @@ interface MushafToolbarProps {
   markerColor: MushafMarkerColor;
   markScope: 'word' | 'verse';
   hifzScope: 'word' | 'verse';
+  activeHifzRule: HifzRule;
   showNotebookIndicators: boolean;
   stylePreset: MushafStylePreset;
   showPageFrame: boolean;
@@ -67,11 +66,7 @@ interface MushafToolbarProps {
   onChangeMarkScope: (scope: 'word' | 'verse') => void;
   onChangeHifzScope: (scope: 'word' | 'verse') => void;
   onClearPageMarks: () => void;
-  onApplyHifzPreset: (preset: HifzPresetId) => void;
-  onRevealNextWord: () => void;
-  onRevealNextVerse: () => void;
-  onRevealAll: () => void;
-  onHideAllAgain: () => void;
+  onSelectHifzRule: (rule: Exclude<HifzRule, 'none'>) => void;
   onToggleNotebookIndicators: (v: boolean) => void;
   onChangeStylePreset: (preset: MushafStylePreset) => void;
   onTogglePageFrame: (v: boolean) => void;
@@ -90,6 +85,7 @@ export function MushafToolbar({
   markerColor,
   markScope,
   hifzScope,
+  activeHifzRule,
   showNotebookIndicators,
   stylePreset,
   showPageFrame,
@@ -109,11 +105,7 @@ export function MushafToolbar({
   onChangeMarkScope,
   onChangeHifzScope,
   onClearPageMarks,
-  onApplyHifzPreset,
-  onRevealNextWord,
-  onRevealNextVerse,
-  onRevealAll,
-  onHideAllAgain,
+  onSelectHifzRule,
   onToggleNotebookIndicators,
   onChangeStylePreset,
   onTogglePageFrame,
@@ -125,16 +117,14 @@ export function MushafToolbar({
   onImportCustomFiles,
   onClearCustomImages,
 }: MushafToolbarProps) {
-  const [collapsed, setCollapsed] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
   const activeEditionObj = editions.find((e) => e.id === selectedEdition) ?? null;
 
   return (
     <div className="mushaf-toolbar-card no-print">
       <div className="mushaf-toolbar-top">
-        {/* 3 Quick Tool Modes: Read | Mark | Hide/Hifz */}
+        {/* 3 Clean Tool Modes: Read | Mark | Hifz */}
         <div className="mushaf-tool-modes" role="tablist" aria-label={t.mushaf.toolbarLabel}>
           <button
             type="button"
@@ -152,10 +142,7 @@ export function MushafToolbar({
             role="tab"
             aria-selected={toolMode === 'mark'}
             className={`pill-btn ${toolMode === 'mark' ? 'active' : ''}`}
-            onClick={() => {
-              onChangeToolMode('mark');
-              setCollapsed(false);
-            }}
+            onClick={() => onChangeToolMode('mark')}
           >
             <Highlighter size={14} />
             <span>{t.mushaf.toolMark}</span>
@@ -166,21 +153,18 @@ export function MushafToolbar({
             role="tab"
             aria-selected={toolMode === 'hifz'}
             className={`pill-btn ${toolMode === 'hifz' ? 'active' : ''}`}
-            onClick={() => {
-              onChangeToolMode('hifz');
-              setCollapsed(false);
-            }}
+            onClick={() => onChangeToolMode('hifz')}
           >
             <EyeOff size={14} />
             <span>{t.mushaf.toolHifz}</span>
           </button>
         </div>
 
-        {/* Right quick controls: Edition selector (in Page mode), Options, Collapse */}
+        {/* Single Options Button (all secondary Mushaf settings neatly tucked inside!) */}
         <div className="mushaf-toolbar-right">
-          {viewMode === 'mushaf_page' && editions.length > 0 && (
+          {viewMode === 'mushaf_page' && editions.length > 1 && (
             <select
-              className="mushaf-edition-select"
+              className="mushaf-edition-select compact-edition"
               aria-label={t.mushaf.editionLabel}
               value={selectedEdition ?? editions[0].id}
               onChange={(e) => onChangeEdition(e.target.value as MushafPageEditionId)}
@@ -193,299 +177,309 @@ export function MushafToolbar({
             </select>
           )}
 
-          {viewMode === 'mushaf_page' && activeEditionObj?.supportsTajweedToggle && (
-            <button
-              type="button"
-              className={`pill-btn ${tajweedColorsOn ? 'active' : ''}`}
-              onClick={() => onToggleTajweedColors(!tajweedColorsOn)}
-            >
-              <Sparkles size={13} />
-              <span>{t.mushaf.tajweedColors}</span>
-            </button>
-          )}
-
-          {viewMode === 'mushaf_page' && (
-            <button
-              type="button"
-              className={`pill-btn ${paperModeOn ? 'active' : ''}`}
-              onClick={() => onTogglePaperMode(!paperModeOn)}
-              title={t.mushaf.paperModeHint}
-            >
-              <FileImage size={13} />
-              <span>{t.mushaf.paperMode}</span>
-            </button>
-          )}
-
           <button
             type="button"
             className={`mini-btn ${optionsOpen ? 'active' : ''}`}
-            onClick={() => {
-              setOptionsOpen((v) => !v);
-              setCollapsed(false);
-            }}
+            onClick={() => setOptionsOpen((v) => !v)}
           >
             <SlidersHorizontal size={14} />
             <span>{t.mushaf.optionsBtn}</span>
           </button>
-
-          <button
-            type="button"
-            className="mini-btn"
-            aria-label={collapsed ? t.mushaf.expandToolbar : t.mushaf.collapseToolbar}
-            onClick={() => setCollapsed((v) => !v)}
-          >
-            {collapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
-          </button>
         </div>
       </div>
 
-      {!collapsed && (
-        <>
-          {/* Contextual Row for MARK Mode */}
-          {toolMode === 'mark' && (
-            <div className="mushaf-subbar">
-              <div className="mushaf-swatch-group">
-                <span className="group-label">{t.mushaf.markerColorLabel}</span>
-                {MARKER_COLOR_SWATCHES.map((sw) => (
-                  <button
-                    key={sw.id}
-                    type="button"
-                    className={`mushaf-color-dot ${markerColor === sw.id ? 'active' : ''}`}
-                    style={{ backgroundColor: sw.hex }}
-                    aria-label={sw.id}
-                    onClick={() => onChangeMarkerColor(sw.id)}
-                  />
-                ))}
+      {/* Contextual Row ONLY in MARK Mode */}
+      {toolMode === 'mark' && (
+        <div className="mushaf-subbar">
+          <div className="mushaf-swatch-group">
+            {MARKER_COLOR_SWATCHES.map((sw) => (
+              <button
+                key={sw.id}
+                type="button"
+                className={`mushaf-color-dot ${markerColor === sw.id ? 'active' : ''}`}
+                style={{ backgroundColor: sw.hex }}
+                aria-label={sw.id}
+                onClick={() => onChangeMarkerColor(sw.id)}
+              />
+            ))}
+          </div>
+
+          <div className="mushaf-inline-group">
+            {supportsWordInteraction && (
+              <>
+                <button
+                  type="button"
+                  className={`pill-btn ${markScope === 'word' ? 'active' : ''}`}
+                  onClick={() => onChangeMarkScope('word')}
+                >
+                  {t.mushaf.tapWord}
+                </button>
+                <button
+                  type="button"
+                  className={`pill-btn ${markScope === 'verse' ? 'active' : ''}`}
+                  onClick={() => onChangeMarkScope('verse')}
+                >
+                  {t.mushaf.tapVerse}
+                </button>
+              </>
+            )}
+
+            <button type="button" className="mini-btn danger-hover" onClick={onClearPageMarks}>
+              <Trash2 size={13} />
+              <span>{t.mushaf.clearPageMarks}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Contextual Preset Row ONLY in HIFZ Mode (Action buttons live cleanly in the slim bottom Hifz Dock!) */}
+      {toolMode === 'hifz' && (
+        <div className="mushaf-subbar">
+          <div className="mushaf-inline-group">
+            <span className="group-label">{t.mushaf.presetsLabel}</span>
+            <button
+              type="button"
+              className={`pill-btn ${activeHifzRule === 'all' ? 'active' : ''}`}
+              onClick={() => onSelectHifzRule('all')}
+            >
+              {t.mushaf.presetHideAll}
+            </button>
+            {supportsWordInteraction && (
+              <>
+                <button
+                  type="button"
+                  className={`pill-btn ${activeHifzRule === 'endings' ? 'active' : ''}`}
+                  onClick={() => onSelectHifzRule('endings')}
+                >
+                  {t.mushaf.presetEndings}
+                </button>
+                <button
+                  type="button"
+                  className={`pill-btn ${activeHifzRule === 'marked' ? 'active' : ''}`}
+                  onClick={() => onSelectHifzRule('marked')}
+                >
+                  {t.mushaf.presetMarked}
+                </button>
+                <button
+                  type="button"
+                  className={`pill-btn ${activeHifzRule === 'openings' ? 'active' : ''}`}
+                  onClick={() => onSelectHifzRule('openings')}
+                >
+                  {t.mushaf.presetOpenings}
+                </button>
+              </>
+            )}
+          </div>
+
+          {supportsWordInteraction && (
+            <div className="mushaf-inline-group">
+              <span className="group-label">{t.mushaf.tapLabel}</span>
+              <button
+                type="button"
+                className={`pill-btn ${hifzScope === 'word' ? 'active' : ''}`}
+                onClick={() => onChangeHifzScope('word')}
+              >
+                {t.mushaf.tapWord}
+              </button>
+              <button
+                type="button"
+                className={`pill-btn ${hifzScope === 'verse' ? 'active' : ''}`}
+                onClick={() => onChangeHifzScope('verse')}
+              >
+                {t.mushaf.tapVerse}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Collapsible Secondary Settings Drawer */}
+      {optionsOpen && (
+        <div className="mushaf-options-drawer">
+          <label className="toggle-chip">
+            <input
+              type="checkbox"
+              checked={showNotebookIndicators}
+              onChange={(e) => onToggleNotebookIndicators(e.target.checked)}
+            />
+            <span>{t.mushaf.showNotebookIndicators}</span>
+          </label>
+
+          {viewMode === 'continuous' && (
+            <>
+              <div className="mushaf-inline-group">
+                <span className="group-label">{t.mushaf.styleLabel}</span>
+                <button
+                  type="button"
+                  className={`pill-btn ${stylePreset === 'madani' ? 'active' : ''}`}
+                  onClick={() => onChangeStylePreset('madani')}
+                >
+                  {t.mushaf.styleMadani}
+                </button>
+                <button
+                  type="button"
+                  className={`pill-btn ${stylePreset === 'maghribi' ? 'active' : ''}`}
+                  onClick={() => onChangeStylePreset('maghribi')}
+                >
+                  {t.mushaf.styleMaghribi}
+                </button>
               </div>
 
-              {supportsWordInteraction && (
-                <div className="mushaf-inline-group">
-                  <button
-                    type="button"
-                    className={`pill-btn ${markScope === 'word' ? 'active' : ''}`}
-                    onClick={() => onChangeMarkScope('word')}
-                  >
-                    {t.mushaf.tapWord}
-                  </button>
-                  <button
-                    type="button"
-                    className={`pill-btn ${markScope === 'verse' ? 'active' : ''}`}
-                    onClick={() => onChangeMarkScope('verse')}
-                  >
-                    {t.mushaf.tapVerse}
-                  </button>
-                </div>
+              <label className="toggle-chip">
+                <input
+                  type="checkbox"
+                  checked={showPageFrame}
+                  onChange={(e) => onTogglePageFrame(e.target.checked)}
+                />
+                <span>{t.mushaf.pageFrameToggle}</span>
+              </label>
+
+              <div className="mushaf-inline-group">
+                <span className="group-label">{t.mushaf.fontLabel}</span>
+                <select
+                  className="mushaf-edition-select"
+                  value={fontOverride}
+                  onChange={(e) => onChangeFontOverride(e.target.value as MushafFontOverride)}
+                >
+                  <option value="default">{t.mushaf.fontDefault}</option>
+                  <option value="moroccan-muhammadi">Moroccan Mushaf Al-Muhammadi (Maghribi)</option>
+                  <option value="kfgqpc-warsh">KFGQPC Warsh</option>
+                  <option value="kfgqpc-hafs">KFGQPC Hafs</option>
+                  <option value="amiri-quran">Amiri Quran</option>
+                  <option value="scheherazade-new">Scheherazade New</option>
+                </select>
+              </div>
+            </>
+          )}
+
+          {viewMode === 'mushaf_page' && (
+            <>
+              {activeEditionObj?.supportsTajweedToggle && (
+                <button
+                  type="button"
+                  className={`pill-btn ${tajweedColorsOn ? 'active' : ''}`}
+                  onClick={() => onToggleTajweedColors(!tajweedColorsOn)}
+                >
+                  <Sparkles size={13} />
+                  <span>{t.mushaf.tajweedColors}</span>
+                </button>
               )}
 
               <button
                 type="button"
-                className="mini-btn danger-hover"
-                onClick={onClearPageMarks}
+                className={`pill-btn ${paperModeOn ? 'active' : ''}`}
+                onClick={() => onTogglePaperMode(!paperModeOn)}
+                title={t.mushaf.paperModeHint}
               >
-                <Trash2 size={13} />
-                <span>{t.mushaf.clearPageMarks}</span>
+                <FileImage size={13} />
+                <span>{t.mushaf.paperMode}</span>
               </button>
-            </div>
-          )}
 
-          {/* Contextual Row for HIDE / HIFZ Mode */}
-          {toolMode === 'hifz' && (
-            <div className="mushaf-subbar mushaf-hifz-bar">
-              {supportsWordInteraction && (
-                <div className="mushaf-inline-group">
-                  <span className="group-label">{t.mushaf.tapLabel}</span>
-                  <button
-                    type="button"
-                    className={`pill-btn ${hifzScope === 'word' ? 'active' : ''}`}
-                    onClick={() => onChangeHifzScope('word')}
-                  >
-                    {t.mushaf.tapWord}
-                  </button>
-                  <button
-                    type="button"
-                    className={`pill-btn ${hifzScope === 'verse' ? 'active' : ''}`}
-                    onClick={() => onChangeHifzScope('verse')}
-                  >
-                    {t.mushaf.tapVerse}
-                  </button>
-                </div>
-              )}
-
-              <div className="mushaf-inline-group">
-                <span className="group-label">{t.mushaf.presetsLabel}</span>
-                <button
-                  type="button"
-                  className="mini-btn"
-                  onClick={() => onApplyHifzPreset('all')}
-                >
-                  {t.mushaf.presetHideAll}
-                </button>
-                {supportsWordInteraction && (
-                  <>
-                    <button
-                      type="button"
-                      className="mini-btn"
-                      onClick={() => onApplyHifzPreset('openings')}
-                    >
-                      {t.mushaf.presetOpenings}
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-btn"
-                      onClick={() => onApplyHifzPreset('endings')}
-                    >
-                      {t.mushaf.presetEndings}
-                    </button>
-                    <button
-                      type="button"
-                      className="mini-btn"
-                      onClick={() => onApplyHifzPreset('marked')}
-                    >
-                      {t.mushaf.presetMarked}
-                    </button>
-                  </>
-                )}
-              </div>
-
-              <div className="mushaf-inline-group">
-                {supportsWordInteraction && (
-                  <button type="button" className="pill-btn" onClick={onRevealNextWord}>
-                    <Eye size={13} />
-                    <span>{t.mushaf.revealNextWord}</span>
-                  </button>
-                )}
-                <button type="button" className="pill-btn" onClick={onRevealNextVerse}>
-                  <Eye size={13} />
-                  <span>{t.mushaf.revealNextVerse}</span>
-                </button>
-                <button type="button" className="mini-btn" onClick={onRevealAll}>
-                  {t.mushaf.revealAll}
-                </button>
-                <button type="button" className="mini-btn" onClick={onHideAllAgain}>
-                  {t.mushaf.hideAllAgain}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Expandable Mushaf Style, Notebook Indicators & Local Custom Pack Options */}
-          {optionsOpen && (
-            <div className="mushaf-options-drawer">
               <label className="toggle-chip">
                 <input
                   type="checkbox"
-                  checked={showNotebookIndicators}
-                  onChange={(e) => onToggleNotebookIndicators(e.target.checked)}
+                  checked={pageContinuousScroll}
+                  onChange={(e) => onTogglePageContinuousScroll(e.target.checked)}
                 />
-                <span>{t.mushaf.showNotebookIndicators}</span>
+                <Layers size={13} />
+                <span>{t.mushaf.pageContinuousScroll}</span>
               </label>
 
-              {viewMode === 'continuous' && (
-                <>
-                  <div className="mushaf-inline-group">
-                    <span className="group-label">{t.mushaf.styleLabel}</span>
+              <div className="mushaf-custom-pack-box">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  accept=".zip,image/jpeg,image/png,image/webp,image/svg+xml"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files.length > 0) {
+                      onImportCustomFiles(e.target.files);
+                      e.target.value = '';
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Upload size={13} />
+                  <span>{t.mushaf.importCustomPackBtn}</span>
+                </button>
+                {customImageCount > 0 && (
+                  <>
+                    <span className="meta-pill">
+                      {formatNumber(customImageCount, lang)} / {formatNumber(604, lang)}
+                    </span>
                     <button
                       type="button"
-                      className={`pill-btn ${stylePreset === 'madani' ? 'active' : ''}`}
-                      onClick={() => onChangeStylePreset('madani')}
+                      className="mini-btn danger-hover"
+                      onClick={onClearCustomImages}
                     >
-                      {t.mushaf.styleMadani}
+                      <Trash2 size={13} />
+                      <span>{t.mushaf.clearCustomPackBtn}</span>
                     </button>
-                    <button
-                      type="button"
-                      className={`pill-btn ${stylePreset === 'maghribi' ? 'active' : ''}`}
-                      onClick={() => onChangeStylePreset('maghribi')}
-                    >
-                      {t.mushaf.styleMaghribi}
-                    </button>
-                  </div>
-
-                  <label className="toggle-chip">
-                    <input
-                      type="checkbox"
-                      checked={showPageFrame}
-                      onChange={(e) => onTogglePageFrame(e.target.checked)}
-                    />
-                    <span>{t.mushaf.pageFrameToggle}</span>
-                  </label>
-
-                  <div className="mushaf-inline-group">
-                    <span className="group-label">{t.mushaf.fontLabel}</span>
-                    <select
-                      className="mushaf-edition-select"
-                      value={fontOverride}
-                      onChange={(e) => onChangeFontOverride(e.target.value as MushafFontOverride)}
-                    >
-                      <option value="default">{t.mushaf.fontDefault}</option>
-                      <option value="moroccan-muhammadi">Moroccan Mushaf Al-Muhammadi (Maghribi)</option>
-                      <option value="kfgqpc-warsh">KFGQPC Warsh</option>
-                      <option value="kfgqpc-hafs">KFGQPC Hafs</option>
-                      <option value="amiri-quran">Amiri Quran</option>
-                      <option value="scheherazade-new">Scheherazade New</option>
-                    </select>
-                  </div>
-                </>
-              )}
-
-              {viewMode === 'mushaf_page' && (
-                <>
-                  <label className="toggle-chip">
-                    <input
-                      type="checkbox"
-                      checked={pageContinuousScroll}
-                      onChange={(e) => onTogglePageContinuousScroll(e.target.checked)}
-                    />
-                    <Layers size={13} />
-                    <span>{t.mushaf.pageContinuousScroll}</span>
-                  </label>
-
-                  <div className="mushaf-custom-pack-box">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      multiple
-                      accept=".zip,image/jpeg,image/png,image/webp,image/svg+xml"
-                      style={{ display: 'none' }}
-                      onChange={(e) => {
-                        if (e.target.files && e.target.files.length > 0) {
-                          onImportCustomFiles(e.target.files);
-                          e.target.value = '';
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="mini-btn"
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      <Upload size={13} />
-                      <span>{t.mushaf.importCustomPackBtn}</span>
-                    </button>
-                    {customImageCount > 0 && (
-                      <>
-                        <span className="meta-pill">
-                          {formatNumber(customImageCount, lang)} / {formatNumber(604, lang)}
-                        </span>
-                        <button
-                          type="button"
-                          className="mini-btn danger-hover"
-                          onClick={onClearCustomImages}
-                        >
-                          <Trash2 size={13} />
-                          <span>{t.mushaf.clearCustomPackBtn}</span>
-                        </button>
-                      </>
-                    )}
-                    {customImportStatus && (
-                      <span className="mushaf-import-status">{customImportStatus}</span>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
+                  </>
+                )}
+                {customImportStatus && (
+                  <span className="mushaf-import-status">{customImportStatus}</span>
+                )}
+              </div>
+            </>
           )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Slim bottom Hifz Recitation Dock — stays cleanly reachable even in Focus Mode
+ * with ONLY the 4 essential buttons: + Opening | + Word | + Verse | Show/Hide All.
+ */
+interface MushafHifzDockProps {
+  supportsWordInteraction: boolean;
+  isCurrentlyHiding: boolean;
+  t: TranslationDict;
+  onRevealNextOpening: () => void;
+  onRevealNextWord: () => void;
+  onRevealNextVerse: () => void;
+  onToggleHideShowAll: () => void;
+}
+
+export function MushafHifzDock({
+  supportsWordInteraction,
+  isCurrentlyHiding,
+  t,
+  onRevealNextOpening,
+  onRevealNextWord,
+  onRevealNextVerse,
+  onToggleHideShowAll,
+}: MushafHifzDockProps) {
+  return (
+    <div className="mushaf-hifz-dock no-print" role="toolbar" aria-label={t.mushaf.toolHifz}>
+      {supportsWordInteraction && (
+        <>
+          <button type="button" className="hifz-dock-btn" onClick={onRevealNextOpening}>
+            <span>{t.mushaf.revealNextOpening}</span>
+          </button>
+          <button type="button" className="hifz-dock-btn" onClick={onRevealNextWord}>
+            <span>{t.mushaf.revealNextWord}</span>
+          </button>
         </>
       )}
+      <button type="button" className="hifz-dock-btn" onClick={onRevealNextVerse}>
+        <span>{t.mushaf.revealNextVerse}</span>
+      </button>
+      <button
+        type="button"
+        className={`hifz-dock-btn ${isCurrentlyHiding ? 'primary' : 'accent-outline'}`}
+        onClick={onToggleHideShowAll}
+      >
+        {isCurrentlyHiding ? <Eye size={14} /> : <EyeOff size={14} />}
+        <span>{isCurrentlyHiding ? t.mushaf.revealAll : t.mushaf.hideAllAgain}</span>
+      </button>
     </div>
   );
 }

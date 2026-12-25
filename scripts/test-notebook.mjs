@@ -26,6 +26,13 @@ import {
   createEmptyTombstones,
   mergeSyncPayloads,
 } from '../src/sync/syncMerge.ts';
+import {
+  computeWordHidden,
+  createInitialHifzState,
+  revealNextOpeningInList,
+  revealNextVerseInList,
+  revealNextWordInList,
+} from '../src/components/mushaf/hifzState.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -569,5 +576,52 @@ const resolvedBismillahWarsh = resolveSavedEntryInDataset(savedHafs1_1, warsh, w
 assert.equal(resolvedBismillahWarsh.verses.length, 0);
 assert.equal(resolvedBismillahWarsh.text, hafs1_1.text, 'Bismillah must fall back to saved snapshot, not Warsh 1:1');
 console.log('  ✓ Cross-Riwaya saved verse full-span resolution verified (7:136–137, 2:1–2, 2:253–254 & 1:1 Bismillah)');
+
+// 16. Persistent cross-page Mushaf Hifz state + on-demand Next Opening / Next Word / Next Verse
+let hifz = { ...createInitialHifzState(), rule: 'all', lastActiveRule: 'all' };
+const page2And3Words = [
+  // Page 2, verse 2:2 (5 words)
+  { key: '2:2:0', verseKey: '2:2', orderInVerse: 0, totalInVerse: 5, isMarked: false },
+  { key: '2:2:1', verseKey: '2:2', orderInVerse: 1, totalInVerse: 5, isMarked: false },
+  { key: '2:2:2', verseKey: '2:2', orderInVerse: 2, totalInVerse: 5, isMarked: false },
+  { key: '2:2:3', verseKey: '2:2', orderInVerse: 3, totalInVerse: 5, isMarked: false },
+  { key: '2:2:4', verseKey: '2:2', orderInVerse: 4, totalInVerse: 5, isMarked: false },
+  // Page 3, verse 2:6 (4 words — on the NEXT page!)
+  { key: '2:6:0', verseKey: '2:6', orderInVerse: 0, totalInVerse: 4, isMarked: false },
+  { key: '2:6:1', verseKey: '2:6', orderInVerse: 1, totalInVerse: 4, isMarked: false },
+  { key: '2:6:2', verseKey: '2:6', orderInVerse: 2, totalInVerse: 4, isMarked: false },
+  { key: '2:6:3', verseKey: '2:6', orderInVerse: 3, totalInVerse: 4, isMarked: false },
+];
+// Both Page 2 AND newly loaded Page 3 must be automatically hidden under rule='all'
+for (const w of page2And3Words) {
+  assert.equal(
+    computeWordHidden(hifz, w.key, w.orderInVerse, w.totalInVerse, w.isMarked),
+    true,
+    `Expected ${w.key} to be hidden across pages under rule='all'`,
+  );
+}
+// Clicking "+ Opening" reveals ONLY the first 2 words of 2:2, leaving rest of 2:2 AND all of 2:6 hidden!
+hifz = revealNextOpeningInList(hifz, page2And3Words);
+assert.equal(computeWordHidden(hifz, '2:2:0', 0, 5, false), false, 'Opening word 0 of 2:2 must be revealed');
+assert.equal(computeWordHidden(hifz, '2:2:1', 1, 5, false), false, 'Opening word 1 of 2:2 must be revealed');
+assert.equal(computeWordHidden(hifz, '2:2:2', 2, 5, false), true, 'Rest of 2:2 must stay hidden');
+assert.equal(computeWordHidden(hifz, '2:6:0', 0, 4, false), true, 'Next verse opening (2:6) must NOT be spoiled!');
+
+// Clicking "+ Word" reveals word 2 of 2:2
+hifz = revealNextWordInList(hifz, page2And3Words);
+assert.equal(computeWordHidden(hifz, '2:2:2', 2, 5, false), false, '+ Word must reveal word 2 of 2:2');
+assert.equal(computeWordHidden(hifz, '2:2:3', 3, 5, false), true, 'Word 3 of 2:2 must stay hidden');
+
+// Clicking "+ Verse" reveals the remainder of 2:2 while keeping Page 3 (2:6) hidden!
+hifz = revealNextVerseInList(hifz, page2And3Words);
+assert.equal(computeWordHidden(hifz, '2:2:4', 4, 5, false), false, '+ Verse must reveal all of 2:2');
+assert.equal(computeWordHidden(hifz, '2:6:0', 0, 4, false), true, 'Page 3 verse 2:6 must STILL stay hidden!');
+
+// Clicking "+ Opening" again reveals ONLY the first 2 words of Page 3 (2:6)
+hifz = revealNextOpeningInList(hifz, page2And3Words);
+assert.equal(computeWordHidden(hifz, '2:6:0', 0, 4, false), false, 'Second + Opening reveals 2:6 word 0');
+assert.equal(computeWordHidden(hifz, '2:6:1', 1, 4, false), false, 'Second + Opening reveals 2:6 word 1');
+assert.equal(computeWordHidden(hifz, '2:6:2', 2, 4, false), true, '2:6 word 2 stays hidden');
+console.log('  ✓ Persistent cross-page Hifz hiding & on-demand +Opening/+Word/+Verse verified');
 
 console.log('\nALL TATHBIT TESTS PASSED SUCCESSFULLY!');

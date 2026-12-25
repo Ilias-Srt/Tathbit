@@ -1,12 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AlertCircle,
-  BookOpen,
-  ChevronLeft,
-  ChevronRight,
-  Loader2,
-  RefreshCw,
-} from 'lucide-react';
+import { AlertCircle, BookOpen, Loader2, RefreshCw } from 'lucide-react';
 import type {
   Language,
   MushafHighlightRecord,
@@ -18,7 +11,6 @@ import type {
 } from '../../types/quran';
 import type { TranslationDict } from '../../i18n/en';
 import type { AssignedCategoryBadge } from '../ResultCard';
-import type { HifzPresetId } from './MushafToolbar';
 import {
   ensureQcfPageFont,
   loadQcfPageData,
@@ -28,6 +20,15 @@ import {
   type QcfPageData,
   type QcfWordItem,
 } from '../../mushaf/mushafAssets';
+import {
+  computeSvgVerseHidden,
+  computeWordHidden,
+  revealNextOpeningInList,
+  revealNextVerseInList,
+  revealNextWordInList,
+  type OrderedHifzWord,
+  type PersistentHifzState,
+} from './hifzState';
 import { getCustomMushafPageImage } from '../../storage/db';
 import { formatNumber, formatTemplate } from '../../i18n';
 
@@ -49,6 +50,8 @@ interface MushafPageViewProps {
   markerColor: MushafMarkerColor;
   markScope: 'word' | 'verse';
   hifzScope: 'word' | 'verse';
+  hifzState: PersistentHifzState;
+  hifzActionCmd: { seq: number; kind: 'next-opening' | 'next-word' | 'next-verse' } | null;
   showNotebookIndicators: boolean;
   tajweedColorsOn: boolean;
   paperModeOn: boolean;
@@ -57,14 +60,10 @@ interface MushafPageViewProps {
   selectedVerseKey: string | null;
   assignedByVerseKey: Map<string, AssignedCategoryBadge[]>;
   highlightsByVerseKey: Map<string, MushafHighlightRecord>;
-  hifzCommand: {
-    seq: number;
-    kind: 'preset' | 'next-word' | 'next-verse' | 'reveal-all' | 'hide-all';
-    preset?: HifzPresetId;
-  } | null;
   clearMarksSeq: number;
   lang: Language;
   t: TranslationDict;
+  onUpdateHifzState: (updater: (prev: PersistentHifzState) => PersistentHifzState) => void;
   onChangePage: (page: number) => void;
   onSelectVerse: (verse: QuranVerse) => void;
   onToggleWordMark: (verse: QuranVerse, wordIndex: number, color: MushafMarkerColor) => void;
@@ -81,9 +80,7 @@ interface SinglePageCardProps {
   surahMap: Map<number, SurahMeta>;
   verseLookup: Map<string, QuranVerse>;
   toolMode: MushafToolMode;
-  markerColor: MushafMarkerColor;
-  markScope: 'word' | 'verse';
-  hifzScope: 'word' | 'verse';
+  hifzState: PersistentHifzState;
   showNotebookIndicators: boolean;
   tajweedColorsOn: boolean;
   paperModeOn: boolean;
@@ -91,8 +88,6 @@ interface SinglePageCardProps {
   selectedVerseKey: string | null;
   assignedByVerseKey: Map<string, AssignedCategoryBadge[]>;
   highlightsByVerseKey: Map<string, MushafHighlightRecord>;
-  hiddenWordKeys: Set<string>;
-  hiddenSvgVerses: Set<string>;
   lang: Language;
   t: TranslationDict;
   onReportQcfData?: (pageNum: number, data: QcfPageData) => void;
@@ -107,6 +102,7 @@ function SingleMushafPageCard({
   surahMap,
   verseLookup,
   toolMode,
+  hifzState,
   showNotebookIndicators,
   tajweedColorsOn,
   paperModeOn,
@@ -114,8 +110,6 @@ function SingleMushafPageCard({
   selectedVerseKey,
   assignedByVerseKey,
   highlightsByVerseKey,
-  hiddenWordKeys,
-  hiddenSvgVerses,
   lang,
   t,
   onReportQcfData,
@@ -201,7 +195,7 @@ function SingleMushafPageCard({
     onReportQcfData,
   ]);
 
-  // Apply dynamic interactive colors & Hifz covers onto inline SVG ayah polygons
+  // Apply dynamic interactive colors & persistent Hifz covers onto inline SVG ayah polygons
   useEffect(() => {
     const host = svgHostRef.current;
     if (!host || !svgMarkup) return;
@@ -213,8 +207,9 @@ function SingleMushafPageCard({
       const a = Number(poly.getAttribute('ayah'));
       if (!Number.isInteger(s) || !Number.isInteger(a)) return;
       const vk = `${s}:${a}`;
-      const isHidden = hiddenSvgVerses.has(vk);
       const hl = highlightsByVerseKey.get(vk);
+      const isMarked = Boolean(hl?.wholeVerseColor || Object.keys(hl?.wordColors ?? {}).length > 0);
+      const isHidden = computeSvgVerseHidden(hifzState, vk, isMarked);
       const badges = assignedByVerseKey.get(vk) ?? [];
       const isSelected = selectedVerseKey === vk;
 
@@ -255,7 +250,7 @@ function SingleMushafPageCard({
     });
   }, [
     svgMarkup,
-    hiddenSvgVerses,
+    hifzState,
     highlightsByVerseKey,
     assignedByVerseKey,
     selectedVerseKey,
@@ -264,7 +259,6 @@ function SingleMushafPageCard({
     isDarkTheme,
   ]);
 
-  // Page header metadata from active dataset
   const firstVerseOnPage = useMemo(() => {
     return activeDataset.verses.find((v) => v.page === pageNum) ?? null;
   }, [activeDataset, pageNum]);
@@ -332,11 +326,7 @@ function SingleMushafPageCard({
         <div className="mushaf-page-state error">
           <AlertCircle size={26} />
           <p>{error}</p>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => setReloadNonce((n) => n + 1)}
-          >
+          <button type="button" className="icon-btn" onClick={() => setReloadNonce((n) => n + 1)}>
             <RefreshCw size={14} />
             <span>{t.mushaf.retryBtn}</span>
           </button>
@@ -401,17 +391,26 @@ function SingleMushafPageCard({
                   const vk = `${w.surah}:${w.ayah}`;
                   const glyph = edition.kind === 'qcf-v1' ? w.codeV1 : w.codeV2;
                   const wk = `${vk}:${w.wordIndex}`;
-                  const isHidden = !w.isAyahEnd && hiddenWordKeys.has(wk);
+                  const allVerseWords = wordsByVerseKey.get(vk) ?? [];
                   const hl = highlightsByVerseKey.get(vk);
                   const wordColor = !w.isAyahEnd ? hl?.wordColors?.[w.wordIndex] : undefined;
                   const verseColor = hl?.wholeVerseColor;
+                  const isMarked = Boolean(verseColor || wordColor);
+                  const isHidden =
+                    !w.isAyahEnd &&
+                    computeWordHidden(
+                      hifzState,
+                      wk,
+                      w.wordIndex,
+                      Math.max(allVerseWords.length, w.wordIndex + 1),
+                      isMarked,
+                    );
                   const badges = assignedByVerseKey.get(vk) ?? [];
                   const nbColor =
                     showNotebookIndicators && badges.length > 0
                       ? badges[0].category.color
                       : undefined;
                   const isSelected = selectedVerseKey === vk;
-                  const allVerseWords = wordsByVerseKey.get(vk) ?? [];
 
                   return (
                     <span
@@ -421,11 +420,7 @@ function SingleMushafPageCard({
                       data-surah={w.surah}
                       data-ayah={w.ayah}
                       data-word-idx={w.wordIndex}
-                      title={
-                        verseLookup.has(vk)
-                          ? `${w.surah}:${w.ayah}`
-                          : undefined
-                      }
+                      title={verseLookup.has(vk) ? `${w.surah}:${w.ayah}` : undefined}
                       className={`qcf-word ${w.isAyahEnd ? 'is-ayah-end' : ''} ${
                         isHidden ? 'is-hidden' : ''
                       } ${isSelected ? 'is-selected' : ''} ${
@@ -471,6 +466,8 @@ export function MushafPageView({
   markerColor,
   markScope,
   hifzScope,
+  hifzState,
+  hifzActionCmd,
   showNotebookIndicators,
   tajweedColorsOn,
   paperModeOn,
@@ -479,10 +476,10 @@ export function MushafPageView({
   selectedVerseKey,
   assignedByVerseKey,
   highlightsByVerseKey,
-  hifzCommand,
   clearMarksSeq,
   lang,
   t,
+  onUpdateHifzState,
   onChangePage,
   onSelectVerse,
   onToggleWordMark,
@@ -491,10 +488,6 @@ export function MushafPageView({
   onSwitchToContinuous,
   onSwitchRiwaya,
 }: MushafPageViewProps) {
-  const [hiddenWordKeys, setHiddenWordKeys] = useState<Set<string>>(new Set());
-  const [lastPresetWords, setLastPresetWords] = useState<Set<string>>(new Set());
-  const [hiddenSvgVerses, setHiddenSvgVerses] = useState<Set<string>>(new Set());
-  const [lastPresetSvgVerses, setLastPresetSvgVerses] = useState<Set<string>>(new Set());
   const [scrollPagesEnd, setScrollPagesEnd] = useState<number>(() => Math.min(604, page + 2));
 
   const qcfDataByPageRef = useRef<Map<number, QcfPageData>>(new Map());
@@ -512,12 +505,10 @@ export function MushafPageView({
     [activeDataset],
   );
 
-  // Sync scroll range when user jumps to a new page
   useEffect(() => {
     setScrollPagesEnd(Math.min(604, page + 2));
   }, [page, pageContinuousScroll]);
 
-  // Infinite scroll when pageContinuousScroll is enabled
   useEffect(() => {
     if (!pageContinuousScroll) return;
     const el = scrollSentinelRef.current;
@@ -562,7 +553,6 @@ export function MushafPageView({
     qcfDataByPageRef.current.set(pNum, data);
   }, []);
 
-  // Verses on the current page (used for SVG presets & Clear Page Marks)
   const currentPageDatasetVerses = useMemo(
     () => activeDataset.verses.filter((v) => v.page === page),
     [activeDataset, page],
@@ -579,116 +569,64 @@ export function MushafPageView({
     if (keys.length > 0) onClearMarksForVerses(keys);
   }, [clearMarksSeq, page, currentPageDatasetVerses, onClearMarksForVerses]);
 
-  // Execute Hifz commands on current page
+  // Execute step-reveal actions (+ Opening / + Word / + Verse) on the active page
   useEffect(() => {
-    if (!hifzCommand || hifzCommand.seq === lastCmdSeqRef.current) return;
-    lastCmdSeqRef.current = hifzCommand.seq;
+    if (!hifzActionCmd || hifzActionCmd.seq === lastCmdSeqRef.current) return;
+    lastCmdSeqRef.current = hifzActionCmd.seq;
 
-    const isWordCapable = Boolean(edition?.supportsWordInteraction);
-
-    if (!isWordCapable) {
-      // SVG / verse-level Hifz mode
-      const pageVerseKeys = currentPageDatasetVerses.map((v) => `${v.surah}:${v.ayah}`);
-      if (hifzCommand.kind === 'reveal-all') {
-        setHiddenSvgVerses(new Set());
-      } else if (hifzCommand.kind === 'hide-all') {
-        const target =
-          lastPresetSvgVerses.size > 0 ? new Set(lastPresetSvgVerses) : new Set(pageVerseKeys);
-        setLastPresetSvgVerses(target);
-        setHiddenSvgVerses(target);
-      } else if (hifzCommand.kind === 'next-verse' || hifzCommand.kind === 'next-word') {
-        setHiddenSvgVerses((prev) => {
-          const next = pageVerseKeys.find((k) => prev.has(k));
-          if (!next) return prev;
-          const copy = new Set(prev);
-          copy.delete(next);
-          return copy;
+    if (!edition?.supportsWordInteraction) {
+      // SVG / verse-level step reveal
+      const pageKeys = currentPageDatasetVerses.map((v) => `${v.surah}:${v.ayah}`);
+      onUpdateHifzState((prev) => {
+        const firstHidden = pageKeys.find((vk) => {
+          const hl = highlightsByVerseKey.get(vk);
+          const isMarked = Boolean(hl?.wholeVerseColor || Object.keys(hl?.wordColors ?? {}).length > 0);
+          return computeSvgVerseHidden(prev, vk, isMarked);
         });
-      } else if (hifzCommand.kind === 'preset') {
-        const set = new Set(pageVerseKeys);
-        setLastPresetSvgVerses(set);
-        setHiddenSvgVerses(set);
-      }
+        if (!firstHidden) return prev;
+        const nextRev = new Set(prev.revealedOverrides);
+        const nextHid = new Set(prev.hiddenOverrides);
+        nextRev.add(firstHidden);
+        nextHid.delete(firstHidden);
+        return { ...prev, revealedOverrides: nextRev, hiddenOverrides: nextHid };
+      });
       return;
     }
 
     const qcf = qcfDataByPageRef.current.get(page);
     if (!qcf) return;
-    const playableWords = qcf.allWords.filter((w) => !w.isAyahEnd);
-    const wordOrder = playableWords.map((w) => ({
-      key: `${w.surah}:${w.ayah}:${w.wordIndex}`,
-      verseKey: `${w.surah}:${w.ayah}`,
-    }));
+    const playable = qcf.allWords.filter((w) => !w.isAyahEnd);
+    const countByVerse = new Map<string, number>();
+    for (const w of playable) {
+      const vk = `${w.surah}:${w.ayah}`;
+      countByVerse.set(vk, (countByVerse.get(vk) ?? 0) + 1);
+    }
+    const ordered: OrderedHifzWord[] = playable.map((w) => {
+      const vk = `${w.surah}:${w.ayah}`;
+      const hl = highlightsByVerseKey.get(vk);
+      return {
+        key: `${vk}:${w.wordIndex}`,
+        verseKey: vk,
+        orderInVerse: w.wordIndex,
+        totalInVerse: countByVerse.get(vk) ?? 1,
+        isMarked: Boolean(hl?.wholeVerseColor || hl?.wordColors?.[w.wordIndex]),
+      };
+    });
 
-    if (hifzCommand.kind === 'reveal-all') {
-      setHiddenWordKeys(new Set());
-    } else if (hifzCommand.kind === 'hide-all') {
-      const target =
-        lastPresetWords.size > 0
-          ? new Set(lastPresetWords)
-          : new Set(wordOrder.map((x) => x.key));
-      setLastPresetWords(target);
-      setHiddenWordKeys(target);
-    } else if (hifzCommand.kind === 'next-word') {
-      setHiddenWordKeys((prev) => {
-        const nextHidden = wordOrder.find((w) => prev.has(w.key));
-        if (!nextHidden) return prev;
-        const copy = new Set(prev);
-        copy.delete(nextHidden.key);
-        return copy;
-      });
-    } else if (hifzCommand.kind === 'next-verse') {
-      setHiddenWordKeys((prev) => {
-        const firstHidden = wordOrder.find((w) => prev.has(w.key));
-        if (!firstHidden) return prev;
-        const copy = new Set(prev);
-        for (const w of wordOrder) {
-          if (w.verseKey === firstHidden.verseKey) copy.delete(w.key);
-        }
-        return copy;
-      });
-    } else if (hifzCommand.kind === 'preset' && hifzCommand.preset) {
-      const byVerse = new Map<string, QcfWordItem[]>();
-      for (const w of playableWords) {
-        const vk = `${w.surah}:${w.ayah}`;
-        const list = byVerse.get(vk) ?? [];
-        list.push(w);
-        byVerse.set(vk, list);
-      }
-      const next = new Set<string>();
-      for (const [vk, list] of byVerse.entries()) {
-        if (hifzCommand.preset === 'all') {
-          for (const w of list) next.add(`${vk}:${w.wordIndex}`);
-        } else if (hifzCommand.preset === 'openings') {
-          const keep = list.length > 3 ? 2 : 1;
-          for (const w of list.slice(keep)) next.add(`${vk}:${w.wordIndex}`);
-        } else if (hifzCommand.preset === 'endings') {
-          const hideCount = list.length > 4 ? 3 : Math.min(2, list.length);
-          for (const w of list.slice(-hideCount)) next.add(`${vk}:${w.wordIndex}`);
-        } else if (hifzCommand.preset === 'marked') {
-          const hl = highlightsByVerseKey.get(vk);
-          if (hl) {
-            if (hl.wholeVerseColor) {
-              for (const w of list) next.add(`${vk}:${w.wordIndex}`);
-            } else {
-              for (const k of Object.keys(hl.wordColors)) {
-                next.add(`${vk}:${Number(k)}`);
-              }
-            }
-          }
-        }
-      }
-      setLastPresetWords(next);
-      setHiddenWordKeys(next);
+    if (hifzActionCmd.kind === 'next-opening') {
+      onUpdateHifzState((prev) => revealNextOpeningInList(prev, ordered));
+    } else if (hifzActionCmd.kind === 'next-word') {
+      onUpdateHifzState((prev) => revealNextWordInList(prev, ordered));
+    } else if (hifzActionCmd.kind === 'next-verse') {
+      onUpdateHifzState((prev) => revealNextVerseInList(prev, ordered));
     }
   }, [
-    hifzCommand,
+    hifzActionCmd,
     edition?.supportsWordInteraction,
     page,
     currentPageDatasetVerses,
     highlightsByVerseKey,
-    lastPresetWords,
-    lastPresetSvgVerses,
+    onUpdateHifzState,
   ]);
 
   const handleWordInteract = (word: QcfWordItem, allVerseWords: QcfWordItem[]) => {
@@ -704,26 +642,50 @@ export function MushafPageView({
       else onToggleWordMark(verse, word.wordIndex, markerColor);
       return;
     }
-    // Hifz mode
-    if (hifzScope === 'verse') {
-      setHiddenWordKeys((prev) => {
-        const next = new Set(prev);
-        const anyHidden = allVerseWords.some((w) => next.has(`${vk}:${w.wordIndex}`));
+    // Hifz tap toggle
+    const hl = highlightsByVerseKey.get(vk);
+    onUpdateHifzState((prev) => {
+      const nextRev = new Set(prev.revealedOverrides);
+      const nextHid = new Set(prev.hiddenOverrides);
+      if (hifzScope === 'verse') {
+        const anyHidden = allVerseWords.some((w) =>
+          computeWordHidden(
+            prev,
+            `${vk}:${w.wordIndex}`,
+            w.wordIndex,
+            allVerseWords.length,
+            Boolean(hl?.wholeVerseColor || hl?.wordColors?.[w.wordIndex]),
+          ),
+        );
         for (const w of allVerseWords) {
-          if (anyHidden) next.delete(`${vk}:${w.wordIndex}`);
-          else next.add(`${vk}:${w.wordIndex}`);
+          const wk = `${vk}:${w.wordIndex}`;
+          if (anyHidden) {
+            nextRev.add(wk);
+            nextHid.delete(wk);
+          } else {
+            nextRev.delete(wk);
+            nextHid.add(wk);
+          }
         }
-        return next;
-      });
-    } else {
-      const wk = `${vk}:${word.wordIndex}`;
-      setHiddenWordKeys((prev) => {
-        const next = new Set(prev);
-        if (next.has(wk)) next.delete(wk);
-        else next.add(wk);
-        return next;
-      });
-    }
+      } else {
+        const wk = `${vk}:${word.wordIndex}`;
+        const currentlyHidden = computeWordHidden(
+          prev,
+          wk,
+          word.wordIndex,
+          Math.max(allVerseWords.length, word.wordIndex + 1),
+          Boolean(hl?.wholeVerseColor || hl?.wordColors?.[word.wordIndex]),
+        );
+        if (currentlyHidden) {
+          nextRev.add(wk);
+          nextHid.delete(wk);
+        } else {
+          nextRev.delete(wk);
+          nextHid.add(wk);
+        }
+      }
+      return { ...prev, revealedOverrides: nextRev, hiddenOverrides: nextHid };
+    });
   };
 
   const handleSvgVerseInteract = (surah: number, ayah: number) => {
@@ -737,15 +699,23 @@ export function MushafPageView({
       if (verse) onToggleVerseMark(verse, markerColor);
       return;
     }
-    setHiddenSvgVerses((prev) => {
-      const next = new Set(prev);
-      if (next.has(vk)) next.delete(vk);
-      else next.add(vk);
-      return next;
+    const hl = highlightsByVerseKey.get(vk);
+    const isMarked = Boolean(hl?.wholeVerseColor || Object.keys(hl?.wordColors ?? {}).length > 0);
+    onUpdateHifzState((prev) => {
+      const nextRev = new Set(prev.revealedOverrides);
+      const nextHid = new Set(prev.hiddenOverrides);
+      const currentlyHidden = computeSvgVerseHidden(prev, vk, isMarked);
+      if (currentlyHidden) {
+        nextRev.add(vk);
+        nextHid.delete(vk);
+      } else {
+        nextRev.delete(vk);
+        nextHid.add(vk);
+      }
+      return { ...prev, revealedOverrides: nextRev, hiddenOverrides: nextHid };
     });
   };
 
-  // Friendly notice if active Riwaya has no 604-page asset package (e.g. As-Susi, Al-Bazzi, Qunbul)
   if (!edition) {
     return (
       <div className="mushaf-fallback-banner">
@@ -791,42 +761,10 @@ export function MushafPageView({
         const dy = e.changedTouches[0].clientY - swipeStartRef.current.y;
         swipeStartRef.current = null;
         if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
-        // Arabic RTL page turn: swipe right -> next page, swipe left -> previous page
         if (dx > 0 && page < 604) onChangePage(page + 1);
         else if (dx < 0 && page > 1) onChangePage(page - 1);
       }}
     >
-      {/* Top Page Flip Bar (in single-page mode) */}
-      {!pageContinuousScroll && (
-        <div className="mushaf-page-flip-bar no-print">
-          <button
-            type="button"
-            className="icon-btn"
-            disabled={page >= 604}
-            onClick={() => onChangePage(Math.min(604, page + 1))}
-            title={t.mushaf.nextPageBtn}
-          >
-            <ChevronLeft size={16} />
-            <span>{t.mushaf.nextPageBtn}</span>
-          </button>
-
-          <span className="mushaf-page-indicator">
-            {formatTemplate(t.verse.page, { page: formatNumber(page, lang) })}
-          </span>
-
-          <button
-            type="button"
-            className="icon-btn"
-            disabled={page <= 1}
-            onClick={() => onChangePage(Math.max(1, page - 1))}
-            title={t.mushaf.prevPageBtn}
-          >
-            <span>{t.mushaf.prevPageBtn}</span>
-            <ChevronRight size={16} />
-          </button>
-        </div>
-      )}
-
       {pagesToRender.map((pNum) => (
         <SingleMushafPageCard
           key={`${edition.id}-${pNum}`}
@@ -836,9 +774,7 @@ export function MushafPageView({
           surahMap={surahMap}
           verseLookup={verseLookup}
           toolMode={toolMode}
-          markerColor={markerColor}
-          markScope={markScope}
-          hifzScope={hifzScope}
+          hifzState={hifzState}
           showNotebookIndicators={showNotebookIndicators}
           tajweedColorsOn={tajweedColorsOn}
           paperModeOn={paperModeOn}
@@ -846,8 +782,6 @@ export function MushafPageView({
           selectedVerseKey={selectedVerseKey}
           assignedByVerseKey={assignedByVerseKey}
           highlightsByVerseKey={highlightsByVerseKey}
-          hiddenWordKeys={hiddenWordKeys}
-          hiddenSvgVerses={hiddenSvgVerses}
           lang={lang}
           t={t}
           onReportQcfData={handleReportQcfData}

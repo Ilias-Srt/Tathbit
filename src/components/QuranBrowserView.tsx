@@ -5,12 +5,16 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  EyeOff,
   FileText,
   FolderPlus,
   Highlighter,
   Languages,
   LayoutList,
   Loader2,
+  Maximize2,
+  Settings,
+  SlidersHorizontal,
 } from 'lucide-react';
 import type {
   Language,
@@ -40,10 +44,15 @@ import { importCustomMushafFiles } from '../mushaf/customPagesImporter';
 import { BulkSelectionBar } from './BulkSelectionBar';
 import type { AssignedCategoryBadge } from './ResultCard';
 import {
+  MushafHifzDock,
   MushafToolbar,
-  type HifzPresetId,
   type MushafFontOverride,
 } from './mushaf/MushafToolbar';
+import {
+  createInitialHifzState,
+  type HifzRule,
+  type PersistentHifzState,
+} from './mushaf/hifzState';
 import { MushafFloatingActionBar } from './mushaf/MushafFloatingActionBar';
 import { ContinuousMushafView } from './mushaf/ContinuousMushafView';
 import { MushafPageView } from './mushaf/MushafPageView';
@@ -108,10 +117,16 @@ export function QuranBrowserView({
 }: QuranBrowserViewProps) {
   // View Mode Switcher: Cards | Continuous Mushaf | Exact 15-Line Mushaf Page (604)
   const [viewMode, setViewMode] = useState<QuranViewMode>('cards');
+  const [focusMode, setFocusMode] = useState<boolean>(false);
   const [toolMode, setToolMode] = useState<MushafToolMode>('read');
   const [markerColor, setMarkerColor] = useState<MushafMarkerColor>('gold');
   const [markScope, setMarkScope] = useState<'word' | 'verse'>('word');
   const [hifzScope, setHifzScope] = useState<'word' | 'verse'>('word');
+  const [hifzState, setHifzState] = useState<PersistentHifzState>(() => createInitialHifzState());
+  const [hifzActionCmd, setHifzActionCmd] = useState<{
+    seq: number;
+    kind: 'next-opening' | 'next-word' | 'next-verse';
+  } | null>(null);
   const [showNotebookIndicators, setShowNotebookIndicators] = useState<boolean>(true);
   const [stylePreset, setStylePreset] = useState<MushafStylePreset>(() =>
     activeRiwayaId === 'warsh' ? 'maghribi' : 'madani',
@@ -132,11 +147,6 @@ export function QuranBrowserView({
     juz: number;
     hizb: number;
     hizbQuarter: number;
-  } | null>(null);
-  const [hifzCommand, setHifzCommand] = useState<{
-    seq: number;
-    kind: 'preset' | 'next-word' | 'next-verse' | 'reveal-all' | 'hide-all';
-    preset?: HifzPresetId;
   } | null>(null);
   const [clearMarksSeq, setClearMarksSeq] = useState<number>(0);
   // Mutually exclusive browse unit: ONLY ONE is active at a time
@@ -441,11 +451,55 @@ export function QuranBrowserView({
     setCustomImportStatus(null);
   };
 
-  const triggerHifzCommand = (
-    kind: 'preset' | 'next-word' | 'next-verse' | 'reveal-all' | 'hide-all',
-    preset?: HifzPresetId,
-  ) => {
-    setHifzCommand((prev) => ({ seq: (prev?.seq ?? 0) + 1, kind, preset }));
+  const handleSelectHifzRule = (rule: Exclude<HifzRule, 'none'>) => {
+    setHifzState({
+      rule,
+      lastActiveRule: rule,
+      revealedOverrides: new Set(),
+      hiddenOverrides: new Set(),
+    });
+  };
+
+  const handleToggleHideShowAll = () => {
+    setHifzState((prev) => {
+      const isHiding = prev.rule !== 'none' || prev.hiddenOverrides.size > 0;
+      if (isHiding) {
+        return {
+          ...prev,
+          rule: 'none',
+          revealedOverrides: new Set(),
+          hiddenOverrides: new Set(),
+        };
+      }
+      return {
+        ...prev,
+        rule: prev.lastActiveRule,
+        revealedOverrides: new Set(),
+        hiddenOverrides: new Set(),
+      };
+    });
+  };
+
+  const triggerHifzAction = (kind: 'next-opening' | 'next-word' | 'next-verse') => {
+    setHifzActionCmd((prev) => ({ seq: (prev?.seq ?? 0) + 1, kind }));
+  };
+
+  const handleChangeToolMode = (mode: MushafToolMode) => {
+    setToolMode(mode);
+    if (mode !== 'read') setMushafSelectedVerse(null);
+    if (mode === 'hifz') {
+      // Immediately activate the last chosen Hifz rule when entering Hifz mode if nothing is hidden yet
+      setHifzState((prev) =>
+        prev.rule === 'none' && prev.hiddenOverrides.size === 0
+          ? {
+              ...prev,
+              rule: prev.lastActiveRule,
+              revealedOverrides: new Set(),
+              hiddenOverrides: new Set(),
+            }
+          : prev,
+      );
+    }
   };
 
   const unitBounds = useMemo(() => {
@@ -523,246 +577,304 @@ export function QuranBrowserView({
   if (!activeDataset) return null;
 
   const builtInIds = riwayatList.filter((r) => r.isBuiltIn).map((r) => r.id);
+  const isMushafMode = viewMode !== 'cards';
+  const supportsWordInteraction =
+    viewMode === 'continuous' ? true : Boolean(activeEditionObj?.supportsWordInteraction);
+  const isCurrentlyHiding = hifzState.rule !== 'none' || hifzState.hiddenOverrides.size > 0;
+
+  const activePageDisplay = liveScrollInfo?.page ?? selectedPage;
+  const activeSurahMeta = surahMap.get(liveScrollInfo?.surah ?? selectedSurah);
+  const focusLocationLabel = isMushafMode
+    ? `${formatTemplate(t.verse.page, { page: formatNumber(activePageDisplay, lang) })}${
+        activeSurahMeta
+          ? ` · ${lang === 'ar' ? activeSurahMeta.nameAr : activeSurahMeta.nameEn}`
+          : ''
+      }`
+    : sectionHeading;
 
   return (
-    <section className="browse-workspace">
-      <div className="notebook-top-card">
-        <div className="notebook-top-row">
-          <div>
-            <h2 className="notebook-view-title">
-              <BookOpen size={21} style={{ color: 'var(--accent)' }} />
-              <span>{t.browse.title}</span>
-            </h2>
-            <p className="notebook-view-desc">{t.browse.subtitle}</p>
-          </div>
+    <section
+      className={`browse-workspace ${focusMode ? 'is-focus-mode' : ''} ${
+        isMushafMode && toolMode === 'hifz' ? 'has-hifz-dock' : ''
+      }`}
+    >
+      {/* === 1-CLICK FOCUS MODE: Minimal single-row bar hiding ALL controls === */}
+      {focusMode ? (
+        <div className="mushaf-focus-bar no-print">
+          <button
+            type="button"
+            className="mini-btn"
+            onClick={() => setFocusMode(false)}
+          >
+            <SlidersHorizontal size={14} />
+            <span>{t.mushaf.exitFocusBtn}</span>
+          </button>
 
-          <div className="browse-nav-arrows">
-            {viewMode === 'cards' && (
-              <button
-                type="button"
-                className={`icon-btn ${sectionCompareOn ? 'primary' : ''}`}
-                onClick={() => setSectionCompareOn((v) => !v)}
-              >
-                <Languages size={15} />
-                <span>{t.browse.sectionCompareToggle}</span>
-              </button>
-            )}
-
+          <div className="mushaf-focus-stepper">
             <button
               type="button"
-              className="icon-btn"
+              className="tiny-icon-btn"
               disabled={unitBounds.value <= unitBounds.min}
               onClick={() => unitBounds.step(unitBounds.value - 1)}
+              aria-label={t.browse.prevSection}
             >
               {lang === 'ar' ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
-              <span>{t.browse.prevSection}</span>
             </button>
+            <span className="mushaf-focus-label">{focusLocationLabel}</span>
             <button
               type="button"
-              className="icon-btn"
+              className="tiny-icon-btn"
               disabled={unitBounds.value >= unitBounds.max}
               onClick={() => unitBounds.step(unitBounds.value + 1)}
+              aria-label={t.browse.nextSection}
             >
-              <span>{t.browse.nextSection}</span>
               {lang === 'ar' ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
             </button>
           </div>
+
+          {isMushafMode && (
+            <button
+              type="button"
+              className={`pill-btn ${toolMode === 'hifz' ? 'active' : ''}`}
+              onClick={() => handleChangeToolMode(toolMode === 'hifz' ? 'read' : 'hifz')}
+            >
+              {toolMode === 'hifz' ? <EyeOff size={13} /> : <BookOpen size={13} />}
+              <span>{toolMode === 'hifz' ? t.mushaf.toolHifz : t.mushaf.toolRead}</span>
+            </button>
+          )}
         </div>
+      ) : (
+        /* === STREAMLINED 2-ROW HEADER (No giant stacked cards or duplicate bars!) === */
+        <div className="notebook-top-card browse-header-card no-print">
+          {/* Row 1: View Mode Switcher + Focus Mode + (Cards-only) Compare Riwayat */}
+          <div className="browse-header-row1">
+            <div className="quran-view-mode-pills" role="tablist" aria-label={t.mushaf.viewLabel}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'cards'}
+                className={`pill-btn ${viewMode === 'cards' ? 'active' : ''}`}
+                onClick={() => {
+                  setViewMode('cards');
+                  setMushafSelectedVerse(null);
+                }}
+              >
+                <LayoutList size={14} />
+                <span>{t.mushaf.modeCards}</span>
+              </button>
 
-        {/* View Mode Switcher: Cards | Continuous Mushaf | Mushaf Page (604) */}
-        <div className="quran-view-mode-bar no-print">
-          <div className="quran-view-mode-pills" role="tablist" aria-label={t.mushaf.viewLabel}>
-            <span className="group-label">{t.mushaf.viewLabel}:</span>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'cards'}
-              className={`pill-btn ${viewMode === 'cards' ? 'active' : ''}`}
-              onClick={() => {
-                setViewMode('cards');
-                setMushafSelectedVerse(null);
-              }}
-            >
-              <LayoutList size={14} />
-              <span>{t.mushaf.modeCards}</span>
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'continuous'}
+                className={`pill-btn ${viewMode === 'continuous' ? 'active' : ''}`}
+                onClick={() => {
+                  setSectionCompareOn(false);
+                  setViewMode('continuous');
+                  setMushafJumpToken((n) => n + 1);
+                }}
+              >
+                <BookOpenText size={14} />
+                <span>{t.mushaf.modeContinuous}</span>
+              </button>
 
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'continuous'}
-              className={`pill-btn ${viewMode === 'continuous' ? 'active' : ''}`}
-              onClick={() => {
-                setSectionCompareOn(false);
-                setViewMode('continuous');
-                setMushafJumpToken((n) => n + 1);
-              }}
-            >
-              <BookOpenText size={14} />
-              <span>{t.mushaf.modeContinuous}</span>
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'mushaf_page'}
+                className={`pill-btn ${viewMode === 'mushaf_page' ? 'active' : ''}`}
+                onClick={() => {
+                  setSectionCompareOn(false);
+                  setViewMode('mushaf_page');
+                  setBrowseUnit('page');
+                }}
+              >
+                <FileText size={14} />
+                <span>{t.mushaf.modePage}</span>
+              </button>
+            </div>
 
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'mushaf_page'}
-              className={`pill-btn ${viewMode === 'mushaf_page' ? 'active' : ''}`}
-              onClick={() => {
-                setSectionCompareOn(false);
-                setViewMode('mushaf_page');
-                setBrowseUnit('page');
-              }}
-            >
-              <FileText size={14} />
-              <span>{t.mushaf.modePage}</span>
-            </button>
+            <div className="browse-header-actions">
+              {viewMode === 'cards' && (
+                <button
+                  type="button"
+                  className={`mini-btn ${sectionCompareOn ? 'active' : ''}`}
+                  onClick={() => setSectionCompareOn((v) => !v)}
+                >
+                  <Languages size={14} />
+                  <span>{t.browse.sectionCompareToggle}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() => setFocusMode(true)}
+                title={t.mushaf.focusModeBtn}
+              >
+                <Maximize2 size={14} />
+                <span>{t.mushaf.focusModeBtn}</span>
+              </button>
+            </div>
           </div>
 
-          {viewMode !== 'cards' && (
-            <span className="mushaf-live-pos-pill">
-              {formatTemplate(t.mushaf.livePositionBadge, {
-                page: formatNumber(liveScrollInfo?.page ?? selectedPage, lang),
-                juz: formatNumber(liveScrollInfo?.juz ?? selectedJuz, lang),
-                hizb: formatNumber(liveScrollInfo?.hizb ?? selectedHizb, lang),
-              })}
-            </span>
-          )}
-        </div>
+          {/* Row 2: Single Compact Jump Strip (Unit Pills + Prev / Select / Next + Position Badge) */}
+          <div className="browse-compact-jump-strip">
+            {preferredFilterUnits.length > 1 && (
+              <div className="browse-unit-pills" role="group">
+                {preferredFilterUnits.includes('surah') && (
+                  <button
+                    type="button"
+                    className={`pill-btn compact ${browseUnit === 'surah' ? 'active' : ''}`}
+                    onClick={() => activateSurah(selectedSurah)}
+                  >
+                    {t.browse.surahLabel}
+                  </button>
+                )}
+                {preferredFilterUnits.includes('page') && (
+                  <button
+                    type="button"
+                    className={`pill-btn compact ${browseUnit === 'page' ? 'active' : ''}`}
+                    onClick={() => activatePage(selectedPage)}
+                  >
+                    {t.browse.pageJump}
+                  </button>
+                )}
+                {preferredFilterUnits.includes('juz') && (
+                  <button
+                    type="button"
+                    className={`pill-btn compact ${browseUnit === 'juz' ? 'active' : ''}`}
+                    onClick={() => activateJuz(selectedJuz)}
+                  >
+                    {t.browse.juzJump}
+                  </button>
+                )}
+                {preferredFilterUnits.includes('hizb') && (
+                  <button
+                    type="button"
+                    className={`pill-btn compact ${browseUnit === 'hizb' ? 'active' : ''}`}
+                    onClick={() => activateHizb(selectedHizb)}
+                  >
+                    {t.browse.hizbJump}
+                  </button>
+                )}
+              </div>
+            )}
 
-        {/* Mutually Exclusive Unit Selectors: Active unit is bright, inactive units are dimmed until clicked */}
-        <div className="browse-controls-row">
-          {preferredFilterUnits.includes('surah') && (
-            <div
-              className={`browse-control-card ${browseUnit === 'surah' ? 'active' : 'inactive'}`}
-              style={{ flex: 2 }}
-              onClick={() => {
-                if (browseUnit !== 'surah') activateSurah(selectedSurah);
-              }}
-            >
-              <label className="field-label browse-unit-label">
-                <span>{t.browse.surahLabel}</span>
-                {browseUnit === 'surah' && <span className="browse-active-dot">{t.browse.activeUnitBadge}</span>}
-              </label>
-              <select
-                className="select-full"
-                value={selectedSurah}
-                onFocus={() => {
-                  if (browseUnit !== 'surah') setBrowseUnit('surah');
-                }}
-                onChange={(e) => activateSurah(Number(e.target.value))}
+            <div className="browse-jump-stepper">
+              <button
+                type="button"
+                className="tiny-icon-btn"
+                disabled={unitBounds.value <= unitBounds.min}
+                onClick={() => unitBounds.step(unitBounds.value - 1)}
+                aria-label={t.browse.prevSection}
               >
-                {surahs.map((s) => (
-                  <option key={s.number} value={s.number}>
-                    {formatNumber(s.number, lang)}.{' '}
-                    {lang === 'ar' ? s.nameAr : `${s.nameEn} · ${s.nameAr}`} (
-                    {formatNumber(s.ayahCount, lang)})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+                {lang === 'ar' ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+              </button>
 
-          {preferredFilterUnits.includes('page') && (
-            <div
-              className={`browse-control-card ${browseUnit === 'page' ? 'active' : 'inactive'}`}
-              onClick={() => {
-                if (browseUnit !== 'page') activatePage(selectedPage);
-              }}
-            >
-              <label className="field-label browse-unit-label">
-                <span>{t.browse.pageJump}</span>
-                {browseUnit === 'page' && <span className="browse-active-dot">{t.browse.activeUnitBadge}</span>}
-              </label>
-              <select
-                className="select-full"
-                value={selectedPage}
-                onFocus={() => {
-                  if (browseUnit !== 'page') setBrowseUnit('page');
-                }}
-                onChange={(e) => activatePage(Number(e.target.value))}
+              {browseUnit === 'surah' && (
+                <select
+                  className="select-full browse-compact-select"
+                  aria-label={t.browse.surahLabel}
+                  value={selectedSurah}
+                  onChange={(e) => activateSurah(Number(e.target.value))}
+                >
+                  {surahs.map((s) => (
+                    <option key={s.number} value={s.number}>
+                      {formatNumber(s.number, lang)}.{' '}
+                      {lang === 'ar' ? s.nameAr : `${s.nameEn} · ${s.nameAr}`} (
+                      {formatNumber(s.ayahCount, lang)})
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {browseUnit === 'page' && (
+                <select
+                  className="select-full browse-compact-select"
+                  aria-label={t.browse.pageJump}
+                  value={selectedPage}
+                  onChange={(e) => activatePage(Number(e.target.value))}
+                >
+                  {Array.from({ length: 604 }, (_, i) => i + 1).map((p) => (
+                    <option key={p} value={p}>
+                      {formatTemplate(t.verse.page, { page: formatNumber(p, lang) })}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {browseUnit === 'juz' && (
+                <select
+                  className="select-full browse-compact-select"
+                  aria-label={t.browse.juzJump}
+                  value={selectedJuz}
+                  onChange={(e) => activateJuz(Number(e.target.value))}
+                >
+                  {Array.from({ length: 30 }, (_, i) => i + 1).map((j) => (
+                    <option key={j} value={j}>
+                      {formatTemplate(t.verse.juz, { juz: formatNumber(j, lang) })}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {browseUnit === 'hizb' && (
+                <select
+                  className="select-full browse-compact-select"
+                  aria-label={t.browse.hizbJump}
+                  value={selectedHizb}
+                  onChange={(e) => activateHizb(Number(e.target.value))}
+                >
+                  {Array.from({ length: 60 }, (_, i) => i + 1).map((h) => (
+                    <option key={h} value={h}>
+                      {formatTemplate(t.verse.hizb, { hizb: formatNumber(h, lang) })}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <button
+                type="button"
+                className="tiny-icon-btn"
+                disabled={unitBounds.value >= unitBounds.max}
+                onClick={() => unitBounds.step(unitBounds.value + 1)}
+                aria-label={t.browse.nextSection}
               >
-                {Array.from({ length: 604 }, (_, i) => i + 1).map((p) => (
-                  <option key={p} value={p}>
-                    {formatTemplate(t.verse.page, { page: formatNumber(p, lang) })}
-                  </option>
-                ))}
-              </select>
+                {lang === 'ar' ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
+              </button>
             </div>
-          )}
 
-          {preferredFilterUnits.includes('juz') && (
-            <div
-              className={`browse-control-card ${browseUnit === 'juz' ? 'active' : 'inactive'}`}
-              onClick={() => {
-                if (browseUnit !== 'juz') activateJuz(selectedJuz);
-              }}
-            >
-              <label className="field-label browse-unit-label">
-                <span>{t.browse.juzJump}</span>
-                {browseUnit === 'juz' && <span className="browse-active-dot">{t.browse.activeUnitBadge}</span>}
-              </label>
-              <select
-                className="select-full"
-                value={selectedJuz}
-                onFocus={() => {
-                  if (browseUnit !== 'juz') setBrowseUnit('juz');
-                }}
-                onChange={(e) => activateJuz(Number(e.target.value))}
+            <div className="browse-jump-meta">
+              {isMushafMode ? (
+                <span className="mushaf-live-pos-pill">
+                  {formatTemplate(t.mushaf.livePositionBadge, {
+                    page: formatNumber(activePageDisplay, lang),
+                    juz: formatNumber(liveScrollInfo?.juz ?? selectedJuz, lang),
+                    hizb: formatNumber(liveScrollInfo?.hizb ?? selectedHizb, lang),
+                  })}
+                </span>
+              ) : (
+                <span className="meta-pill">
+                  {formatTemplate(t.browse.versesInSection, {
+                    count: formatNumber(sectionVerses.length, lang),
+                  })}
+                </span>
+              )}
+              <button
+                type="button"
+                className="tiny-icon-btn"
+                title={t.browse.customizeUnitsBtn}
+                aria-label={t.browse.customizeUnitsBtn}
+                onClick={onOpenSettings}
               >
-                {Array.from({ length: 30 }, (_, i) => i + 1).map((j) => (
-                  <option key={j} value={j}>
-                    {formatTemplate(t.verse.juz, { juz: formatNumber(j, lang) })}
-                  </option>
-                ))}
-              </select>
+                <Settings size={14} />
+              </button>
             </div>
-          )}
-
-          {preferredFilterUnits.includes('hizb') && (
-            <div
-              className={`browse-control-card ${browseUnit === 'hizb' ? 'active' : 'inactive'}`}
-              onClick={() => {
-                if (browseUnit !== 'hizb') activateHizb(selectedHizb);
-              }}
-            >
-              <label className="field-label browse-unit-label">
-                <span>{t.browse.hizbJump}</span>
-                {browseUnit === 'hizb' && <span className="browse-active-dot">{t.browse.activeUnitBadge}</span>}
-              </label>
-              <select
-                className="select-full"
-                value={selectedHizb}
-                onFocus={() => {
-                  if (browseUnit !== 'hizb') setBrowseUnit('hizb');
-                }}
-                onChange={(e) => activateHizb(Number(e.target.value))}
-              >
-                {Array.from({ length: 60 }, (_, i) => i + 1).map((h) => (
-                  <option key={h} value={h}>
-                    {formatTemplate(t.verse.hizb, { hizb: formatNumber(h, lang) })}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
-
-        <div className="browse-surah-banner">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-            <strong style={{ fontSize: '1.15rem' }}>{sectionHeading}</strong>
-            <span className="meta-pill">
-              {formatTemplate(t.browse.versesInSection, {
-                count: formatNumber(sectionVerses.length, lang),
-              })}
-            </span>
           </div>
-          <button type="button" className="mini-btn" onClick={onOpenSettings}>
-            {t.browse.customizeUnitsBtn}
-          </button>
-        </div>
 
-        {/* Full-Section Riwayat Comparison Controls (ONLY in Browse Complete Quran) */}
-        {sectionCompareOn && (
+          {/* Full-Section Riwayat Comparison Controls (ONLY in Cards mode) */}
+          {viewMode === 'cards' && sectionCompareOn && (
           <div className="browse-section-compare-bar">
             <div className="qari-pairs-bar">
               <span className="group-label">{t.compare.qariPairsLabel}</span>
@@ -870,16 +982,18 @@ export function QuranBrowserView({
             </div>
           </div>
         )}
-      </div>
+        </div>
+      )}
 
-      {/* Sticky Bulk Selection Bar (normal Browse mode) */}
-      {viewMode !== 'cards' && (
+      {/* Compact Mushaf Toolbar (hidden in Focus Mode!) */}
+      {!focusMode && viewMode !== 'cards' && (
         <MushafToolbar
           viewMode={viewMode}
           toolMode={toolMode}
           markerColor={markerColor}
           markScope={markScope}
           hifzScope={hifzScope}
+          activeHifzRule={hifzState.rule}
           showNotebookIndicators={showNotebookIndicators}
           stylePreset={stylePreset}
           showPageFrame={showPageFrame}
@@ -889,26 +1003,17 @@ export function QuranBrowserView({
           tajweedColorsOn={tajweedColorsOn}
           paperModeOn={paperModeOn}
           pageContinuousScroll={pageContinuousScroll}
-          supportsWordInteraction={
-            viewMode === 'continuous' ? true : Boolean(activeEditionObj?.supportsWordInteraction)
-          }
+          supportsWordInteraction={supportsWordInteraction}
           customImageCount={customImageCount}
           customImportStatus={customImportStatus}
           lang={lang}
           t={t}
-          onChangeToolMode={(m) => {
-            setToolMode(m);
-            if (m !== 'read') setMushafSelectedVerse(null);
-          }}
+          onChangeToolMode={handleChangeToolMode}
           onChangeMarkerColor={setMarkerColor}
           onChangeMarkScope={setMarkScope}
           onChangeHifzScope={setHifzScope}
           onClearPageMarks={() => setClearMarksSeq((n) => n + 1)}
-          onApplyHifzPreset={(p) => triggerHifzCommand('preset', p)}
-          onRevealNextWord={() => triggerHifzCommand('next-word')}
-          onRevealNextVerse={() => triggerHifzCommand('next-verse')}
-          onRevealAll={() => triggerHifzCommand('reveal-all')}
-          onHideAllAgain={() => triggerHifzCommand('hide-all')}
+          onSelectHifzRule={handleSelectHifzRule}
           onToggleNotebookIndicators={setShowNotebookIndicators}
           onChangeStylePreset={setStylePreset}
           onTogglePageFrame={setShowPageFrame}
@@ -922,7 +1027,7 @@ export function QuranBrowserView({
         />
       )}
 
-      {viewMode === 'cards' && !sectionCompareOn && (
+      {!focusMode && viewMode === 'cards' && !sectionCompareOn && (
         <BulkSelectionBar
           totalHits={sectionVerses.length}
           selectedCount={selectedVerseIds.size}
@@ -956,6 +1061,8 @@ export function QuranBrowserView({
           markerColor={markerColor}
           markScope={markScope}
           hifzScope={hifzScope}
+          hifzState={hifzState}
+          hifzActionCmd={hifzActionCmd}
           showNotebookIndicators={showNotebookIndicators}
           stylePreset={stylePreset}
           showPageFrame={showPageFrame}
@@ -967,10 +1074,10 @@ export function QuranBrowserView({
           }
           assignedByVerseKey={assignedByVerseKey}
           highlightsByVerseKey={highlightsByVerseKey}
-          hifzCommand={hifzCommand}
           clearMarksSeq={clearMarksSeq}
           lang={lang}
           t={t}
+          onUpdateHifzState={setHifzState}
           onSelectVerse={(v) => setMushafSelectedVerse(v)}
           onToggleWordMark={onToggleMushafWordMark}
           onToggleVerseMark={onToggleMushafVerseMark}
@@ -986,6 +1093,8 @@ export function QuranBrowserView({
           markerColor={markerColor}
           markScope={markScope}
           hifzScope={hifzScope}
+          hifzState={hifzState}
+          hifzActionCmd={hifzActionCmd}
           showNotebookIndicators={showNotebookIndicators}
           tajweedColorsOn={tajweedColorsOn}
           paperModeOn={paperModeOn}
@@ -998,10 +1107,10 @@ export function QuranBrowserView({
           }
           assignedByVerseKey={assignedByVerseKey}
           highlightsByVerseKey={highlightsByVerseKey}
-          hifzCommand={hifzCommand}
           clearMarksSeq={clearMarksSeq}
           lang={lang}
           t={t}
+          onUpdateHifzState={setHifzState}
           onChangePage={(p) => activatePage(p)}
           onSelectVerse={(v) => setMushafSelectedVerse(v)}
           onToggleWordMark={onToggleMushafWordMark}
@@ -1314,7 +1423,7 @@ export function QuranBrowserView({
       )}
 
       {/* Slim Floating Bottom Verse Action Bar in Mushaf Read Mode */}
-      {viewMode !== 'cards' && mushafSelectedVerse && (
+      {isMushafMode && toolMode === 'read' && mushafSelectedVerse && (
         <MushafFloatingActionBar
           verse={mushafSelectedVerse}
           surah={surahMap.get(mushafSelectedVerse.surah)}
@@ -1347,6 +1456,19 @@ export function QuranBrowserView({
             onJumpToCategory(catId, sgId);
           }}
           onClose={() => setMushafSelectedVerse(null)}
+        />
+      )}
+
+      {/* Slim Bottom Hifz Recitation Dock — visible in BOTH Normal and Focus Mode */}
+      {isMushafMode && toolMode === 'hifz' && (
+        <MushafHifzDock
+          supportsWordInteraction={supportsWordInteraction}
+          isCurrentlyHiding={isCurrentlyHiding}
+          t={t}
+          onRevealNextOpening={() => triggerHifzAction('next-opening')}
+          onRevealNextWord={() => triggerHifzAction('next-word')}
+          onRevealNextVerse={() => triggerHifzAction('next-verse')}
+          onToggleHideShowAll={handleToggleHideShowAll}
         />
       )}
     </section>

@@ -12,7 +12,15 @@ import type {
 } from '../../types/quran';
 import type { TranslationDict } from '../../i18n/en';
 import type { AssignedCategoryBadge } from '../ResultCard';
-import type { HifzPresetId, MushafFontOverride } from './MushafToolbar';
+import type { MushafFontOverride } from './MushafToolbar';
+import {
+  computeWordHidden,
+  revealNextOpeningInList,
+  revealNextVerseInList,
+  revealNextWordInList,
+  type OrderedHifzWord,
+  type PersistentHifzState,
+} from './hifzState';
 import { formatNumber, formatTemplate, toArabicDigits } from '../../i18n';
 import { isSearchableToken, tokenizeVerse } from '../../search/arabicNormalize';
 
@@ -27,6 +35,8 @@ interface ContinuousMushafViewProps {
   markerColor: MushafMarkerColor;
   markScope: 'word' | 'verse';
   hifzScope: 'word' | 'verse';
+  hifzState: PersistentHifzState;
+  hifzActionCmd: { seq: number; kind: 'next-opening' | 'next-word' | 'next-verse' } | null;
   showNotebookIndicators: boolean;
   stylePreset: MushafStylePreset;
   showPageFrame: boolean;
@@ -34,10 +44,10 @@ interface ContinuousMushafViewProps {
   selectedVerseKey: string | null;
   assignedByVerseKey: Map<string, AssignedCategoryBadge[]>;
   highlightsByVerseKey: Map<string, MushafHighlightRecord>;
-  hifzCommand: { seq: number; kind: 'preset' | 'next-word' | 'next-verse' | 'reveal-all' | 'hide-all'; preset?: HifzPresetId } | null;
   clearMarksSeq: number;
   lang: Language;
   t: TranslationDict;
+  onUpdateHifzState: (updater: (prev: PersistentHifzState) => PersistentHifzState) => void;
   onSelectVerse: (verse: QuranVerse) => void;
   onToggleWordMark: (verse: QuranVerse, wordIndex: number, color: MushafMarkerColor) => void;
   onToggleVerseMark: (verse: QuranVerse, color: MushafMarkerColor) => void;
@@ -81,6 +91,8 @@ export function ContinuousMushafView({
   markerColor,
   markScope,
   hifzScope,
+  hifzState,
+  hifzActionCmd,
   showNotebookIndicators,
   stylePreset,
   showPageFrame,
@@ -88,10 +100,10 @@ export function ContinuousMushafView({
   selectedVerseKey,
   assignedByVerseKey,
   highlightsByVerseKey,
-  hifzCommand,
   clearMarksSeq,
   lang,
   t,
+  onUpdateHifzState,
   onSelectVerse,
   onToggleWordMark,
   onToggleVerseMark,
@@ -103,12 +115,10 @@ export function ContinuousMushafView({
     end: Math.min(604, anchorPage + 3),
   }));
   const [activeVisiblePage, setActiveVisiblePage] = useState<number>(anchorPage);
-  const [hiddenWordKeys, setHiddenWordKeys] = useState<Set<string>>(new Set());
-  const [lastPresetKeys, setLastPresetKeys] = useState<Set<string>>(new Set());
 
   const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const lastAppliedCmdSeqRef = useRef<number>(0);
+  const lastCmdSeqRef = useRef<number>(0);
   const lastClearSeqRef = useRef<number>(clearMarksSeq);
 
   const surahMap = useMemo<Map<number, SurahMeta>>(
@@ -172,7 +182,10 @@ export function ContinuousMushafView({
       (entries) => {
         const visible = entries
           .filter((e) => e.isIntersecting)
-          .sort((a, b) => Math.abs(a.boundingClientRect.top - 120) - Math.abs(b.boundingClientRect.top - 120));
+          .sort(
+            (a, b) =>
+              Math.abs(a.boundingClientRect.top - 120) - Math.abs(b.boundingClientRect.top - 120),
+          );
         if (visible.length === 0) return;
         const pageNum = Number(visible[0].target.getAttribute('data-mushaf-page'));
         if (!Number.isInteger(pageNum)) return;
@@ -204,13 +217,41 @@ export function ContinuousMushafView({
     return arr;
   }, [pageWindow, pagesMap]);
 
-  // Verses currently active for page-scoped actions (Hifz presets / Clear marks)
   const activePageVerses = useMemo(
     () => pagesMap.get(activeVisiblePage) ?? pagesMap.get(pageWindow.start) ?? [],
     [pagesMap, activeVisiblePage, pageWindow.start],
   );
 
-  // Handle "Clear Marks on Page" command
+  // Ordered words starting from active visible page onwards across currently rendered pages
+  const orderedRenderedWords = useMemo<OrderedHifzWord[]>(() => {
+    const out: OrderedHifzWord[] = [];
+    for (const pNum of renderedPages) {
+      if (pNum < activeVisiblePage) continue;
+      for (const v of pagesMap.get(pNum) ?? []) {
+        const toks = tokenizeVerse(v.text);
+        const searchable: number[] = [];
+        for (let i = 0; i < toks.length; i++) {
+          if (isSearchableToken(toks[i])) searchable.push(i);
+        }
+        const vk = `${v.surah}:${v.ayah}`;
+        const hl = highlightsByVerseKey.get(vk);
+        for (let order = 0; order < searchable.length; order++) {
+          const tokIdx = searchable[order];
+          const isMarked = Boolean(hl?.wholeVerseColor || hl?.wordColors?.[tokIdx]);
+          out.push({
+            key: `${vk}:${tokIdx}`,
+            verseKey: vk,
+            orderInVerse: order,
+            totalInVerse: searchable.length,
+            isMarked,
+          });
+        }
+      }
+    }
+    return out;
+  }, [renderedPages, activeVisiblePage, pagesMap, highlightsByVerseKey]);
+
+  // Handle "Clear Marks on Page"
   useEffect(() => {
     if (clearMarksSeq === lastClearSeqRef.current) return;
     lastClearSeqRef.current = clearMarksSeq;
@@ -218,135 +259,79 @@ export function ContinuousMushafView({
     if (keys.length > 0) onClearMarksForVerses(keys);
   }, [clearMarksSeq, activePageVerses, onClearMarksForVerses]);
 
-  // Ordered word keys on the currently active page (for Reveal Next Word / Reveal Next Verse)
-  const activePageWordOrder = useMemo(() => {
-    const out: Array<{ key: string; verseKey: string }> = [];
-    for (const v of activePageVerses) {
-      const toks = tokenizeVerse(v.text);
-      const vk = `${v.surah}:${v.ayah}`;
-      for (let i = 0; i < toks.length; i++) {
-        if (isSearchableToken(toks[i])) {
-          out.push({ key: `${vk}:${i}`, verseKey: vk });
-        }
-      }
-    }
-    return out;
-  }, [activePageVerses]);
-
-  // Execute Hifz toolbar commands cleanly
+  // Execute step-reveal actions (+ Opening / + Word / + Verse)
   useEffect(() => {
-    if (!hifzCommand || hifzCommand.seq === lastAppliedCmdSeqRef.current) return;
-    lastAppliedCmdSeqRef.current = hifzCommand.seq;
-
-    if (hifzCommand.kind === 'reveal-all') {
-      setHiddenWordKeys(new Set());
-      return;
+    if (!hifzActionCmd || hifzActionCmd.seq === lastCmdSeqRef.current) return;
+    lastCmdSeqRef.current = hifzActionCmd.seq;
+    if (hifzActionCmd.kind === 'next-opening') {
+      onUpdateHifzState((prev) => revealNextOpeningInList(prev, orderedRenderedWords));
+    } else if (hifzActionCmd.kind === 'next-word') {
+      onUpdateHifzState((prev) => revealNextWordInList(prev, orderedRenderedWords));
+    } else if (hifzActionCmd.kind === 'next-verse') {
+      onUpdateHifzState((prev) => revealNextVerseInList(prev, orderedRenderedWords));
     }
+  }, [hifzActionCmd, orderedRenderedWords, onUpdateHifzState]);
 
-    if (hifzCommand.kind === 'hide-all') {
-      if (lastPresetKeys.size > 0) {
-        setHiddenWordKeys(new Set(lastPresetKeys));
-      } else {
-        const all = new Set(activePageWordOrder.map((w) => w.key));
-        setLastPresetKeys(all);
-        setHiddenWordKeys(all);
-      }
-      return;
-    }
-
-    if (hifzCommand.kind === 'next-word') {
-      setHiddenWordKeys((prev) => {
-        const nextHidden = activePageWordOrder.find((w) => prev.has(w.key));
-        if (!nextHidden) return prev;
-        const copy = new Set(prev);
-        copy.delete(nextHidden.key);
-        return copy;
-      });
-      return;
-    }
-
-    if (hifzCommand.kind === 'next-verse') {
-      setHiddenWordKeys((prev) => {
-        const firstHidden = activePageWordOrder.find((w) => prev.has(w.key));
-        if (!firstHidden) return prev;
-        const copy = new Set(prev);
-        for (const w of activePageWordOrder) {
-          if (w.verseKey === firstHidden.verseKey) copy.delete(w.key);
-        }
-        return copy;
-      });
-      return;
-    }
-
-    if (hifzCommand.kind === 'preset' && hifzCommand.preset) {
-      const next = new Set<string>();
-      for (const v of activePageVerses) {
-        const toks = tokenizeVerse(v.text);
-        const searchableIndices: number[] = [];
-        for (let i = 0; i < toks.length; i++) {
-          if (isSearchableToken(toks[i])) searchableIndices.push(i);
-        }
-        const vk = `${v.surah}:${v.ayah}`;
-        if (hifzCommand.preset === 'all') {
-          for (const idx of searchableIndices) next.add(`${vk}:${idx}`);
-        } else if (hifzCommand.preset === 'openings') {
-          const keepCount = searchableIndices.length > 3 ? 2 : 1;
-          for (const idx of searchableIndices.slice(keepCount)) next.add(`${vk}:${idx}`);
-        } else if (hifzCommand.preset === 'endings') {
-          const hideCount = searchableIndices.length > 4 ? 3 : Math.min(2, searchableIndices.length);
-          for (const idx of searchableIndices.slice(-hideCount)) next.add(`${vk}:${idx}`);
-        } else if (hifzCommand.preset === 'marked') {
-          const hl = highlightsByVerseKey.get(vk);
-          if (hl) {
-            if (hl.wholeVerseColor) {
-              for (const idx of searchableIndices) next.add(`${vk}:${idx}`);
-            } else {
-              for (const k of Object.keys(hl.wordColors)) {
-                next.add(`${vk}:${Number(k)}`);
-              }
-            }
-          }
-        }
-      }
-      setLastPresetKeys(next);
-      setHiddenWordKeys(next);
-    }
-  }, [hifzCommand, activePageVerses, activePageWordOrder, highlightsByVerseKey, lastPresetKeys]);
-
-  const handleWordClick = (verse: QuranVerse, wordIdx: number, allSearchableIndices: number[]) => {
+  const handleWordClick = (
+    verse: QuranVerse,
+    wordIdx: number,
+    orderInVerse: number,
+    searchableIndices: number[],
+    hl?: MushafHighlightRecord,
+  ) => {
     const vk = `${verse.surah}:${verse.ayah}`;
     if (toolMode === 'read') {
       onSelectVerse(verse);
       return;
     }
     if (toolMode === 'mark') {
-      if (markScope === 'verse') {
-        onToggleVerseMark(verse, markerColor);
-      } else {
-        onToggleWordMark(verse, wordIdx, markerColor);
-      }
+      if (markScope === 'verse') onToggleVerseMark(verse, markerColor);
+      else onToggleWordMark(verse, wordIdx, markerColor);
       return;
     }
-    // Hifz mode
-    if (hifzScope === 'verse') {
-      setHiddenWordKeys((prev) => {
-        const next = new Set(prev);
-        const anyHidden = allSearchableIndices.some((i) => next.has(`${vk}:${i}`));
-        for (const i of allSearchableIndices) {
-          if (anyHidden) next.delete(`${vk}:${i}`);
-          else next.add(`${vk}:${i}`);
+    // Hifz mode: toggle word or whole verse override cleanly
+    onUpdateHifzState((prev) => {
+      const nextRev = new Set(prev.revealedOverrides);
+      const nextHid = new Set(prev.hiddenOverrides);
+      if (hifzScope === 'verse') {
+        const anyHidden = searchableIndices.some((tokIdx, ord) =>
+          computeWordHidden(
+            prev,
+            `${vk}:${tokIdx}`,
+            ord,
+            searchableIndices.length,
+            Boolean(hl?.wholeVerseColor || hl?.wordColors?.[tokIdx]),
+          ),
+        );
+        for (const tokIdx of searchableIndices) {
+          const wk = `${vk}:${tokIdx}`;
+          if (anyHidden) {
+            nextRev.add(wk);
+            nextHid.delete(wk);
+          } else {
+            nextRev.delete(wk);
+            nextHid.add(wk);
+          }
         }
-        return next;
-      });
-    } else {
-      const wk = `${vk}:${wordIdx}`;
-      setHiddenWordKeys((prev) => {
-        const next = new Set(prev);
-        if (next.has(wk)) next.delete(wk);
-        else next.add(wk);
-        return next;
-      });
-    }
+      } else {
+        const wk = `${vk}:${wordIdx}`;
+        const currentlyHidden = computeWordHidden(
+          prev,
+          wk,
+          orderInVerse,
+          searchableIndices.length,
+          Boolean(hl?.wholeVerseColor || hl?.wordColors?.[wordIdx]),
+        );
+        if (currentlyHidden) {
+          nextRev.add(wk);
+          nextHid.delete(wk);
+        } else {
+          nextRev.delete(wk);
+          nextHid.add(wk);
+        }
+      }
+      return { ...prev, revealedOverrides: nextRev, hiddenOverrides: nextHid };
+    });
   };
 
   const customFontFamily = getFontStack(fontOverride, stylePreset);
@@ -396,7 +381,6 @@ export function ContinuousMushafView({
             data-mushaf-page={pageNum}
             className={`mushaf-book-sheet style-${stylePreset} ${showPageFrame ? 'framed' : ''}`}
           >
-            {/* Subtle Page / Juz / Hizb running header */}
             <header className="mushaf-sheet-header">
               <span className="mushaf-sheet-surah">
                 {firstSurah
@@ -433,8 +417,12 @@ export function ContinuousMushafView({
 
                 const tokens = tokenizeVerse(v.text);
                 const searchableIndices: number[] = [];
+                const orderByTokIdx = new Map<number, number>();
                 for (let i = 0; i < tokens.length; i++) {
-                  if (isSearchableToken(tokens[i])) searchableIndices.push(i);
+                  if (isSearchableToken(tokens[i])) {
+                    orderByTokIdx.set(i, searchableIndices.length);
+                    searchableIndices.push(i);
+                  }
                 }
 
                 const badges = assignedByVerseKey.get(vk) ?? [];
@@ -466,9 +454,9 @@ export function ContinuousMushafView({
                     {hizbBoundary && (
                       <span
                         className={`mushaf-hizb-inline-badge style-${stylePreset}`}
-                        title={`${t.verse.hizb.replace('{hizb}', String(v.hizb))}`}
+                        title={formatTemplate(t.verse.hizb, { hizb: String(v.hizb) })}
                       >
-                        ۞ {stylePreset === 'maghribi' ? `ح ${toArabicDigits(v.hizb)}` : `${toArabicDigits(v.hizb)}`}
+                        ۞ {stylePreset === 'maghribi' ? `ح ${toArabicDigits(v.hizb)}` : toArabicDigits(v.hizb)}
                         {vQuarter > 1 ? ` · ${t.verse.quarters[vQuarter]}` : ''}
                       </span>
                     )}
@@ -485,8 +473,19 @@ export function ContinuousMushafView({
                     >
                       {tokens.map((tok, idx) => {
                         const wk = `${vk}:${idx}`;
-                        const isHidden = hiddenWordKeys.has(wk);
+                        const orderInVerse = orderByTokIdx.get(idx);
                         const wordColor = highlight?.wordColors?.[idx];
+                        const isMarked = Boolean(highlight?.wholeVerseColor || wordColor);
+                        const isHidden =
+                          orderInVerse !== undefined &&
+                          computeWordHidden(
+                            hifzState,
+                            wk,
+                            orderInVerse,
+                            searchableIndices.length,
+                            isMarked,
+                          );
+
                         return (
                           <span key={idx}>
                             <span
@@ -498,11 +497,25 @@ export function ContinuousMushafView({
                               className={`mushaf-word ${isHidden ? 'is-hidden' : ''} ${
                                 wordColor ? `hl-word-${wordColor}` : ''
                               }`}
-                              onClick={() => handleWordClick(v, idx, searchableIndices)}
+                              onClick={() =>
+                                handleWordClick(
+                                  v,
+                                  idx,
+                                  orderInVerse ?? 0,
+                                  searchableIndices,
+                                  highlight,
+                                )
+                              }
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' || e.key === ' ') {
                                   e.preventDefault();
-                                  handleWordClick(v, idx, searchableIndices);
+                                  handleWordClick(
+                                    v,
+                                    idx,
+                                    orderInVerse ?? 0,
+                                    searchableIndices,
+                                    highlight,
+                                  );
                                 }
                               }}
                             >

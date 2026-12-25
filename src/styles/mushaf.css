@@ -5,6 +5,177 @@
    - Zero-Layout-Shift Hifz Hiding (visibility: hidden + exact overlay box)
    ========================================================================== */
 
+/* === Streamlined 2-Row Quran Header & 1-Click Focus Mode === */
+.browse-header-card {
+  padding: 0.72rem 0.95rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.browse-header-row1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.browse-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.browse-compact-jump-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border);
+}
+
+.browse-unit-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.pill-btn.compact {
+  padding: 0.24rem 0.62rem;
+  font-size: 0.78rem;
+}
+
+.browse-jump-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.browse-compact-select {
+  min-width: 0;
+  padding: 0.34rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.browse-jump-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.mushaf-focus-bar {
+  position: sticky;
+  top: 4.05rem;
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.38rem 0.7rem;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  box-shadow: var(--shadow-sm);
+  max-width: 760px;
+  width: 100%;
+  margin-inline: auto;
+}
+
+.mushaf-focus-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.mushaf-focus-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 340px;
+}
+
+/* === Slim Bottom Hifz Recitation Dock (stays reachable in Focus Mode!) === */
+.browse-workspace.has-hifz-dock {
+  padding-bottom: 4.5rem;
+}
+
+.mushaf-hifz-dock {
+  position: fixed;
+  bottom: 0.95rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 76;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  padding: 0.42rem 0.58rem;
+  background: var(--bg-surface-elevated);
+  border: 1.5px solid var(--accent);
+  border-radius: 999px;
+  box-shadow: var(--shadow-lg);
+  max-width: calc(100vw - 1.2rem);
+}
+
+.hifz-dock-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32rem;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border-radius: 999px;
+  padding: 0.42rem 0.82rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.hifz-dock-btn:hover {
+  border-color: var(--accent);
+  background: var(--bg-accent-soft);
+  color: var(--accent);
+}
+
+.hifz-dock-btn:active {
+  transform: scale(0.97);
+}
+
+.hifz-dock-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.hifz-dock-btn.primary:hover {
+  filter: brightness(1.08);
+  color: #ffffff;
+}
+
+.hifz-dock-btn.accent-outline {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--bg-accent-soft);
+}
+
+.compact-edition {
+  max-width: 190px;
+}
+
 .quran-view-mode-bar {
   display: flex;
   flex-wrap: wrap;
@@ -633,6 +804,55 @@
 }
 
 @media (max-width: 767px) {
+  .browse-header-card {
+    padding: 0.58rem 0.68rem;
+    gap: 0.48rem;
+  }
+
+  .browse-compact-jump-strip {
+    gap: 0.42rem;
+  }
+
+  .browse-jump-stepper {
+    flex: 1 1 100%;
+  }
+
+  .browse-jump-meta {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .mushaf-focus-bar {
+    top: 3.55rem;
+    padding: 0.34rem 0.5rem;
+    border-radius: var(--radius-md);
+  }
+
+  .mushaf-focus-label {
+    max-width: 155px;
+    font-size: 0.78rem;
+  }
+
+  .browse-workspace.has-hifz-dock {
+    padding-bottom: 8.2rem;
+  }
+
+  .mushaf-hifz-dock {
+    bottom: 4.35rem;
+    width: calc(100vw - 0.9rem);
+    border-radius: var(--radius-md);
+    padding: 0.38rem 0.42rem;
+    gap: 0.28rem;
+    justify-content: space-between;
+  }
+
+  .hifz-dock-btn {
+    flex: 1 1 0;
+    padding: 0.48rem 0.35rem;
+    font-size: 0.75rem;
+    border-radius: var(--radius-sm);
+  }
+
   .mushaf-toolbar-card {
     top: 3.65rem;
     padding: 0.55rem 0.65rem;
