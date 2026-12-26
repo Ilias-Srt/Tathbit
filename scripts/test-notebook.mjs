@@ -744,13 +744,22 @@ assert.deepEqual(
   catchupTrack,
   'Catch-up plan must NEVER allow recursive parking',
 );
-// Behind-schedule catchup track must ONLY offer spread_gently & shift_deadline (never parking strategies)
+// Behind-schedule catchup track must ONLY offer shift_deadline (recommended!) & spread_gently (never recursive parking)
 const catchupStrats = buildRecoveryStrategies({ ...catchupTrack, startDateKey: '2026-03-01' }, '2026-03-06');
 assert.deepEqual(
   catchupStrats.map((s) => s.id),
-  ['spread_gently', 'shift_deadline'],
-  'Catch-up recovery must never offer recursive backlog/weekend parking',
+  ['shift_deadline', 'spread_gently'],
+  'Catch-up recovery must recommend shift_deadline and never offer recursive parking',
 );
+assert.equal(catchupStrats[0].recommended, true, 'shift_deadline must be recommended on Catch-Up tracks');
+
+// Parent Khatmah progress MUST live-sync with linked Catch-Up track (never falsely counting un-read spun-off pages!)
+const parentBeforeCatchup = analyzeTrackProgress(spun.updatedSource, '2026-03-06', [spun.updatedSource, catchupTrack]);
+assert.equal(parentBeforeCatchup.completedPages, 8, 'Parent Khatmah must deduct the 12 un-read pages in linked Catch-Up track (20 - 12 = 8)');
+const partialCatchup = logPagesOnTrack(catchupTrack, 5, '2026-03-06', undefined, 8050);
+const parentAfterPartialCatchup = analyzeTrackProgress(spun.updatedSource, '2026-03-06', [spun.updatedSource, partialCatchup]);
+assert.equal(parentAfterPartialCatchup.completedPages, 13, 'Completing +5p in Catch-Up must live-update parent Khatmah from 8 -> 13!');
+
 // Unified Catch-Up queue includes active catchup track remaining pages (no double-counting!)
 const queueWithCatchup = collectUnifiedCatchUpQueue([spun.updatedSource, catchupTrack]);
 assert.equal(queueWithCatchup.length, 1);
@@ -760,6 +769,8 @@ assert.equal(queueWithCatchup[0].pageCount, 12);
 const finishedCatchup = logPagesOnTrack(catchupTrack, 99, '2026-03-06', undefined, 8100);
 assert.equal(finishedCatchup.currentOffsetPages, 12, 'Must clamp offset strictly to totalPages (never >100%)');
 assert.equal(collectUnifiedCatchUpQueue([spun.updatedSource, finishedCatchup]).length, 0);
+const parentAfterDoneCatchup = analyzeTrackProgress(spun.updatedSource, '2026-03-06', [spun.updatedSource, finishedCatchup]);
+assert.equal(parentAfterDoneCatchup.completedPages, 20, 'Once linked Catch-Up is finished, parent Khatmah reaches full 20 completed pages!');
 
 // Browse "Reached in Plan" — Forward & Reverse + rejecting behind-progress pages
 const fwdEligiblePage10 = getEligibleTracksForPage([loggedTrack], 10, '2026-03-06'); // loggedTrack offset=24 (at Page 24)
@@ -793,10 +804,10 @@ const sanitized = sanitizeEditedTrack({ ...reachedFwd, startPage: 1, endPage: 20
 assert.equal(sanitized.currentOffsetPages, 20, 'sanitizeEditedTrack must clamp offset to new totalPages');
 
 // Update checker semver comparison
-assert.ok(compareSemver('v1.5.1', '1.5.0') > 0);
+assert.ok(compareSemver('v1.5.2', '1.5.1') > 0);
 assert.ok(compareSemver('2.0.0', '1.9.9') > 0);
-assert.equal(compareSemver('v1.5.1', '1.5.1'), 0);
-assert.ok(compareSemver('1.5.0', '1.5.1') < 0);
+assert.equal(compareSemver('v1.5.2', '1.5.2'), 0);
+assert.ok(compareSemver('1.5.1', '1.5.2') < 0);
 
 // 17d. Same-day Adjustment Options (all 4 strategies available TODAY when user can't finish today's portion!)
 const day1Khatmah = {
@@ -819,6 +830,8 @@ const day1Khatmah = {
 };
 const sameDayStrats = buildRecoveryStrategies(day1Khatmah, '2026-03-01', { includeTodayRemainder: true });
 assert.equal(sameDayStrats.length, 4, 'All 4 strategies must be offered same-day via Adjust Today');
+assert.equal(sameDayStrats[0].id, 'stay_on_track_backlog');
+assert.equal(sameDayStrats[0].recommended, true, 'Stay on Track + Catch-Up must be recommended on main plans');
 const sameDaySpread = sameDayStrats.find((s) => s.id === 'spread_gently');
 assert.ok(sameDaySpread && sameDaySpread.newDailyPages >= 20.8 && sameDaySpread.newDailyPages <= 21, 'Must spread across ALL 29 remaining days (604/29 ≈ 20.8)');
 const appliedSameDaySpread = applyRecoveryStrategy(day1Khatmah, 'spread_gently', '2026-03-01', 9000, { includeTodayRemainder: true });

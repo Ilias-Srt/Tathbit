@@ -723,9 +723,15 @@ export const ar: TranslationDict = {
         desc: 'حافظ على وردك المريح ({newDaily} ص./يوم) دون أي زيادة ومدّد تاريخ الانتهاء إلى {date} (+{extraDays} ي.).',
       },
       weekend_boost: {
-        title: 'تعويض في عطلة نهاية الأسبوع',
-        desc: 'واصل ورد اليوم (صفحة {resume}) وعوّض الصفحات {from}–{to} خلال {sessions} جلسة إضافية (~{perSession} ص. للجلسة).',
+        title: 'أيام الراحة / غير النشطة أو عطلة الأسبوع',
+        desc: 'واصل ورد اليوم (صفحة {resume}) وعوّض الصفحات {from}–{to} خلال {sessions} جلسة في أيام الراحة أو عطلة الأسبوع (~{perSession} ص. للجلسة).',
       },
+    },
+    strategiesSameDay: {
+      stay_on_track_backlog:
+        'توقّف اليوم وأكمل غدًا مباشرةً من صفحة {resume} لتحافظ على إيقاعك، مع حفظ الصفحات المتبقية {from}–{to} ({pages} ص.) في صندوق الاستدراك.',
+      weekend_boost:
+        'واصل غدًا حسب جدولك (صفحة {resume}) وعوّض الصفحات {from}–{to} خلال {sessions} جلسة في أيام الراحة أو عطلة الأسبوع (~{perSession} ص. للجلسة).',
     },
     backlogTitle: 'صندوق الاستدراك ({pages} ص.)',
     backlogCompleteBtn: 'تم',

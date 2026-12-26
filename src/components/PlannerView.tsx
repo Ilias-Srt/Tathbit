@@ -255,9 +255,9 @@ export function PlannerView({
     ],
   );
 
-  // Combined Today Overview across all active tracks
+  // Combined Today Overview across all active tracks (passing `tracks` so parent Khatmahs live-sync with linked Catch-Up tracks!)
   const trackAnalyses = useMemo(
-    () => tracks.map((tr) => ({ track: tr, analysis: analyzeTrackProgress(tr, todayKey) })),
+    () => tracks.map((tr) => ({ track: tr, analysis: analyzeTrackProgress(tr, todayKey, tracks) })),
     [tracks, todayKey],
   );
 
@@ -1054,7 +1054,13 @@ export function PlannerView({
                         <div className="planner-strategies-grid">
                           {strategies.map((st) => {
                             const copy = t.planner.strategies[st.id];
-                            const desc = formatTemplate(copy.desc, {
+                            const rawDesc =
+                              !isBehind && st.id in t.planner.strategiesSameDay
+                                ? t.planner.strategiesSameDay[
+                                    st.id as keyof typeof t.planner.strategiesSameDay
+                                  ]
+                                : copy.desc;
+                            const desc = formatTemplate(rawDesc, {
                               resume: formatNumber(st.resumeFromPage, lang),
                               from: formatNumber(st.backlogFromPage, lang),
                               to: formatNumber(st.backlogToPage, lang),

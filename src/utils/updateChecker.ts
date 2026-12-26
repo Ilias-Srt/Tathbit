@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.5.1';
+export const APP_VERSION = '1.5.2';
 export const UPSTREAM_REPO = 'Ilias-Srt/Tathbit';
 export const UPSTREAM_RELEASES_URL = `https://github.com/${UPSTREAM_REPO}/releases`;
 

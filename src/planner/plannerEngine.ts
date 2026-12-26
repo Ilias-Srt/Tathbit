@@ -265,9 +265,24 @@ export function computeTrackStreak(track: PlannerTrack, todayKey: string): numbe
 export function analyzeTrackProgress(
   track: PlannerTrack,
   todayKey: string = toLocalDateKey(),
+  allTracks?: readonly PlannerTrack[],
 ): TrackProgressAnalysis {
   const totalPages = Math.max(1, track.endPage - track.startPage + 1);
-  const backlogPages = sumBacklogPages(track.backlog);
+  // Include remaining pages of any linked Catch-Up plan so the parent Khatmah's completedPages
+  // stays 100% honest and live-updates page-by-page as you finish the Catch-Up plan!
+  let linkedCatchupRemaining = 0;
+  if (track.kind !== 'catchup' && allTracks && allTracks.length > 0) {
+    for (const other of allTracks) {
+      if (other.kind === 'catchup' && other.sourceTrackId === track.id) {
+        const otherTotal = Math.max(1, other.endPage - other.startPage + 1);
+        linkedCatchupRemaining += Math.max(
+          0,
+          Number((otherTotal - other.currentOffsetPages).toFixed(1)),
+        );
+      }
+    }
+  }
+  const backlogPages = Number((sumBacklogPages(track.backlog) + linkedCatchupRemaining).toFixed(1));
   const offset = Math.min(totalPages, Math.max(0, track.currentOffsetPages));
   const completedPages = Math.max(0, Math.min(totalPages, Number((offset - backlogPages).toFixed(1))));
   const remainingPages = Math.max(0, Number((totalPages - completedPages).toFixed(1)));
@@ -422,7 +437,6 @@ export function buildRecoveryStrategies(
   );
   const spreadDaily = roundPace(remainingFromCursor / spreadDays);
   const spreadExtra = Math.max(0, Number((spreadDaily - track.dailyTargetPages).toFixed(1)));
-  const spreadExtraRatio = spreadExtra / Math.max(0.5, track.dailyTargetPages);
 
   // Strategy: Stay on Track + Park Skipped/Remaining Pages into Catch-Up Queue
   const missedSpan = offsetRangeToPages(
@@ -457,31 +471,16 @@ export function buildRecoveryStrategies(
     ),
   );
 
-  // Strategy: Weekend / Extra-Session Boost
+  // Strategy: Use Free / Inactive Days or Weekend
   const weekendSessions = shortfallPages > track.dailyTargetPages * 1.5 ? 2 : 1;
   const weekendPagesPerSession = roundPace(shortfallPages / weekendSessions);
 
-  // Catch-up plans must NEVER recursively park another backlog or create nested catch-ups!
+  // Catch-up plans: NEVER recursively park, and ALWAYS recommend Shift Deadline so load never piles up!
   if (track.kind === 'catchup') {
-    const recommendSpread = spreadExtraRatio <= 0.35;
     return [
       {
-        id: 'spread_gently',
-        recommended: recommendSpread,
-        newDailyPages: spreadDaily,
-        extraDailyPages: spreadExtra,
-        newTargetDateKey: track.targetDateKey,
-        extraDays: 0,
-        backlogFromPage: missedSpan.minPage,
-        backlogToPage: missedSpan.maxPage,
-        backlogPages: 0,
-        resumeFromPage: analysis.todaySpan.fromPage,
-        weekendSessions: 0,
-        weekendPagesPerSession: 0,
-      },
-      {
         id: 'shift_deadline',
-        recommended: !recommendSpread,
+        recommended: true,
         newDailyPages: track.dailyTargetPages,
         extraDailyPages: 0,
         newTargetDateKey: shiftedTargetDateKey,
@@ -493,19 +492,28 @@ export function buildRecoveryStrategies(
         weekendSessions: 0,
         weekendPagesPerSession: 0,
       },
+      {
+        id: 'spread_gently',
+        recommended: false,
+        newDailyPages: spreadDaily,
+        extraDailyPages: spreadExtra,
+        newTargetDateKey: track.targetDateKey,
+        extraDays: 0,
+        backlogFromPage: missedSpan.minPage,
+        backlogToPage: missedSpan.maxPage,
+        backlogPages: 0,
+        resumeFromPage: analysis.todaySpan.fromPage,
+        weekendSessions: 0,
+        weekendPagesPerSession: 0,
+      },
     ];
   }
 
-  // Smart recommendation heuristic:
-  // - If spreading across remaining Khatmah days adds <= 30% extra daily work, recommend "Spread Gently"
-  // - Otherwise recommend "Stay on Track + Catch-Up" so the user never loses their daily rhythm!
-  const recommendSpread = spreadExtraRatio <= 0.3 && analysis.daysBehind <= 3;
-  const recommendStayOnTrack = !recommendSpread;
-
+  // Main plans: ALWAYS recommend "Stay on Track + Catch-Up" so you never lose your daily rhythm or overload future days!
   return [
     {
       id: 'stay_on_track_backlog',
-      recommended: recommendStayOnTrack,
+      recommended: true,
       newDailyPages: track.dailyTargetPages,
       extraDailyPages: 0,
       newTargetDateKey: track.targetDateKey,
@@ -519,7 +527,7 @@ export function buildRecoveryStrategies(
     },
     {
       id: 'spread_gently',
-      recommended: recommendSpread,
+      recommended: false,
       newDailyPages: spreadDaily,
       extraDailyPages: spreadExtra,
       newTargetDateKey: track.targetDateKey,

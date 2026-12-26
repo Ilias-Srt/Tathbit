@@ -721,9 +721,15 @@ export const en = {
         desc: 'Keep your exact {newDaily} p./day pace with zero extra load and move your finish date to {date} (+{extraDays}d).',
       },
       weekend_boost: {
-        title: 'Weekend / Free-Day Boost',
-        desc: 'Stay on today’s schedule (Page {resume}) and clear Pages {from}–{to} in {sessions} weekend session(s) (~{perSession} p. each).',
+        title: 'Use Free / Inactive Days or Weekend',
+        desc: 'Stay on today’s schedule (Page {resume}) and clear Pages {from}–{to} during {sessions} free/inactive or weekend session(s) (~{perSession} p. each).',
       },
+    },
+    strategiesSameDay: {
+      stay_on_track_backlog:
+        'Wrap up for today and continue tomorrow where your plan expects you (Page {resume}), while parking today’s remaining Pages {from}–{to} ({pages} p.) in your Catch-Up Queue.',
+      weekend_boost:
+        'Continue tomorrow on schedule (Page {resume}) and clear Pages {from}–{to} during {sessions} free/inactive or weekend session(s) (~{perSession} p. each).',
     },
     backlogTitle: 'Backlog Queue ({pages} p.)',
     backlogCompleteBtn: 'Done',

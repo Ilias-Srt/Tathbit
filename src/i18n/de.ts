@@ -694,9 +694,15 @@ export const de: TranslationDict = mergeDict(en, {
         desc: 'Behalte exakt deine entspannten {newDaily} S./Tag bei und verschiebe das Zieldatum stressfrei auf {date} (+{extraDays} T.).',
       },
       weekend_boost: {
-        title: 'Wochenend- / Zusatz-Boost',
-        desc: 'Bleib heute im regulären Plan (Seite {resume}) und hole Seiten {from}–{to} in {sessions} Wochenend-Einheit(en) (~{perSession} S. pro Einheit) nach.',
+        title: 'Freie / inaktive Tage oder Wochenende nutzen',
+        desc: 'Bleib heute im regulären Plan (Seite {resume}) und hole Seiten {from}–{to} an {sessions} freien/inaktiven Tagen oder am Wochenende (~{perSession} S. pro Einheit) nach.',
       },
+    },
+    strategiesSameDay: {
+      stay_on_track_backlog:
+        'Mach heute entspannt Schluss und morgen direkt auf Seite {resume} weiter, während die heute offenen Seiten {from}–{to} ({pages} S.) im Nachhol-Stapel landen.',
+      weekend_boost:
+        'Mach morgen direkt im regulären Plan (Seite {resume}) weiter und hole Seiten {from}–{to} an {sessions} freien/inaktiven Tagen oder am Wochenende (~{perSession} S. pro Einheit) nach.',
     },
     backlogTitle: 'Nachhol-Stapel ({pages} S.)',
     backlogCompleteBtn: 'Erledigt',
