@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   BookOpenText,
@@ -32,6 +32,7 @@ import type {
   RiwayaDataset,
   RiwayaMeta,
   SavedVerseEntry,
+  VoiceRevealEngineId,
 } from '../types/quran';
 import type { TranslationDict } from '../i18n/en';
 import { formatNumber, formatTemplate, toArabicDigits } from '../i18n';
@@ -54,6 +55,7 @@ import { MushafFloatingActionBar } from './mushaf/MushafFloatingActionBar';
 import { ContinuousMushafView } from './mushaf/ContinuousMushafView';
 import { MushafPageView } from './mushaf/MushafPageView';
 import { getEligibleTracksForPage } from '../planner/plannerEngine';
+import { useVoiceReveal } from '../services/voiceReveal';
 
 const QARI_PAIRS: Array<{ key: 'asim' | 'nafi' | 'abuAmr' | 'ibnKathir'; ids: string[] }> = [
   { key: 'asim', ids: ['hafs', 'shubah'] },
@@ -74,10 +76,12 @@ interface QuranBrowserViewProps {
   plannerTracks: PlannerTrack[];
   isDarkTheme: boolean;
   paperModeOn: boolean;
+  voiceRevealEngine: VoiceRevealEngineId;
   assignedByVerseKey: Map<string, AssignedCategoryBadge[]>;
   lang: Language;
   t: TranslationDict;
   onTogglePaperMode: (v: boolean) => void;
+  onChangeVoiceRevealEngine: (engine: VoiceRevealEngineId) => void;
   onMarkPlanReached: (trackId: string, page: number) => void;
   onAssignSingleVerse: (verse: QuranVerse, highlightedWordIndices: number[]) => void;
   onBulkAssignVerses: (
@@ -107,10 +111,12 @@ export function QuranBrowserView({
   plannerTracks,
   isDarkTheme,
   paperModeOn,
+  voiceRevealEngine,
   assignedByVerseKey,
   lang,
   t,
   onTogglePaperMode,
+  onChangeVoiceRevealEngine,
   onMarkPlanReached,
   onAssignSingleVerse,
   onBulkAssignVerses,
@@ -151,6 +157,23 @@ export function QuranBrowserView({
     hizbQuarter: number;
   } | null>(null);
   const [clearMarksSeq, setClearMarksSeq] = useState<number>(0);
+
+  // Isolated Voice Reveal controller — strictly active ONLY in Flow + Hifz mode
+  const voiceTranscriptHandlerRef = useRef<((text: string) => void) | null>(null);
+  const registerVoiceTranscriptHandler = useCallback(
+    (handler: ((text: string) => void) | null) => {
+      voiceTranscriptHandlerRef.current = handler;
+    },
+    [],
+  );
+  const voiceRevealEnabled = viewMode === 'continuous' && toolMode === 'hifz';
+  const voiceReveal = useVoiceReveal({
+    enabled: voiceRevealEnabled,
+    engineId: voiceRevealEngine,
+    onTranscript: (text) => {
+      voiceTranscriptHandlerRef.current?.(text);
+    },
+  });
   // Mutually exclusive browse unit: ONLY ONE is active at a time
   const [browseUnit, setBrowseUnit] = useState<NavigationUnit>(() =>
     preferredFilterUnits.includes('surah') ? 'surah' : preferredFilterUnits[0] ?? 'surah',
@@ -1104,6 +1127,7 @@ export function QuranBrowserView({
           onToggleVerseMark={onToggleMushafVerseMark}
           onClearMarksForVerses={onClearMushafMarksForVerses}
           onVisiblePageChange={handleVisibleMushafPageChange}
+          onRegisterVoiceTranscriptHandler={registerVoiceTranscriptHandler}
         />
       ) : viewMode === 'mushaf_page' ? (
         <MushafPageView
@@ -1547,6 +1571,25 @@ export function QuranBrowserView({
           onRevealNextWord={() => triggerHifzAction('next-word')}
           onRevealNextVerse={() => triggerHifzAction('next-verse')}
           onToggleHideShowAll={handleToggleHideShowAll}
+          voiceReveal={
+            viewMode === 'continuous'
+              ? {
+                  engineId: voiceRevealEngine,
+                  status: voiceReveal.status,
+                  isActive: voiceReveal.isActive,
+                  audioLevel: voiceReveal.audioLevel,
+                  downloadProgress: voiceReveal.downloadProgress,
+                  errorCode: voiceReveal.errorCode,
+                  lang,
+                  onToggle: voiceReveal.toggle,
+                  onSwitchToOffline: () => {
+                    voiceReveal.clearError();
+                    onChangeVoiceRevealEngine('offline-whisper');
+                  },
+                  onDismissError: voiceReveal.clearError,
+                }
+              : null
+          }
         />
       )}
     </section>

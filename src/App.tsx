@@ -2104,10 +2104,14 @@ export function App() {
                 settings.theme === 'midnight-slate' || settings.theme === 'deep-emerald-night'
               }
               paperModeOn={Boolean(settings.paperMode)}
+              voiceRevealEngine={settings.voiceRevealEngine ?? 'web-speech'}
               assignedByVerseKey={assignedByVerseKey}
               lang={settings.language}
               t={t}
               onTogglePaperMode={(v) => updateSettings({ paperMode: v })}
+              onChangeVoiceRevealEngine={(voiceRevealEngine) =>
+                updateSettings({ voiceRevealEngine })
+              }
               onMarkPlanReached={(trackId, page) => void handleMarkPlanReachedFromBrowse(trackId, page)}
               onAssignSingleVerse={(v, marks) => {
                 const sm = surahMap.get(v.surah);
@@ -2273,6 +2277,7 @@ export function App() {
             entries: savedEntries.length,
           }}
           preferredFilterUnits={settings.preferredFilterUnits}
+          voiceRevealEngine={settings.voiceRevealEngine ?? 'web-speech'}
           gistConfig={gistConfig}
           syncBusy={syncBusy}
           pendingOfflinePush={syncMeta.pendingPush}
@@ -2282,6 +2287,9 @@ export function App() {
           t={t}
           onChangePreferredFilterUnits={(units) =>
             updateSettings({ preferredFilterUnits: units })
+          }
+          onChangeVoiceRevealEngine={(voiceRevealEngine) =>
+            updateSettings({ voiceRevealEngine })
           }
           onConnectGistToken={handleConnectGistToken}
           onSyncGistNow={handleSyncGistNow}

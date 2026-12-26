@@ -22,6 +22,7 @@
 - **Mushaf 15 Baris, Mode Aliran, Mode Kertas & Mode Fokus Layar Penuh:** Baca dalam tata letak Madinah 604 halaman (Hafs V1/V4 Tajwid, Warsh/Qalun/Shu'bah/Duri) atau aliran teks untuk 8 riwayat — dengan sembunyi Hifz per kata (`+ Awal Ayat`, `+ Kata`, `+ Ayat`).
 - **Perencana Tilawah & Hifz Cerdas (Tersinkronisasi):** Jalankan target tilawah, hafalan, dan muraja’ah secara paralel berdasarkan Juz, Hizb, Surah, atau halaman, tandai progres langsung dari ayat mana saja, plus daftar susulan terpadu.
 
+- **Buka dengan Suara Opsional (Setoran Hifz Otomatis):** Hanya tampil di mode **Aliran (Flow)** saat **Hifz** aktif (tombol mikrofon di samping `+ Kata` / `+ Ayat`) — baca dengan suara keras agar kata tersembunyi terbuka otomatis. Di **Cadangan & Pengaturan → Buka dengan Suara**, pilih **Cepat Online** (Web Speech API, real-time, butuh internet) atau **AI Al-Qur’an Offline** (model Whisper 100% lokal setelah sekali unduh ~85 MB).
 ---
 
 ## Opsi A — HP (iPhone & Android) + Aplikasi Desktop PC (Direkomendasikan · ~2 Menit · Gratis)

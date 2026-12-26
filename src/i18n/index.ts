@@ -9,11 +9,26 @@ import { bs, es, it, nl, ru, uk } from './localesEurope';
 import { bn, fa, ms, zh } from './localesAsia';
 import { mergeDict } from './mergeDict';
 import { v14LocalePatches } from './v14Locales';
+import { voiceRevealLocaleExtensions } from './voiceRevealLocales';
 import type { Language } from '../types/quran';
 
 function withV14(code: Language, base: TranslationDict): TranslationDict {
   const patch = v14LocalePatches[code];
-  return patch ? mergeDict(base, patch) : base;
+  let out = patch ? mergeDict(base, patch) : base;
+  const vr = voiceRevealLocaleExtensions[code];
+  if (vr) {
+    // Insert the Voice Reveal tour step right after the navigation/Mushaf step and append the Help section
+    const steps = [...out.tour.steps];
+    const insertIdx = Math.min(4, steps.length);
+    steps.splice(insertIdx, 0, vr.tourStep);
+    const sections = [...out.help.sections, vr.helpSection];
+    out = mergeDict(out, {
+      voiceReveal: vr.voiceReveal,
+      tour: { steps },
+      help: { sections },
+    });
+  }
+  return out;
 }
 
 export const translations: Record<Language, TranslationDict> = {

@@ -6,10 +6,14 @@ import {
   FileImage,
   Highlighter,
   Layers,
+  Loader2,
+  Mic,
+  MicOff,
   SlidersHorizontal,
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type {
   Language,
@@ -17,11 +21,17 @@ import type {
   MushafPageEditionId,
   MushafToolMode,
   QuranViewMode,
+  VoiceRevealEngineId,
 } from '../../types/quran';
 import type { TranslationDict } from '../../i18n/en';
 import type { MushafEditionOption } from '../../mushaf/mushafAssets';
 import type { HifzRule } from './hifzState';
-import { formatNumber } from '../../i18n';
+import { formatNumber, formatTemplate } from '../../i18n';
+import type {
+  VoiceRevealErrorCode,
+  VoiceRevealModelProgress,
+  VoiceRevealStatus,
+} from '../../services/voiceReveal';
 
 export const MARKER_COLOR_SWATCHES: Array<{ id: MushafMarkerColor; hex: string }> = [
   { id: 'gold', hex: '#d99b1e' },
@@ -370,6 +380,19 @@ export function MushafToolbar({
  * Slim bottom Hifz Recitation Dock — stays cleanly reachable even in full-screen Focus Mode
  * with ONLY the 4 essential buttons: + Opening | + Word | + Verse | Show/Hide All.
  */
+export interface HifzDockVoiceRevealProps {
+  engineId: VoiceRevealEngineId;
+  status: VoiceRevealStatus;
+  isActive: boolean;
+  audioLevel: number;
+  downloadProgress: VoiceRevealModelProgress | null;
+  errorCode: VoiceRevealErrorCode | null;
+  lang: Language;
+  onToggle: () => void;
+  onSwitchToOffline: () => void;
+  onDismissError: () => void;
+}
+
 interface MushafHifzDockProps {
   supportsWordInteraction: boolean;
   isCurrentlyHiding: boolean;
@@ -378,6 +401,8 @@ interface MushafHifzDockProps {
   onRevealNextWord: () => void;
   onRevealNextVerse: () => void;
   onToggleHideShowAll: () => void;
+  /** Strictly provided ONLY in Flow (Continuous) mode when Hifz is active */
+  voiceReveal?: HifzDockVoiceRevealProps | null;
 }
 
 export function MushafHifzDock({
@@ -388,30 +413,155 @@ export function MushafHifzDock({
   onRevealNextWord,
   onRevealNextVerse,
   onToggleHideShowAll,
+  voiceReveal,
 }: MushafHifzDockProps) {
+  const getVoiceErrorText = (code: VoiceRevealErrorCode): string => {
+    if (code === 'not-supported') return t.voiceReveal.errorNotSupported;
+    if (code === 'permission-denied') return t.voiceReveal.errorPermissionDenied;
+    if (code === 'no-mic') return t.voiceReveal.errorNoMic;
+    if (code === 'network') return t.voiceReveal.errorNetwork;
+    if (code === 'model-load-failed') return t.voiceReveal.errorModelLoad;
+    return t.voiceReveal.errorUnknown;
+  };
+
+  const showStatusPill =
+    voiceReveal &&
+    (voiceReveal.status === 'downloading' ||
+      voiceReveal.status === 'listening' ||
+      voiceReveal.status === 'processing' ||
+      voiceReveal.errorCode !== null);
+
   return (
-    <div className="mushaf-hifz-dock no-print" role="toolbar" aria-label={t.mushaf.toolHifz}>
-      {supportsWordInteraction && (
-        <>
-          <button type="button" className="hifz-dock-btn" onClick={onRevealNextOpening}>
-            <span>{t.mushaf.revealNextOpening}</span>
-          </button>
-          <button type="button" className="hifz-dock-btn" onClick={onRevealNextWord}>
-            <span>{t.mushaf.revealNextWord}</span>
-          </button>
-        </>
+    <div className="mushaf-hifz-dock-wrap no-print">
+      {/* Subtle Live Voice Reveal Status / Download / Error Pill (Flow + Hifz ONLY) */}
+      {showStatusPill && voiceReveal && (
+        <div
+          className={`voice-dock-status-pill ${voiceReveal.errorCode ? 'is-error' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          {voiceReveal.errorCode ? (
+            <>
+              <span>{getVoiceErrorText(voiceReveal.errorCode)}</span>
+              {voiceReveal.errorCode === 'not-supported' &&
+                voiceReveal.engineId === 'web-speech' && (
+                  <button
+                    type="button"
+                    className="mini-btn active"
+                    onClick={voiceReveal.onSwitchToOffline}
+                  >
+                    {t.voiceReveal.switchToOfflineBtn}
+                  </button>
+                )}
+              <button
+                type="button"
+                className="tiny-icon-btn"
+                onClick={voiceReveal.onDismissError}
+                aria-label={t.notebook.close}
+              >
+                <X size={13} />
+              </button>
+            </>
+          ) : voiceReveal.status === 'downloading' ? (
+            <div className="voice-dock-dl-row">
+              <Loader2 size={13} style={{ animation: 'spin 1s linear infinite', flexShrink: 0 }} />
+              <span>
+                {formatTemplate(t.voiceReveal.downloadingProgress, {
+                  pct: formatNumber(voiceReveal.downloadProgress?.progress ?? 0, voiceReveal.lang),
+                })}
+              </span>
+              <div className="voice-dock-mini-bar">
+                <div
+                  className="voice-dock-mini-fill"
+                  style={{ width: `${Math.max(5, voiceReveal.downloadProgress?.progress ?? 0)}%` }}
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="voice-dock-live-row">
+              <span className="voice-live-dot" />
+              <span className="voice-level-bars" aria-hidden="true">
+                <span
+                  style={{
+                    transform: `scaleY(${Math.max(0.25, Math.min(1, voiceReveal.audioLevel * 1.15))})`,
+                  }}
+                />
+                <span
+                  style={{
+                    transform: `scaleY(${Math.max(0.32, Math.min(1, voiceReveal.audioLevel * 1.45))})`,
+                  }}
+                />
+                <span
+                  style={{
+                    transform: `scaleY(${Math.max(0.22, Math.min(1, voiceReveal.audioLevel * 0.95))})`,
+                  }}
+                />
+              </span>
+              <span>
+                {voiceReveal.status === 'processing'
+                  ? t.voiceReveal.statusProcessing
+                  : t.voiceReveal.statusListening}
+              </span>
+              <span className="voice-engine-tag">
+                {voiceReveal.engineId === 'offline-whisper'
+                  ? t.voiceReveal.engineOfflineShort
+                  : t.voiceReveal.engineOnlineShort}
+              </span>
+            </div>
+          )}
+        </div>
       )}
-      <button type="button" className="hifz-dock-btn" onClick={onRevealNextVerse}>
-        <span>{t.mushaf.revealNextVerse}</span>
-      </button>
-      <button
-        type="button"
-        className={`hifz-dock-btn ${isCurrentlyHiding ? 'primary' : 'accent-outline'}`}
-        onClick={onToggleHideShowAll}
-      >
-        {isCurrentlyHiding ? <Eye size={14} /> : <EyeOff size={14} />}
-        <span>{isCurrentlyHiding ? t.mushaf.revealAll : t.mushaf.hideAllAgain}</span>
-      </button>
+
+      <div className="mushaf-hifz-dock" role="toolbar" aria-label={t.mushaf.toolHifz}>
+        {supportsWordInteraction && (
+          <>
+            <button type="button" className="hifz-dock-btn" onClick={onRevealNextOpening}>
+              <span>{t.mushaf.revealNextOpening}</span>
+            </button>
+            <button type="button" className="hifz-dock-btn" onClick={onRevealNextWord}>
+              <span>{t.mushaf.revealNextWord}</span>
+            </button>
+          </>
+        )}
+        <button type="button" className="hifz-dock-btn" onClick={onRevealNextVerse}>
+          <span>{t.mushaf.revealNextVerse}</span>
+        </button>
+
+        {/* Voice Reveal Mic Button — STRICTLY Flow + Hifz ONLY, right next to +Word / +Verse */}
+        {voiceReveal && (
+          <button
+            type="button"
+            className={`hifz-dock-btn voice-mic-dock-btn ${voiceReveal.isActive ? 'is-listening' : ''}`}
+            onClick={voiceReveal.onToggle}
+            aria-pressed={voiceReveal.isActive}
+            title={voiceReveal.isActive ? t.voiceReveal.stopBtn : t.voiceReveal.startBtnHint}
+          >
+            {voiceReveal.status === 'downloading' ? (
+              <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} />
+            ) : voiceReveal.isActive ? (
+              <MicOff size={14} />
+            ) : (
+              <Mic size={14} />
+            )}
+            <span>
+              {voiceReveal.status === 'downloading'
+                ? `${formatNumber(voiceReveal.downloadProgress?.progress ?? 0, voiceReveal.lang)}%`
+                : voiceReveal.isActive
+                  ? t.voiceReveal.stopBtn
+                  : t.voiceReveal.startBtn}
+            </span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          className={`hifz-dock-btn ${isCurrentlyHiding ? 'primary' : 'accent-outline'}`}
+          onClick={onToggleHideShowAll}
+        >
+          {isCurrentlyHiding ? <Eye size={14} /> : <EyeOff size={14} />}
+          <span>{isCurrentlyHiding ? t.mushaf.revealAll : t.mushaf.hideAllAgain}</span>
+        </button>
+      </div>
     </div>
   );
 }

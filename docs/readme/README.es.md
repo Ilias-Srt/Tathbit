@@ -22,6 +22,7 @@
 - **Mushaf de 15 líneas, Flujo continuo, Modo Papel y Modo Enfoque:** Lee en formato Madani 604 páginas (Hafs V1, Hafs Tajwid V4, Warsh/Qalun/Shu'bah/Duri) o en Flujo continuo para las 8 Riwayat — con ocultación Hifz palabra por palabra (`+ Inicio`, `+ Palabra`, `+ Aleya`) persistente entre páginas.
 - **Planificador de Corán y Hifz (sincronizado):** Gestiona planes paralelos de lectura, memorización y repaso por Juz, Hizb, Sura o páginas, marca tu avance desde cualquier aleya y recupera días atrasados con la cola unificada de recuperación.
 
+- **Revelación por voz opcional (Hifz sin manos):** Disponible exclusivamente en modo **Flujo continuo** con **Hifz** activo (micrófono junto a `+ Palabra` / `+ Aleya`) — recita en voz alta para descubrir las palabras ocultas automáticamente. En **Copia y Ajustes → Revelación por voz** puedes alternar entre **Rápido en línea** (Web Speech API, tiempo real, requiere Internet) e **IA del Corán sin conexión** (modelo Whisper 100 % local y sin conexión tras una descarga única de ~85 MB).
 ---
 
 ## Opción A — Teléfono (iPhone y Android) + App de Escritorio en PC (Recomendado · ~2 minutos · Gratis)

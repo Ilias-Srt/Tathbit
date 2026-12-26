@@ -110,12 +110,20 @@
   padding-bottom: 4.5rem;
 }
 
-.mushaf-hifz-dock {
+.mushaf-hifz-dock-wrap {
   position: fixed;
   bottom: 0.95rem;
   left: 50%;
   transform: translateX(-50%);
   z-index: 76;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.42rem;
+  max-width: calc(100vw - 1.2rem);
+}
+
+.mushaf-hifz-dock {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -125,7 +133,165 @@
   border: 1.5px solid var(--accent);
   border-radius: 999px;
   box-shadow: var(--shadow-lg);
-  max-width: calc(100vw - 1.2rem);
+  max-width: 100%;
+}
+
+/* === Voice Reveal Controls (Flow + Hifz ONLY) === */
+.voice-mic-dock-btn.is-listening {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 0 0 3px var(--bg-accent-soft);
+}
+
+.voice-mic-dock-btn.is-listening:hover {
+  filter: brightness(1.06);
+  color: #ffffff;
+}
+
+.voice-dock-status-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.32rem 0.72rem;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  box-shadow: var(--shadow-md);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  max-width: min(540px, calc(100vw - 1.5rem));
+}
+
+.voice-dock-status-pill.is-error {
+  border-color: #dc2626;
+  color: var(--text-primary);
+  border-radius: var(--radius-md);
+  padding: 0.42rem 0.75rem;
+}
+
+.voice-dock-live-row,
+.voice-dock-dl-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+}
+
+.voice-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #dc2626;
+  animation: voice-pulse 1.3s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+@keyframes voice-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
+.voice-level-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+}
+
+.voice-level-bars > span {
+  display: block;
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transform-origin: center;
+  transition: transform 0.09s ease-out;
+}
+
+.voice-engine-tag {
+  font-size: 0.69rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+}
+
+.voice-dock-mini-bar {
+  width: 72px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.voice-dock-mini-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+
+.voice-unsupported-inline {
+  margin-top: 0.45rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.voice-model-panel {
+  margin-top: 0.7rem;
+  padding-top: 0.65rem;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.voice-model-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.voice-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.voice-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.voice-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+
+.voice-progress-meta {
+  font-size: 0.75rem;
+  color: var(--text-muted);
 }
 
 .hifz-dock-btn {
@@ -395,7 +561,7 @@ body.tathbit-focus-mode .mushaf-focus-bar {
   top: 0.3rem;
 }
 
-body.tathbit-focus-mode .mushaf-hifz-dock {
+body.tathbit-focus-mode .mushaf-hifz-dock-wrap {
   bottom: max(0.55rem, env(safe-area-inset-bottom, 0px));
 }
 
@@ -965,20 +1131,25 @@ body.tathbit-focus-mode .mushaf-floating-bar {
     padding-bottom: 8.2rem;
   }
 
-  .mushaf-hifz-dock {
+  .mushaf-hifz-dock-wrap {
     bottom: 4.35rem;
     width: calc(100vw - 0.9rem);
+  }
+
+  .mushaf-hifz-dock {
+    width: 100%;
     border-radius: var(--radius-md);
     padding: 0.38rem 0.42rem;
-    gap: 0.28rem;
+    gap: 0.24rem;
     justify-content: space-between;
   }
 
   .hifz-dock-btn {
     flex: 1 1 0;
-    padding: 0.48rem 0.35rem;
-    font-size: 0.75rem;
+    padding: 0.46rem 0.28rem;
+    font-size: 0.72rem;
     border-radius: var(--radius-sm);
+    min-width: 0;
   }
 
   .mushaf-toolbar-card {

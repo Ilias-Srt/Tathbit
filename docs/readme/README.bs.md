@@ -22,6 +22,7 @@
 - **15-redni Mushaf, Tok teksta, Papirni mod i Fokus preko cijelog ekrana:** Čitajte u tačnom 604-straničnom Medinskom Mushafu ili kontinuiranom toku za svih 8 rivajeta — sa skrivanjem riječi za hifz (`+ Početak`, `+ Riječ`, `+ Ajet`).
 - **Pametni Planer učenja i hifza (sinhronizovan):** Paralelni planovi za hatmu, hifz i ponavljanje po džuzu, hizbu, suri ili stranicama, označavanje napretka iz bilo kojeg ajeta i objedinjena lista za nadoknadu.
 
+- **Opcionalno glasovno otkrivanje (Hifz naglas):** Dostupno isključivo u **Flow** prikazu kada je **Hifz** aktivan (dugme mikrofona uz `+ Riječ` / `+ Ajet`) — uči naglas i skrivene riječi se automatski otkrivaju. U **Postavkama → Glasovno otkrivanje** biraj između **Brzi Online** (Web Speech API, u realnom vremenu, potreban internet) i **Offline Kur’an AI** (100% lokalni Whisper model nakon jednokratnog preuzimanja ~85 MB).
 ---
 
 ## Opcija A — Telefon (iPhone i Android) + PC Desktop Aplikacija (Preporučeno · ~2 minute · Besplatno)

@@ -76,6 +76,9 @@ export default defineConfig({
     port: 5173,
     strictPort: false,
   },
+  worker: {
+    format: 'es',
+  },
   build: {
     target: 'es2022',
     sourcemap: false,

@@ -22,6 +22,7 @@
 - **Mushaf 15 Baris, Paparan Aliran, Mod Kertas & Mod Fokus Skrin Penuh:** Baca dalam susun atur Madinah 604 halaman atau aliran berterusan untuk semua 8 riwayat — dengan sembunyi Hifz perkataan demi perkataan (`+ Permulaan`, `+ Perkataan`, `+ Ayat`).
 - **Perancang Al-Quran & Hifz Pintar (Disegerakkan):** Urus pelan bacaan, hafazan dan ulang kaji secara serentak mengikut Juz, Hizb, Surah atau muka surat, tanda pencapaian terus daripada mana-mana ayat dan senarai ganti bersepadu.
 
+- **Buka dengan Suara Pilihan (Tasmi’ Hifz Automatik):** Hanya tersedia dalam mod **Aliran (Flow)** apabila **Hifz** aktif (butang mikrofon di sebelah `+ Perkataan` / `+ Ayat`) — baca kuat untuk mendedahkan perkataan tersembunyi secara automatik. Dalam **Sandaran & Tetapan → Buka dengan Suara**, tukar antara **Pantas Dalam Talian** (Web Speech API, masa nyata, perlukan internet) dan **AI Al-Quran Luar Talian** (model Whisper 100% tempatan selepas muat turun sekali ~85 MB).
 ---
 
 ## Pilihan A — Telefon (iPhone & Android) + Aplikasi Desktop PC (Disyorkan · ~2 Minit · Percuma)

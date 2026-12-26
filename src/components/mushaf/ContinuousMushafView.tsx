@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronUp } from 'lucide-react';
 import type {
   Language,
@@ -21,6 +21,11 @@ import {
 } from './hifzState';
 import { formatNumber, formatTemplate, toArabicDigits } from '../../i18n';
 import { isSearchableToken, tokenizeVerse } from '../../search/arabicNormalize';
+import {
+  matchSpokenAgainstHidden,
+  prepareTargetWord,
+  type PreparedTargetWord,
+} from '../../services/voiceReveal';
 
 const BISMILLAH_TEXT = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
 const MAX_DOM_PAGES = 80;
@@ -54,6 +59,7 @@ interface ContinuousMushafViewProps {
     hizb: number;
     hizbQuarter: number;
   }) => void;
+  onRegisterVoiceTranscriptHandler?: (handler: ((text: string) => void) | null) => void;
 }
 
 export function ContinuousMushafView({
@@ -79,6 +85,7 @@ export function ContinuousMushafView({
   onToggleVerseMark,
   onClearMarksForVerses,
   onVisiblePageChange,
+  onRegisterVoiceTranscriptHandler,
 }: ContinuousMushafViewProps) {
   const [pageWindow, setPageWindow] = useState<{ start: number; end: number }>(() => ({
     start: Math.max(1, anchorPage),
@@ -195,8 +202,10 @@ export function ContinuousMushafView({
   );
 
   // Ordered words starting from active visible page onwards across currently rendered pages
-  const orderedRenderedWords = useMemo<OrderedHifzWord[]>(() => {
-    const out: OrderedHifzWord[] = [];
+  const orderedRenderedEntries = useMemo<
+    Array<{ word: OrderedHifzWord; prepared: PreparedTargetWord }>
+  >(() => {
+    const out: Array<{ word: OrderedHifzWord; prepared: PreparedTargetWord }> = [];
     for (const pNum of renderedPages) {
       if (pNum < activeVisiblePage) continue;
       for (const v of pagesMap.get(pNum) ?? []) {
@@ -210,18 +219,114 @@ export function ContinuousMushafView({
         for (let order = 0; order < searchable.length; order++) {
           const tokIdx = searchable[order];
           const isMarked = Boolean(hl?.wholeVerseColor || hl?.wordColors?.[tokIdx]);
+          const key = `${vk}:${tokIdx}`;
           out.push({
-            key: `${vk}:${tokIdx}`,
-            verseKey: vk,
-            orderInVerse: order,
-            totalInVerse: searchable.length,
-            isMarked,
+            word: {
+              key,
+              verseKey: vk,
+              orderInVerse: order,
+              totalInVerse: searchable.length,
+              isMarked,
+            },
+            prepared: prepareTargetWord({
+              key,
+              verseKey: vk,
+              rawText: toks[tokIdx],
+            }),
           });
         }
       }
     }
     return out;
   }, [renderedPages, activeVisiblePage, pagesMap, highlightsByVerseKey]);
+
+  const orderedRenderedWords = useMemo<OrderedHifzWord[]>(
+    () => orderedRenderedEntries.map((e) => e.word),
+    [orderedRenderedEntries],
+  );
+
+  // Refs for race-free Voice Reveal matching against rapid interim transcripts
+  const hifzStateRef = useRef<PersistentHifzState>(hifzState);
+  hifzStateRef.current = hifzState;
+  const orderedEntriesRef = useRef(orderedRenderedEntries);
+  orderedEntriesRef.current = orderedRenderedEntries;
+
+  const handleVoiceTranscript = useCallback(
+    (transcript: string) => {
+      const currentHifz = hifzStateRef.current;
+      const currentlyHidden: PreparedTargetWord[] = [];
+      for (const entry of orderedEntriesRef.current) {
+        if (
+          computeWordHidden(
+            currentHifz,
+            entry.word.key,
+            entry.word.orderInVerse,
+            entry.word.totalInVerse,
+            entry.word.isMarked,
+          )
+        ) {
+          currentlyHidden.push(entry.prepared);
+        }
+      }
+      if (currentlyHidden.length === 0) return;
+
+      const result = matchSpokenAgainstHidden(transcript, currentlyHidden);
+      if (result.revealedKeys.length === 0) return;
+
+      const nextRev = new Set(currentHifz.revealedOverrides);
+      const nextHid = new Set(currentHifz.hiddenOverrides);
+      for (const k of result.revealedKeys) {
+        nextRev.add(k);
+        nextHid.delete(k);
+      }
+      const optimisticNext: PersistentHifzState = {
+        ...currentHifz,
+        revealedOverrides: nextRev,
+        hiddenOverrides: nextHid,
+      };
+      // Update ref synchronously so consecutive interim chunks never double-match
+      hifzStateRef.current = optimisticNext;
+
+      onUpdateHifzState((prev) => {
+        const mergedRev = new Set(prev.revealedOverrides);
+        const mergedHid = new Set(prev.hiddenOverrides);
+        for (const k of result.revealedKeys) {
+          mergedRev.add(k);
+          mergedHid.delete(k);
+        }
+        return { ...prev, revealedOverrides: mergedRev, hiddenOverrides: mergedHid };
+      });
+
+      // Gently auto-scroll if the revealed word moves near/outside the visible viewport
+      if (result.lastRevealedKey) {
+        const targetKey = result.lastRevealedKey;
+        window.requestAnimationFrame(() => {
+          const el = containerRef.current?.querySelector<HTMLElement>(
+            `[data-word-key="${targetKey}"]`,
+          );
+          if (!el) return;
+          const rect = el.getBoundingClientRect();
+          const vh = window.innerHeight;
+          if (rect.bottom > vh * 0.72 || rect.top < vh * 0.16) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        });
+      }
+    },
+    [onUpdateHifzState],
+  );
+
+  useEffect(() => {
+    if (!onRegisterVoiceTranscriptHandler) return;
+    if (toolMode === 'hifz') {
+      onRegisterVoiceTranscriptHandler(handleVoiceTranscript);
+    } else {
+      onRegisterVoiceTranscriptHandler(null);
+    }
+    return () => {
+      onRegisterVoiceTranscriptHandler(null);
+    };
+  }, [toolMode, handleVoiceTranscript, onRegisterVoiceTranscriptHandler]);
 
   // Handle "Clear Marks on Page"
   useEffect(() => {
@@ -449,6 +554,7 @@ export function ContinuousMushafView({
                                 data-surah={v.surah}
                                 data-ayah={v.ayah}
                                 data-word-idx={idx}
+                                data-word-key={wk}
                                 className={`mushaf-word ${isHidden ? 'is-hidden' : ''} ${
                                   wordColor ? `hl-word-${wordColor}` : ''
                                 }`}

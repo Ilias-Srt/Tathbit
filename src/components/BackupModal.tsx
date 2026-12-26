@@ -6,15 +6,18 @@ import type {
   Language,
   NavigationUnit,
   TathbitSyncPayload,
+  VoiceRevealEngineId,
 } from '../types/quran';
 import type { TranslationDict } from '../i18n/en';
 import { formatNumber, formatTemplate } from '../i18n';
 import { GitHubGistSyncPanel } from './GitHubGistSyncPanel';
+import { VoiceRevealSettingsBox } from './mushaf/VoiceRevealSettingsBox';
 import { APP_VERSION, type UpdateCheckResult } from '../utils/updateChecker';
 
 interface BackupModalProps {
   counts: { categories: number; subgroups: number; entries: number };
   preferredFilterUnits: NavigationUnit[];
+  voiceRevealEngine: VoiceRevealEngineId;
   gistConfig: GistSyncConfig | null;
   syncBusy: boolean;
   pendingOfflinePush: boolean;
@@ -23,6 +26,7 @@ interface BackupModalProps {
   lang: Language;
   t: TranslationDict;
   onChangePreferredFilterUnits: (units: NavigationUnit[]) => void;
+  onChangeVoiceRevealEngine: (engine: VoiceRevealEngineId) => void;
   onConnectGistToken: (token: string) => Promise<void>;
   onSyncGistNow: () => Promise<void>;
   onDisconnectGist: () => void;
@@ -45,6 +49,7 @@ interface BackupModalProps {
 export function BackupModal({
   counts,
   preferredFilterUnits,
+  voiceRevealEngine,
   gistConfig,
   syncBusy,
   pendingOfflinePush,
@@ -53,6 +58,7 @@ export function BackupModal({
   lang,
   t,
   onChangePreferredFilterUnits,
+  onChangeVoiceRevealEngine,
   onConnectGistToken,
   onSyncGistNow,
   onDisconnectGist,
@@ -166,6 +172,14 @@ export function BackupModal({
               })}
             </div>
           </div>
+
+          {/* Voice Reveal Speech Recognition Engine Selection (Online vs Offline Quran AI) */}
+          <VoiceRevealSettingsBox
+            engine={voiceRevealEngine}
+            lang={lang}
+            t={t}
+            onChangeEngine={onChangeVoiceRevealEngine}
+          />
 
           {/* 100% Client-Side GitHub Gist Sync + QR Pairing + Version History */}
           <GitHubGistSyncPanel

@@ -22,6 +22,7 @@
 - **Mushaf 15 righe, Flusso continuo, Modalità Carta e Modalità Focus:** Leggi nel Mushaf Madani 604 pagine (Hafs V1, Hafs Tajwid V4, Warsh/Qalun/Shu'bah/Duri) o in Flusso continuo per tutte le 8 Riwayat — con copertura Hifz parola per parola (`+ Inizio`, `+ Parola`, `+ Versetto`) persistente tra le pagine.
 - **Pianificatore Corano & Hifz (sincronizzato):** Gestisci piani paralleli di lettura, memorizzazione e ripasso per Juz, Hizb, Sura o pagine, segna il progresso da qualsiasi versetto e recupera senza stress tramite la coda di recupero unificata.
 
+- **Rivelazione vocale opzionale (Hifz a mani libere):** Disponibile solo in modalità **Flusso continuo** con **Hifz** attivo (microfono accanto a `+ Parola` / `+ Versetto`) — recita ad alta voce per scoprire le parole nascoste automaticamente. In **Backup e Impostazioni → Rivelazione vocale** scegli tra **Veloce online** (Web Speech API, tempo reale, serve Internet) e **IA Corano offline** (modello Whisper 100% locale dopo un download unico di ~85 MB).
 ---
 
 ## Opzione A — Smartphone (iPhone & Android) + App Desktop PC (Consigliata · ~2 minuti · Gratis)

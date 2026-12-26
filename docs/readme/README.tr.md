@@ -22,6 +22,7 @@
 - **15 Satırlık Mushaf, Akış Görünümü, Kağıt Modu ve Tam Ekran Odak:** 604 sayfalık Medine Mushafı (Hafs V1, Tecvidli V4, Verş/Kalun/Şube/Duri) veya 8 rivayetin tamamı için kesintisiz akış — sayfalar arasında kalıcı kelime bazlı Hıfz gizleme (`+ Başlangıç`, `+ Kelime`, `+ Ayet`).
 - **Akıllı Kur’an & Hıfz Planlayıcı (Senkronize):** Cüz, Hizb, Sure veya sayfa bazlı paralel okuma, ezber ve tekrar planları; herhangi bir ayetten tek tıkla ilerleme kaydetme ve birleşik telafi listesi.
 
+- **İsteğe Bağlı Sesli Açma (Eller Serbest Hifz):** Yalnızca **Akış (Flow)** modunda **Hifz** aktifken (`+ Kelime` / `+ Ayet` yanındaki mikrofon) görünür — sesli okuyun, gizli kelimeler otomatik açılsın. **Yedekleme ve Ayarlar → Sesli Açma** bölümünden **Hızlı Çevrimiçi** (Web Speech API, gerçek zamanlı, internet gerektirir) ve **Çevrimdışı Kur’an YZ** (tek seferlik ~85 MB indirme sonrası %100 yerel Whisper modeli) arasında geçiş yapın.
 ---
 
 ## Seçenek A — Telefon (iPhone & Android) + PC Masaüstü Uygulaması (Önerilen · ~2 Dakika · Ücretsiz)

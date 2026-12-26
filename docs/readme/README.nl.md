@@ -22,6 +22,7 @@
 - **15-regels Mushaf, Doorlopende tekst, Papiermodus & Volledig scherm Focus:** Lees in het 604-pagina Madani-layout of doorlopend voor alle 8 Riwayat — met woord-voor-woord Hifz-verberging (`+ Begin`, `+ Woord`, `+ Vers`) die over pagina’s heen actief blijft.
 - **Slimme Koran & Hifz Planner (gesynchroniseerd):** Beheer parallelle plannen voor lezen, memoriseren en herhalen op Juz, Hizb, Soera of pagina’s, markeer je voortgang direct vanuit elk vers en gebruik de slimme inhaallijst.
 
+- **Optionele Spraak-onthulling (Handsfree Hifz):** Alleen beschikbaar in **Doorlopende weergave (Flow)** met **Hifz** actief (microfoon naast `+ Woord` / `+ Vers`) — reciteer hardop zodat verborgen woorden automatisch verschijnen. Schakel in **Back-up & Instellingen → Spraak-onthulling** tussen **Snel online** (Web Speech API, realtime, internet nodig) en **Offline Koran-AI** (100% lokaal Whisper-model na eenmalige download van ~85 MB).
 ---
 
 ## Optie A — Telefoon (iPhone & Android) + PC Desktop-app (Aanbevolen · ~2 minuten · Gratis)

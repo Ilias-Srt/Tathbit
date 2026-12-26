@@ -370,6 +370,11 @@ export const en = {
         body: 'Read & memorize in Mushaf or Flow view, organize Mutashabihat in My Notebook, schedule parallel reading/Hifz/revision plans with smart Catch-Up in Planner, and test your memory in Hifz Quiz.',
       },
       {
+        target: 'sidebar-nav',
+        title: 'Voice Reveal (Hands-Free Hifz)',
+        body: 'In Flow mode with Hifz active, tap the Microphone button next to + Word / + Verse to recite aloud and reveal hidden words automatically. In Settings, switch anytime between Fast Online (very fast, needs internet) and Offline Quran AI (100% local & offline after a one-time download).',
+      },
+      {
         target: 'sidebar-categories',
         title: 'Color-Coded Categories & Subgroups',
         body: 'Organize similar verses into the 7 default categories or create your own categories & topics. Inside each category you can compare verses, compare Qari pairs, and use Study Mode.',
@@ -404,6 +409,10 @@ export const en = {
       {
         title: '5. Offline Use, Backup & Phone Setup',
         body: 'Everything runs 100% offline. Use Backup & Reset to save a JSON backup file (a simple portable file with all your categories and notes) to transfer between PC and phone. On a phone, open the app URL in Chrome/Safari and choose "Add to Home Screen" so it works like an installed app.',
+      },
+      {
+        title: '6. Voice Reveal (Hands-Free Hifz Recitation)',
+        body: 'Available exclusively in Flow mode when Hifz is active — tap the Microphone button right next to "+ Word" and "+ Verse" to recite aloud and reveal hidden words automatically as you go. Open Backup & Settings to switch between "Fast Online" (real-time via browser speech recognition, requires internet) and "Offline Quran AI" (100% local on-device Quran Whisper model, works offline after a one-time ~85 MB download).',
       },
     ],
   },
@@ -790,6 +799,42 @@ export const en = {
     bannerText: 'Tathbit {version} is available — in your GitHub fork, click "Sync fork → Update branch" to update.',
     checkBtn: 'Check for Updates',
     viewReleaseBtn: 'View Release',
+  },
+  voiceReveal: {
+    startBtn: 'Voice',
+    startBtnHint: 'Start Voice Reveal — recite aloud to reveal hidden words automatically',
+    stopBtn: 'Stop',
+    statusListening: 'Listening… recite aloud',
+    statusProcessing: 'Matching recitation…',
+    engineOnlineShort: 'Online',
+    engineOfflineShort: 'Offline AI',
+    settingsTitle: 'Voice Reveal (Speech Recognition)',
+    settingsDesc:
+      'Used exclusively in Flow mode when Hifz is active (microphone button next to + Word / + Verse) to reveal hidden words automatically as you recite.',
+    defaultBadge: 'Default',
+    offlineBadge: '100% Offline',
+    engineOnlineTitle: 'Fast Online (Web Speech API)',
+    engineOnlineDesc:
+      'Very low latency (real-time) with zero download required. Requires an active internet connection (audio is processed by your browser provider).',
+    engineOfflineTitle: 'Offline Quran AI (Local Whisper Model)',
+    engineOfflineDesc:
+      'Runs 100% locally and offline on your device for maximum privacy and stronger Quran/Tajweed recognition. Requires a one-time download (~85 MB) and has a slight delay (~1.5–3 s).',
+    browserUnsupportedHint:
+      'Your current browser does not support Web Speech API. Switch to Offline Quran AI to use Voice Reveal locally.',
+    switchToOfflineBtn: 'Switch to Offline Quran AI',
+    modelCachedBadge: 'Offline model ready on this device',
+    modelNotDownloadedBadge: 'Model not downloaded yet (~85 MB)',
+    downloadModelBtn: 'Download Model (~85 MB)',
+    removeModelBtn: 'Remove Cached Model',
+    downloadingProgress: 'Downloading {pct}%',
+    downloadingHint: 'Downloading Offline Quran AI model ({pct}%) — stored permanently in your browser for offline use…',
+    errorNotSupported: 'Web Speech API is not supported in this browser.',
+    errorPermissionDenied: 'Microphone permission was denied. Please allow microphone access in your browser settings.',
+    errorNoMic: 'No microphone was detected on this device.',
+    errorNetwork: 'Online speech recognition requires an active internet connection. You can switch to Offline Quran AI in Settings.',
+    errorModelLoad: 'Could not load the Offline Quran AI model. Please check your connection for the initial download.',
+    errorModelDownload: 'Model download failed: {detail}',
+    errorUnknown: 'Voice recognition stopped unexpectedly. Please try again.',
   },
 } as const;
 

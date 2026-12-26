@@ -40,6 +40,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   preferredFilterUnits: ['surah', 'page', 'juz', 'hizb'],
   displayName: '',
   paperMode: false,
+  voiceRevealEngine: 'web-speech',
 };
 
 let dbPromise: Promise<IDBDatabase> | null = null;

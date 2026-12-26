@@ -1,5 +1,5 @@
-const CACHE_NAME = 'tathbit-v12';
-const PRESERVED_CACHES = new Set([CACHE_NAME, 'tathbit-mushaf-assets-v1']);
+const CACHE_NAME = 'tathbit-v13';
+const PRESERVED_CACHES = new Set([CACHE_NAME, 'tathbit-mushaf-assets-v1', 'transformers-cache']);
 
 function scopeUrl(rel) {
   return new URL(rel, self.registration.scope).href;

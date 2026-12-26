@@ -22,6 +22,7 @@
 - **Mushaf 15 lignes, Flux continu, Mode Papier & Mode Focus plein écran :** Lisez dans le Mushaf de Médine 604 pages (Hafs V1, Hafs Tajwid V4, Warsh/Qalun/Shu'bah/Duri) ou en Flux continu pour les 8 Riwayat — avec masquage Hifz mot par mot (`+ Début`, `+ Mot`, `+ Verset`) persistant entre les pages.
 - **Planificateur Coran & Hifz (synchronisé) :** Gérez plusieurs plans en parallèle (Lecture, Hifz, Révision) par Juz, Hizb, Sourate ou pages, marquez votre avancement directement depuis n’importe quel verset et rattrapez sereinement grâce à la file de rattrapage unifiée et aux 4 stratégies de reprise.
 
+- **Révélation vocale optionnelle (Hifz mains libres) :** Disponible uniquement en mode **Flux continu** avec **Hifz** actif (bouton micro à côté de `+ Mot` / `+ Verset`) — récitez à voix haute pour dévoiler les mots masqués automatiquement. Dans **Sauvegarde & Paramètres → Révélation vocale**, alternez entre **Rapide en ligne** (Web Speech API, temps réel, nécessite Internet) et **IA Coran hors ligne** (modèle Whisper local 100 % hors ligne après un téléchargement unique d’~85 Mo).
 ---
 
 ## Option A — Téléphone (iPhone & Android) + Application PC (Recommandé · ~2 minutes · Gratuit)

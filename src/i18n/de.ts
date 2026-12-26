@@ -356,6 +356,11 @@ export const de: TranslationDict = mergeDict(en, {
         body: 'Lies und lerne direkt im Mushaf oder Fließtext, sammle Mutashabihat im Notizbuch, steuere parallele Lese-/Hifz-Pläne mit smartem Nachhol-Korb im Planer und teste dein Wissen im Hifz-Quiz.',
       },
       {
+        target: 'sidebar-nav',
+        title: 'Voice Reveal (Lautes Aufsagen)',
+        body: 'Im Fließtext-Modus (Flow) mit aktivem Hifz erscheint das Mikrofon direkt neben + Wort / + Vers: Sage laut auf und verdeckte Wörter decken sich automatisch auf. In den Einstellungen kannst du zwischen Schnell Online (braucht Internet, sehr schnell) und Offline Koran-KI (100 % lokal & offline nach einmaligem Download) wechseln.',
+      },
+      {
         target: 'sidebar-categories',
         title: 'Farbcodierte Kategorien & Untergruppen',
         body: 'Strukturiere ähnliche Verse in Kategorien & Themen, vergleiche Verse Wort für Wort und nutze den Lernmodus.',
@@ -389,7 +394,11 @@ export const de: TranslationDict = mergeDict(en, {
       },
       {
         title: '5. Offline-Nutzung, Backup & Handy',
-        body: 'Alles läuft zu 100 % offline. Über Backup & Einstellungen sicherst du dein Notizbuch als JSON-Datei (oder nutzt den optionalen E-Mail-Cloud-Sync). Auf dem Handy öffnest du die Kategorien links über die drei Striche (☰) oder durch Wischen vom linken Rand.',
+        body: 'Alles läuft zu 100 % offline. Über Backup & Einstellungen sicherst du dein Notizbuch als JSON-Datei (oder nutzt den optionalen GitHub-Gist-Sync). Auf dem Handy öffnest du die Kategorien links über die drei Striche (☰) oder durch Wischen vom linken Rand.',
+      },
+      {
+        title: '6. Voice Reveal (Lautes Auswendigsagen im Flow-Modus)',
+        body: 'Exklusiv im Fließtext-Modus (Flow) bei aktivem Hifz verfügbar: Tippe auf das Mikrofon-Symbol direkt neben „+ Wort“ und „+ Vers“, rezitiere laut und sieh zu, wie sich die verdeckten Wörter automatisch aufdecken. In Backup & Einstellungen wechselst du jederzeit zwischen „Schnell Online“ (Echtzeit über Browser-Spracherkennung, benötigt Internet) und „Offline Koran-KI“ (100 % lokal & offline nach einmaligem ~85-MB-Download).',
       },
     ],
   },
@@ -763,5 +772,41 @@ export const de: TranslationDict = mergeDict(en, {
     bannerText: 'Tathbit {version} verfügbar — klicke in deinem GitHub-Fork auf „Sync fork → Update branch“ zum Aktualisieren.',
     checkBtn: 'Nach Updates suchen',
     viewReleaseBtn: 'Release ansehen',
+  },
+  voiceReveal: {
+    startBtn: 'Stimme',
+    startBtnHint: 'Voice Reveal starten — laut aufsagen, um verdeckte Wörter automatisch aufzudecken',
+    stopBtn: 'Stopp',
+    statusListening: 'Hört zu… laut rezitieren',
+    statusProcessing: 'Gleiche Rezitation ab…',
+    engineOnlineShort: 'Online',
+    engineOfflineShort: 'Offline-KI',
+    settingsTitle: 'Voice Reveal (Spracherkennung)',
+    settingsDesc:
+      'Erscheint ausschließlich im Fließtext-Modus (Flow) bei aktivem Hifz neben „+ Wort“ / „+ Vers“ und deckt verdeckte Wörter beim lauten Aufsagen automatisch auf.',
+    defaultBadge: 'Standard',
+    offlineBadge: '100 % Offline',
+    engineOnlineTitle: 'Schnell Online (Web Speech API)',
+    engineOnlineDesc:
+      'Sehr geringe Verzögerung (Echtzeit) ohne Download. Benötigt jedoch eine aktive Internetverbindung (Audio wird vom Browser-Anbieter verarbeitet).',
+    engineOfflineTitle: 'Offline Koran-KI (Lokales Whisper-Modell)',
+    engineOfflineDesc:
+      'Läuft 100 % lokal und offline auf deinem Gerät (maximale Privatsphäre, besser bei Koran & Tajweed). Erfordert einen einmaligen Download (~85 MB) und hat ca. 1,5–3 Sek. Verzögerung.',
+    browserUnsupportedHint:
+      'Dein aktueller Browser unterstützt die Web Speech API nicht. Wechsle auf Offline Koran-KI, um Voice Reveal lokal zu nutzen.',
+    switchToOfflineBtn: 'Zu Offline Koran-KI wechseln',
+    modelCachedBadge: 'Offline-Modell auf diesem Gerät bereit',
+    modelNotDownloadedBadge: 'Modell noch nicht heruntergeladen (~85 MB)',
+    downloadModelBtn: 'Modell herunterladen (~85 MB)',
+    removeModelBtn: 'Modell aus Cache entfernen',
+    downloadingProgress: 'Lädt {pct} %',
+    downloadingHint: 'Offline-Koran-KI-Modell wird geladen ({pct} %) — danach dauerhaft offline nutzbar…',
+    errorNotSupported: 'Die Web Speech API wird von diesem Browser nicht unterstützt.',
+    errorPermissionDenied: 'Mikrofon-Berechtigung verweigert. Bitte erlaube den Mikrofonzugriff in den Browser-Einstellungen.',
+    errorNoMic: 'Auf diesem Gerät wurde kein Mikrofon gefunden.',
+    errorNetwork: 'Für die Online-Spracherkennung wird eine aktive Internetverbindung benötigt. In den Einstellungen kannst du auf Offline Koran-KI wechseln.',
+    errorModelLoad: 'Das Offline-Koran-KI-Modell konnte nicht geladen werden. Für den ersten Download wird Internet benötigt.',
+    errorModelDownload: 'Modell-Download fehlgeschlagen: {detail}',
+    errorUnknown: 'Spracherkennung wurde unerwartet beendet. Bitte erneut versuchen.',
   },
 });
