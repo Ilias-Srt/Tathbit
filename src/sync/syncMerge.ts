@@ -95,7 +95,7 @@ function mergePreferences(
 }
 
 /**
- * Deterministic Smart Merge for Tathbit GitHub Gist Sync:
+ * Deterministic Smart Merge for Tathbit Cloud Sync (Supabase):
  * - Respects restoreEpoch: if one side restored an older version, its higher restoreEpoch wins cleanly
  *   so other devices never overwrite a deliberate version restore.
  * - Within the same restoreEpoch: merges categories, subgroups, saved verses, and quiz sessions

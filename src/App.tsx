@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Compass, ExternalLink, Loader2, Sparkles, X } from 'lucide-react';
+import { BookOpen, Compass, Loader2, RefreshCw, Sparkles, X } from 'lucide-react';
 import type {
   ActiveView,
   BackupImportMode,
-  GistSyncConfig,
   MushafHighlightRecord,
   MushafMarkerColor,
   NotebookCategory,
@@ -96,23 +95,35 @@ import { BackupModal } from './components/BackupModal';
 import { HelpTutorialModal } from './components/HelpTutorialModal';
 import { PersonalSpaceModal } from './components/PersonalSpaceModal';
 import { TutorialOverlay } from './components/TutorialOverlay';
+import { LegalModal, type LegalTab } from './components/LegalModal';
 import {
-  connectGistSync,
-  loadGistConfig,
+  markSupportPromptDismissedForever,
+  markSupportPromptSnoozed,
+  shouldShowSupportPrompt,
+  SupportPromptBanner,
+} from './components/SupportPromptBanner';
+import {
+  clearLocalSyncMeta,
+  deleteCloudAccountAndData,
+  getCurrentCloudUser,
   loadLocalSyncMeta,
-  pullGistPayload,
-  pushGistPayload,
-  saveGistConfig,
+  pullCloudPayload,
+  pushCloudPayload,
   saveLocalSyncMeta,
+  signInWithGoogle,
+  signOutFromCloud,
+  subscribeCloudAuthChanges,
+  type CloudUserProfile,
   type LocalSyncMeta,
-} from './sync/githubGistSync';
-import { buildRestoredSyncPayload, mergeSyncPayloads } from './sync/syncMerge';
+} from './sync/supabaseSync';
+import { mergeSyncPayloads } from './sync/syncMerge';
 import { CompareVersesModal } from './components/CompareVersesModal';
 import { QuranBrowserView } from './components/QuranBrowserView';
 import { PlannerView } from './components/PlannerView';
 import { QuizView } from './components/QuizView';
 import { markPlanReachedPage } from './planner/plannerEngine';
 import {
+  applyAppUpdate,
   checkForLatestRelease,
   dismissUpdateVersion,
   getDismissedUpdateVersion,
@@ -213,22 +224,25 @@ export function App() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | 'ALL'>('ALL');
   const [selectedSubgroupFilter, setSelectedSubgroupFilter] = useState<'ALL' | 'NONE' | string>('ALL');
 
-  // Modals, Tour, GitHub Gist Sync & Toast
+  // Modals, Tour, Cloud Sync (Supabase), Legal, Support & Toast
   const [managerOpen, setManagerOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [personalSpaceOpen, setPersonalSpaceOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
   const [tourOpen, setTourOpen] = useState(false);
   const [welcomeTourPromptOpen, setWelcomeTourPromptOpen] = useState(false);
+  const [supportPromptOpen, setSupportPromptOpen] = useState(false);
+  const [voiceActive, setVoiceActive] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
 
-  const [gistConfig, setGistConfig] = useState<GistSyncConfig | null>(() => loadGistConfig());
+  const [cloudUser, setCloudUser] = useState<CloudUserProfile | null>(null);
   const [syncMeta, setSyncMeta] = useState<LocalSyncMeta>(() => loadLocalSyncMeta());
   const [syncBusy, setSyncBusy] = useState(false);
   const [notebookHydrated, setNotebookHydrated] = useState(false);
   const suppressNextAutoPushRef = useRef(true);
-  const startupPullDoneRef = useRef(false);
+  const syncedUserIdRef = useRef<string | null>(null);
   const [quickRiwayatVerse, setQuickRiwayatVerse] = useState<QuranVerse | null>(null);
   const [pendingAssignHit, setPendingAssignHit] = useState<{
     hit: SearchHit;
@@ -317,15 +331,25 @@ export function App() {
     root.style.setProperty('--quran-font-size', `${settings.quranFontSize}px`);
     root.style.setProperty('--quran-line-height', String(settings.quranLineHeight));
 
-    // Keep browser & Android system navigation bar color synced cleanly with active theme
+    // Keep browser & Android 3-button system navigation bar cleanly synced with EVERY theme switch
     const themeDef = CURATED_THEMES.find((th) => th.id === settings.theme);
     if (themeDef) {
-      root.style.colorScheme = themeDef.isDark ? 'dark' : 'light';
-      root.style.backgroundColor = themeDef.swatchBg;
+      const scheme = themeDef.isDark ? 'dark' : 'light';
+      root.style.colorScheme = scheme;
+      root.style.backgroundColor = themeDef.swatchCard;
       document.body.style.backgroundColor = themeDef.swatchBg;
-      // Remove and re-append <meta name="theme-color"> so Android Chrome WebAPK reliably repaints system bars
-      const prevMeta = document.querySelector('meta[name="theme-color"]');
-      if (prevMeta) prevMeta.remove();
+
+      // Update <meta name="color-scheme"> dynamically (CRITICAL for Android Chrome bottom 3-button nav bar!)
+      let schemeMeta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+      if (!schemeMeta) {
+        schemeMeta = document.createElement('meta');
+        schemeMeta.name = 'color-scheme';
+        document.head.appendChild(schemeMeta);
+      }
+      schemeMeta.content = scheme;
+
+      // Remove any duplicate theme-color tags and re-append a single fresh tag so Android Chrome repaints
+      document.querySelectorAll('meta[name="theme-color"]').forEach((el) => el.remove());
       const freshMeta = document.createElement('meta');
       freshMeta.name = 'theme-color';
       freshMeta.content = themeDef.swatchBg;
@@ -1651,9 +1675,60 @@ export function App() {
     [],
   );
 
-  const performGistSync = useCallback(
-    async (activeCfg: GistSyncConfig, silent = false) => {
-      if (!activeCfg.gistId) return;
+  // Subscribe to optional Supabase Auth session changes (Google Sign-In)
+  useEffect(() => {
+    let active = true;
+    void getCurrentCloudUser().then((user) => {
+      if (active) setCloudUser(user);
+    });
+    const unsubscribe = subscribeCloudAuthChanges((user) => {
+      setCloudUser(user);
+      if (!user) syncedUserIdRef.current = null;
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  // Show the rare, subtle PayPal support reminder (earliest after 7 days, max once per 45 days,
+  // and NEVER during active Quiz, Browse/Hifz, Voice Reveal, Tour, or open modals)
+  useEffect(() => {
+    const busyOrStudying =
+      activeView === 'quiz' ||
+      activeView === 'browse' ||
+      voiceActive ||
+      tourOpen ||
+      welcomeTourPromptOpen ||
+      managerOpen ||
+      backupOpen ||
+      helpOpen ||
+      personalSpaceOpen ||
+      legalTab !== null;
+    if (busyOrStudying) {
+      if (supportPromptOpen) setSupportPromptOpen(false);
+      return;
+    }
+    if (!shouldShowSupportPrompt()) return;
+    const timer = window.setTimeout(() => {
+      if (shouldShowSupportPrompt()) setSupportPromptOpen(true);
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [
+    activeView,
+    voiceActive,
+    tourOpen,
+    welcomeTourPromptOpen,
+    managerOpen,
+    backupOpen,
+    helpOpen,
+    personalSpaceOpen,
+    legalTab,
+    supportPromptOpen,
+  ]);
+
+  const performCloudSync = useCallback(
+    async (activeUser: CloudUserProfile, silent = false) => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         const queued: LocalSyncMeta = { ...syncMeta, pendingPush: true };
         saveLocalSyncMeta(queued);
@@ -1665,34 +1740,39 @@ export function App() {
       setSyncBusy(true);
       try {
         const localPayload = buildCurrentSyncPayload();
-        const remote = await pullGistPayload(activeCfg.token, activeCfg.gistId);
-        const merged = remote
-          ? mergeSyncPayloads(localPayload, remote.payload)
+        const remotePayload = await pullCloudPayload(activeUser.id);
+        const merged = remotePayload
+          ? mergeSyncPayloads(localPayload, remotePayload)
           : localPayload;
 
         const mergedSig = syncPayloadContentSignature(merged);
         const localChanged = mergedSig !== syncPayloadContentSignature(localPayload);
-        const remoteChanged = !remote || mergedSig !== syncPayloadContentSignature(remote.payload);
+        const remoteChanged =
+          !remotePayload || mergedSig !== syncPayloadContentSignature(remotePayload);
 
         if (localChanged) {
           await applyMergedPayloadLocally(merged);
-        } else if (syncMeta.pendingPush) {
-          const cleared: LocalSyncMeta = { ...syncMeta, pendingPush: false };
-          saveLocalSyncMeta(cleared);
-          setSyncMeta(cleared);
         }
 
         if (remoteChanged) {
-          await pushGistPayload(activeCfg.token, activeCfg.gistId, merged);
+          await pushCloudPayload(activeUser.id, merged);
         }
 
-        const updatedCfg: GistSyncConfig = { ...activeCfg, lastSyncedAt: Date.now() };
-        saveGistConfig(updatedCfg);
-        setGistConfig(updatedCfg);
+        setSyncMeta((prev) => {
+          const updated: LocalSyncMeta = {
+            ...prev,
+            pendingPush: false,
+            lastSyncedAt: Date.now(),
+          };
+          saveLocalSyncMeta(updated);
+          return updated;
+        });
       } catch (err) {
-        const queued: LocalSyncMeta = { ...syncMeta, pendingPush: true };
-        saveLocalSyncMeta(queued);
-        setSyncMeta(queued);
+        setSyncMeta((prev) => {
+          const queued: LocalSyncMeta = { ...prev, pendingPush: true };
+          saveLocalSyncMeta(queued);
+          return queued;
+        });
         if (!silent) throw err;
       } finally {
         setSyncBusy(false);
@@ -1707,84 +1787,54 @@ export function App() {
     ],
   );
 
-  const handleConnectGistToken = async (rawToken: string) => {
+  const handleSignInWithGoogle = async () => {
+    await signInWithGoogle();
+  };
+
+  const handleSyncCloudNow = async () => {
+    if (!cloudUser) return;
+    await performCloudSync(cloudUser, false);
+  };
+
+  const handleSignOutCloud = async () => {
+    await signOutFromCloud();
+    setCloudUser(null);
+    syncedUserIdRef.current = null;
+    showToast(t.sync.signedOutToast);
+  };
+
+  const handleDeleteCloudAccount = async () => {
+    if (!cloudUser) return;
     setSyncBusy(true);
     try {
-      const localPayload = buildCurrentSyncPayload();
-      const { config, remotePayload } = await connectGistSync(rawToken, localPayload);
-      const merged = remotePayload
-        ? mergeSyncPayloads(localPayload, remotePayload)
-        : localPayload;
-
-      const mergedSig = syncPayloadContentSignature(merged);
-      if (mergedSig !== syncPayloadContentSignature(localPayload)) {
-        await applyMergedPayloadLocally(merged);
-      }
-      if (
-        config.gistId &&
-        (!remotePayload || mergedSig !== syncPayloadContentSignature(remotePayload))
-      ) {
-        await pushGistPayload(config.token, config.gistId, merged);
-      }
-      const finalCfg: GistSyncConfig = { ...config, lastSyncedAt: Date.now() };
-      saveGistConfig(finalCfg);
-      setGistConfig(finalCfg);
-      showToast(t.sync.connectedToast);
+      await deleteCloudAccountAndData(cloudUser.id);
+      clearLocalSyncMeta();
+      setSyncMeta(loadLocalSyncMeta());
+      setCloudUser(null);
+      syncedUserIdRef.current = null;
+      showToast(t.sync.deleteAccountDone);
     } finally {
       setSyncBusy(false);
     }
   };
 
-  const handleSyncGistNow = async () => {
-    if (!gistConfig) return;
-    await performGistSync(gistConfig, false);
-  };
-
-  const handleDisconnectGist = () => {
-    saveGistConfig(null);
-    setGistConfig(null);
-  };
-
-  const handleRestoreGistRevision = async (revisionPayload: TathbitSyncPayload, sha: string) => {
-    if (!gistConfig?.gistId) return;
-    setSyncBusy(true);
-    try {
-      // 1. Save safety snapshot of current state to the Gist before restoring
-      const currentSnapshot = buildCurrentSyncPayload();
-      await pushGistPayload(gistConfig.token, gistConfig.gistId, currentSnapshot);
-
-      // 2. Build restored payload with bumped restoreEpoch + refreshed updatedAt so other devices adopt it
-      const maxEpoch = Math.max(syncMeta.restoreEpoch, revisionPayload.restoreEpoch ?? 0);
-      const restored = buildRestoredSyncPayload(revisionPayload, maxEpoch);
-
-      await applyMergedPayloadLocally(restored);
-      await pushGistPayload(gistConfig.token, gistConfig.gistId, restored);
-
-      const updatedCfg: GistSyncConfig = { ...gistConfig, lastSyncedAt: Date.now() };
-      saveGistConfig(updatedCfg);
-      setGistConfig(updatedCfg);
-      showToast(formatTemplate(t.sync.restoreSuccess, { sha: sha.slice(0, 7) }));
-    } finally {
-      setSyncBusy(false);
-    }
-  };
-
-  // Auto-pull on startup when connected & online
+  // Auto-pull on startup / login when authenticated & online
   useEffect(() => {
-    if (!notebookHydrated || !gistConfig?.gistId || startupPullDoneRef.current) return;
-    startupPullDoneRef.current = true;
-    void performGistSync(gistConfig, true);
-  }, [notebookHydrated, gistConfig, performGistSync]);
+    if (!notebookHydrated || !cloudUser) return;
+    if (syncedUserIdRef.current === cloudUser.id) return;
+    syncedUserIdRef.current = cloudUser.id;
+    void performCloudSync(cloudUser, true);
+  }, [notebookHydrated, cloudUser, performCloudSync]);
 
-  // Debounced auto-push (~2.5s) after local notebook/quiz/synced-settings changes
+  // Debounced auto-push (~2.5s) after local notebook/quiz/highlights/planner/synced-settings changes
   useEffect(() => {
-    if (!notebookHydrated || !gistConfig?.gistId) return;
+    if (!notebookHydrated || !cloudUser) return;
     if (suppressNextAutoPushRef.current) {
       suppressNextAutoPushRef.current = false;
       return;
     }
     const timer = window.setTimeout(() => {
-      void performGistSync(gistConfig, true);
+      void performCloudSync(cloudUser, true);
     }, 2500);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1797,21 +1847,20 @@ export function App() {
     plannerTracks,
     syncMeta.prefsUpdatedAt,
     notebookHydrated,
-    gistConfig?.gistId,
+    cloudUser?.id,
   ]);
 
   // Retry pending offline push automatically when internet returns
   useEffect(() => {
     const onOnline = () => {
-      const cfg = loadGistConfig();
       const meta = loadLocalSyncMeta();
-      if (cfg?.gistId && meta.pendingPush) {
-        void performGistSync(cfg, true);
+      if (cloudUser && meta.pendingPush) {
+        void performCloudSync(cloudUser, true);
       }
     };
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
-  }, [performGistSync]);
+  }, [cloudUser, performCloudSync]);
 
   const handleResetNotebook = async () => {
     pushUndoSnapshot();
@@ -1887,6 +1936,7 @@ export function App() {
           onOpenBackup={() => setBackupOpen(true)}
           onOpenHelp={() => setHelpOpen(true)}
           onOpenPersonalSpace={() => setPersonalSpaceOpen(true)}
+          onOpenLegal={(tab) => setLegalTab(tab)}
           onChangeLanguage={(lang) => updateSettings({ language: lang })}
           onCloseMobile={() => setMobileSidebarOpen(false)}
         />
@@ -1914,7 +1964,7 @@ export function App() {
             </div>
           )}
 
-          {/* Optional Privacy-First Update Available Banner (Option B) */}
+          {/* Service Worker / version.json Update Available Banner */}
           {updateInfo?.hasUpdate && !updateBannerDismissed && (
             <div className="update-available-banner no-print" role="status">
               <div className="welcome-tour-banner-text">
@@ -1926,15 +1976,14 @@ export function App() {
                 </span>
               </div>
               <div className="welcome-tour-banner-actions">
-                <a
-                  href={updateInfo.releaseUrl}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
                   className="mini-btn active"
+                  onClick={() => void applyAppUpdate()}
                 >
-                  <ExternalLink size={12} />
-                  <span>{t.updates.viewReleaseBtn}</span>
-                </a>
+                  <RefreshCw size={12} />
+                  <span>{t.updates.reloadBtn}</span>
+                </button>
                 <button
                   type="button"
                   className="tiny-icon-btn"
@@ -2105,6 +2154,7 @@ export function App() {
               }
               paperModeOn={Boolean(settings.paperMode)}
               voiceRevealEngine={settings.voiceRevealEngine ?? 'web-speech'}
+              voiceRevealDebug={Boolean(settings.voiceRevealDebug)}
               assignedByVerseKey={assignedByVerseKey}
               lang={settings.language}
               t={t}
@@ -2112,6 +2162,7 @@ export function App() {
               onChangeVoiceRevealEngine={(voiceRevealEngine) =>
                 updateSettings({ voiceRevealEngine })
               }
+              onVoiceActiveChange={setVoiceActive}
               onMarkPlanReached={(trackId, page) => void handleMarkPlanReachedFromBrowse(trackId, page)}
               onAssignSingleVerse={(v, marks) => {
                 const sm = surahMap.get(v.surah);
@@ -2278,7 +2329,9 @@ export function App() {
           }}
           preferredFilterUnits={settings.preferredFilterUnits}
           voiceRevealEngine={settings.voiceRevealEngine ?? 'web-speech'}
-          gistConfig={gistConfig}
+          voiceRevealDebug={Boolean(settings.voiceRevealDebug)}
+          cloudUser={cloudUser}
+          lastSyncedAt={syncMeta.lastSyncedAt}
           syncBusy={syncBusy}
           pendingOfflinePush={syncMeta.pendingPush}
           updateInfo={updateInfo}
@@ -2291,10 +2344,14 @@ export function App() {
           onChangeVoiceRevealEngine={(voiceRevealEngine) =>
             updateSettings({ voiceRevealEngine })
           }
-          onConnectGistToken={handleConnectGistToken}
-          onSyncGistNow={handleSyncGistNow}
-          onDisconnectGist={handleDisconnectGist}
-          onRestoreGistRevision={handleRestoreGistRevision}
+          onToggleVoiceRevealDebug={(voiceRevealDebug) =>
+            updateSettings({ voiceRevealDebug })
+          }
+          onSignInWithGoogle={handleSignInWithGoogle}
+          onSyncCloudNow={handleSyncCloudNow}
+          onSignOutCloud={handleSignOutCloud}
+          onDeleteCloudAccount={handleDeleteCloudAccount}
+          onOpenLegal={(tab) => setLegalTab(tab)}
           onExportJson={handleExportBackup}
           onImportJson={handleImportBackup}
           onResetNotebook={handleResetNotebook}
@@ -2316,8 +2373,9 @@ export function App() {
 
       {personalSpaceOpen && (
         <PersonalSpaceModal
-          displayName={settings.displayName ?? ''}
-          gistConfig={gistConfig}
+          displayName={settings.displayName || cloudUser?.name || ''}
+          cloudUser={cloudUser}
+          lastSyncedAt={syncMeta.lastSyncedAt}
           syncBusy={syncBusy}
           pendingOfflinePush={syncMeta.pendingPush}
           stats={{
@@ -2346,15 +2404,33 @@ export function App() {
           lang={settings.language}
           t={t}
           onSaveDisplayName={(name) => updateSettings({ displayName: name })}
-          onConnectGistToken={handleConnectGistToken}
-          onSyncGistNow={handleSyncGistNow}
-          onDisconnectGist={handleDisconnectGist}
-          onRestoreGistRevision={handleRestoreGistRevision}
+          onSignInWithGoogle={handleSignInWithGoogle}
+          onSyncCloudNow={handleSyncCloudNow}
+          onSignOutCloud={handleSignOutCloud}
+          onDeleteCloudAccount={handleDeleteCloudAccount}
           onOpenBackup={() => {
             setPersonalSpaceOpen(false);
             setBackupOpen(true);
           }}
           onClose={() => setPersonalSpaceOpen(false)}
+        />
+      )}
+
+      {legalTab && (
+        <LegalModal initialTab={legalTab} t={t} onClose={() => setLegalTab(null)} />
+      )}
+
+      {supportPromptOpen && (
+        <SupportPromptBanner
+          t={t}
+          onLater={() => {
+            markSupportPromptSnoozed();
+            setSupportPromptOpen(false);
+          }}
+          onDismissForever={() => {
+            markSupportPromptDismissedForever();
+            setSupportPromptOpen(false);
+          }}
         />
       )}
 

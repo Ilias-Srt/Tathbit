@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#FAF6EE" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -17,7 +18,7 @@
     <link rel="stylesheet" href="./fonts/fonts.css" />
     <title>Tathbit · تثبيت</title>
     <script>
-      // Prevent flash of unstyled theme/direction before React hydrates
+      // Sync theme, color-scheme, html background & theme-color BEFORE first paint (fixes Android system nav bar)
       try {
         var raw = localStorage.getItem('mutashabihat_ui_prefs_v3');
         if (raw) {
@@ -34,12 +35,27 @@
               'midnight-slate': '#111827',
               'deep-emerald-night': '#0C1A16'
             };
+            var surfaceMap = {
+              'warm-parchment': '#FFFDF8',
+              'pure-ivory': '#FFFFFF',
+              'desert-sand': '#F9F3E6',
+              'sage-mist': '#F8FBF9',
+              'soft-sky': '#F9FBFD',
+              'rose-quartz': '#FFF9FA',
+              'midnight-slate': '#1B2436',
+              'deep-emerald-night': '#132620'
+            };
             var bg = bgMap[p.theme];
+            var surface = surfaceMap[p.theme] || bg;
+            var isDark = p.theme === 'midnight-slate' || p.theme === 'deep-emerald-night';
+            var scheme = isDark ? 'dark' : 'light';
             if (bg) {
+              document.documentElement.style.backgroundColor = surface;
+              document.documentElement.style.colorScheme = scheme;
+              var mc = document.querySelector('meta[name="color-scheme"]');
+              if (mc) mc.setAttribute('content', scheme);
               var mt = document.querySelector('meta[name="theme-color"]');
               if (mt) mt.setAttribute('content', bg);
-              document.documentElement.style.colorScheme =
-                p.theme === 'midnight-slate' || p.theme === 'deep-emerald-night' ? 'dark' : 'light';
             }
           }
           if (p.accentPreset) document.documentElement.dataset.accent = p.accentPreset;

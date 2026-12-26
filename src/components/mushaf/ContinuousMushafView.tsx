@@ -22,7 +22,7 @@ import {
 import { formatNumber, formatTemplate, toArabicDigits } from '../../i18n';
 import { isSearchableToken, tokenizeVerse } from '../../search/arabicNormalize';
 import {
-  matchSpokenAgainstHidden,
+  matchSpokenOnActivePage,
   prepareTargetWord,
   type PreparedTargetWord,
 } from '../../services/voiceReveal';
@@ -60,6 +60,8 @@ interface ContinuousMushafViewProps {
     hizbQuarter: number;
   }) => void;
   onRegisterVoiceTranscriptHandler?: (handler: ((text: string) => void) | null) => void;
+  voiceRevealActive?: boolean;
+  voiceSessionSeq?: number;
 }
 
 export function ContinuousMushafView({
@@ -86,12 +88,15 @@ export function ContinuousMushafView({
   onClearMarksForVerses,
   onVisiblePageChange,
   onRegisterVoiceTranscriptHandler,
+  voiceRevealActive = false,
+  voiceSessionSeq = 0,
 }: ContinuousMushafViewProps) {
   const [pageWindow, setPageWindow] = useState<{ start: number; end: number }>(() => ({
     start: Math.max(1, anchorPage),
     end: Math.min(604, anchorPage + 3),
   }));
   const [activeVisiblePage, setActiveVisiblePage] = useState<number>(anchorPage);
+  const [voiceCursorKey, setVoiceCursorKey] = useState<string | null>(null);
 
   const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -240,22 +245,97 @@ export function ContinuousMushafView({
     return out;
   }, [renderedPages, activeVisiblePage, pagesMap, highlightsByVerseKey]);
 
+  // Strictly current-page entries for Voice Reveal (NEVER matches words outside activeVisiblePage!)
+  const activePageEntries = useMemo<
+    Array<{ word: OrderedHifzWord; prepared: PreparedTargetWord }>
+  >(() => {
+    const out: Array<{ word: OrderedHifzWord; prepared: PreparedTargetWord }> = [];
+    for (const v of activePageVerses) {
+      const toks = tokenizeVerse(v.text);
+      const searchable: number[] = [];
+      for (let i = 0; i < toks.length; i++) {
+        if (isSearchableToken(toks[i])) searchable.push(i);
+      }
+      const vk = `${v.surah}:${v.ayah}`;
+      const hl = highlightsByVerseKey.get(vk);
+      for (let order = 0; order < searchable.length; order++) {
+        const tokIdx = searchable[order];
+        const isMarked = Boolean(hl?.wholeVerseColor || hl?.wordColors?.[tokIdx]);
+        const key = `${vk}:${tokIdx}`;
+        out.push({
+          word: {
+            key,
+            verseKey: vk,
+            orderInVerse: order,
+            totalInVerse: searchable.length,
+            isMarked,
+          },
+          prepared: prepareTargetWord({
+            key,
+            verseKey: vk,
+            rawText: toks[tokIdx],
+          }),
+        });
+      }
+    }
+    return out;
+  }, [activePageVerses, highlightsByVerseKey]);
+
   const orderedRenderedWords = useMemo<OrderedHifzWord[]>(
     () => orderedRenderedEntries.map((e) => e.word),
     [orderedRenderedEntries],
   );
 
-  // Refs for race-free Voice Reveal matching against rapid interim transcripts
+  // Refs for race-free Voice Reveal matching strictly on activeVisiblePage with Same-Ayah-Locking
   const hifzStateRef = useRef<PersistentHifzState>(hifzState);
   hifzStateRef.current = hifzState;
-  const orderedEntriesRef = useRef(orderedRenderedEntries);
-  orderedEntriesRef.current = orderedRenderedEntries;
+  const activePageEntriesRef = useRef(activePageEntries);
+  activePageEntriesRef.current = activePageEntries;
+  const voiceCursorKeyRef = useRef<string | null>(voiceCursorKey);
+  voiceCursorKeyRef.current = voiceCursorKey;
+  const hasLockedPositionRef = useRef<boolean>(false);
+
+  // Reset initial anchor lock & set default cursor to first hidden word on active page when mic starts or page changes
+  useEffect(() => {
+    hasLockedPositionRef.current = false;
+    const entries = activePageEntriesRef.current;
+    const firstHidden = entries.find((e) =>
+      computeWordHidden(
+        hifzStateRef.current,
+        e.word.key,
+        e.word.orderInVerse,
+        e.word.totalInVerse,
+        e.word.isMarked,
+      ),
+    );
+    // Preserve manually set cursor if it is still on the active page and still hidden
+    const currentStillValid =
+      voiceCursorKeyRef.current &&
+      entries.some(
+        (e) =>
+          e.word.key === voiceCursorKeyRef.current &&
+          computeWordHidden(
+            hifzStateRef.current,
+            e.word.key,
+            e.word.orderInVerse,
+            e.word.totalInVerse,
+            e.word.isMarked,
+          ),
+      );
+    if (!currentStillValid) {
+      setVoiceCursorKey(firstHidden ? firstHidden.word.key : null);
+    }
+  }, [voiceSessionSeq, activeVisiblePage, toolMode]);
 
   const handleVoiceTranscript = useCallback(
     (transcript: string) => {
       const currentHifz = hifzStateRef.current;
-      const currentlyHidden: PreparedTargetWord[] = [];
-      for (const entry of orderedEntriesRef.current) {
+      const pageEntries = activePageEntriesRef.current;
+      if (pageEntries.length === 0) return;
+
+      const preparedPageWords = pageEntries.map((e) => e.prepared);
+      const hiddenKeySet = new Set<string>();
+      for (const entry of pageEntries) {
         if (
           computeWordHidden(
             currentHifz,
@@ -265,13 +345,24 @@ export function ContinuousMushafView({
             entry.word.isMarked,
           )
         ) {
-          currentlyHidden.push(entry.prepared);
+          hiddenKeySet.add(entry.word.key);
         }
       }
-      if (currentlyHidden.length === 0) return;
+      if (hiddenKeySet.size === 0) return;
 
-      const result = matchSpokenAgainstHidden(transcript, currentlyHidden);
+      const curKey = voiceCursorKeyRef.current;
+      const cursorIdx = curKey ? Math.max(0, pageEntries.findIndex((e) => e.word.key === curKey)) : 0;
+
+      const result = matchSpokenOnActivePage(transcript, preparedPageWords, hiddenKeySet, {
+        cursorIndex: cursorIdx,
+        allowInitialAnchor: !hasLockedPositionRef.current,
+      });
+
       if (result.revealedKeys.length === 0) return;
+
+      hasLockedPositionRef.current = true;
+      voiceCursorKeyRef.current = result.nextCursorKey;
+      setVoiceCursorKey(result.nextCursorKey);
 
       const nextRev = new Set(currentHifz.revealedOverrides);
       const nextHid = new Set(currentHifz.hiddenOverrides);
@@ -284,7 +375,6 @@ export function ContinuousMushafView({
         revealedOverrides: nextRev,
         hiddenOverrides: nextHid,
       };
-      // Update ref synchronously so consecutive interim chunks never double-match
       hifzStateRef.current = optimisticNext;
 
       onUpdateHifzState((prev) => {
@@ -297,7 +387,6 @@ export function ContinuousMushafView({
         return { ...prev, revealedOverrides: mergedRev, hiddenOverrides: mergedHid };
       });
 
-      // Gently auto-scroll if the revealed word moves near/outside the visible viewport
       if (result.lastRevealedKey) {
         const targetKey = result.lastRevealedKey;
         window.requestAnimationFrame(() => {
@@ -366,7 +455,33 @@ export function ContinuousMushafView({
       else onToggleWordMark(verse, wordIdx, markerColor);
       return;
     }
-    // Hifz mode: toggle word or whole verse override cleanly
+    // Hifz mode: if Voice Reveal is actively listening and user taps a DIFFERENT word on the active page,
+    // jump the Voice Start Cursor cleanly there (revealing earlier words on the same page so the start spot is clear!)
+    const tappedKey = `${vk}:${wordIdx}`;
+    if (voiceRevealActive) {
+      const clickedIdx = activePageEntries.findIndex((e) => e.word.key === tappedKey);
+      if (clickedIdx !== -1 && tappedKey !== voiceCursorKeyRef.current) {
+        hasLockedPositionRef.current = true;
+        voiceCursorKeyRef.current = tappedKey;
+        setVoiceCursorKey(tappedKey);
+        onUpdateHifzState((prev) => {
+          const nextRev = new Set(prev.revealedOverrides);
+          const nextHid = new Set(prev.hiddenOverrides);
+          for (let i = 0; i < clickedIdx; i++) {
+            const priorKey = activePageEntries[i].word.key;
+            nextRev.add(priorKey);
+            nextHid.delete(priorKey);
+          }
+          // Ensure the tapped start word itself is hidden and ready for recitation
+          nextRev.delete(tappedKey);
+          nextHid.add(tappedKey);
+          return { ...prev, revealedOverrides: nextRev, hiddenOverrides: nextHid };
+        });
+        return;
+      }
+    }
+
+    // Standard Hifz tap: toggle word or whole verse override cleanly
     onUpdateHifzState((prev) => {
       const nextRev = new Set(prev.revealedOverrides);
       const nextHid = new Set(prev.hiddenOverrides);
@@ -556,8 +671,8 @@ export function ContinuousMushafView({
                                 data-word-idx={idx}
                                 data-word-key={wk}
                                 className={`mushaf-word ${isHidden ? 'is-hidden' : ''} ${
-                                  wordColor ? `hl-word-${wordColor}` : ''
-                                }`}
+                                  voiceRevealActive && voiceCursorKey === wk ? 'is-voice-cursor' : ''
+                                } ${wordColor ? `hl-word-${wordColor}` : ''}`}
                                 onClick={() =>
                                   handleWordClick(
                                     v,

@@ -41,6 +41,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   displayName: '',
   paperMode: false,
   voiceRevealEngine: 'web-speech',
+  voiceRevealDebug: false,
 };
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -310,7 +311,7 @@ export async function clearAllQuizSessions(): Promise<void> {
   await txPromise(STORE_QUIZ_SESSIONS, 'readwrite', (s) => s.clear());
 }
 
-// === Mushaf Word & Verse Highlights (Synced via GitHub Gist) ===
+// === Mushaf Word & Verse Highlights (Synced via Supabase Cloud Sync) ===
 
 export async function getAllMushafHighlights(): Promise<MushafHighlightRecord[]> {
   const rows = await txPromise<MushafHighlightRecord[]>(
@@ -415,7 +416,7 @@ export async function clearCustomMushafImages(): Promise<void> {
   await txPromise(STORE_MUSHAF_CUSTOM_IMAGES, 'readwrite', (s) => s.clear());
 }
 
-// === Smart Quran Reading, Hifz & Revision Planner Tracks (Synced via GitHub Gist) ===
+// === Smart Quran Reading, Hifz & Revision Planner Tracks (Synced via Supabase Cloud Sync) ===
 
 export async function getAllPlannerTracks(): Promise<PlannerTrack[]> {
   const rows = await txPromise<PlannerTrack[]>(STORE_PLANNER_TRACKS, 'readonly', (s) =>

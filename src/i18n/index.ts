@@ -10,6 +10,8 @@ import { bn, fa, ms, zh } from './localesAsia';
 import { mergeDict } from './mergeDict';
 import { v14LocalePatches } from './v14Locales';
 import { voiceRevealLocaleExtensions } from './voiceRevealLocales';
+import { v20LocalesEurope } from './v20LocalesEurope';
+import { v20LocalesAsia } from './v20LocalesAsia';
 import type { Language } from '../types/quran';
 
 function withV14(code: Language, base: TranslationDict): TranslationDict {
@@ -27,6 +29,10 @@ function withV14(code: Language, base: TranslationDict): TranslationDict {
       tour: { steps },
       help: { sections },
     });
+  }
+  const v20 = v20LocalesEurope[code] ?? v20LocalesAsia[code];
+  if (v20) {
+    out = mergeDict(out, v20);
   }
   return out;
 }

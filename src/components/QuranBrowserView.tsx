@@ -77,11 +77,13 @@ interface QuranBrowserViewProps {
   isDarkTheme: boolean;
   paperModeOn: boolean;
   voiceRevealEngine: VoiceRevealEngineId;
+  voiceRevealDebug: boolean;
   assignedByVerseKey: Map<string, AssignedCategoryBadge[]>;
   lang: Language;
   t: TranslationDict;
   onTogglePaperMode: (v: boolean) => void;
   onChangeVoiceRevealEngine: (engine: VoiceRevealEngineId) => void;
+  onVoiceActiveChange?: (active: boolean) => void;
   onMarkPlanReached: (trackId: string, page: number) => void;
   onAssignSingleVerse: (verse: QuranVerse, highlightedWordIndices: number[]) => void;
   onBulkAssignVerses: (
@@ -112,11 +114,13 @@ export function QuranBrowserView({
   isDarkTheme,
   paperModeOn,
   voiceRevealEngine,
+  voiceRevealDebug,
   assignedByVerseKey,
   lang,
   t,
   onTogglePaperMode,
   onChangeVoiceRevealEngine,
+  onVoiceActiveChange,
   onMarkPlanReached,
   onAssignSingleVerse,
   onBulkAssignVerses,
@@ -159,6 +163,7 @@ export function QuranBrowserView({
   const [clearMarksSeq, setClearMarksSeq] = useState<number>(0);
 
   // Isolated Voice Reveal controller — strictly active ONLY in Flow + Hifz mode
+  const [voiceSessionSeq, setVoiceSessionSeq] = useState<number>(0);
   const voiceTranscriptHandlerRef = useRef<((text: string) => void) | null>(null);
   const registerVoiceTranscriptHandler = useCallback(
     (handler: ((text: string) => void) | null) => {
@@ -170,10 +175,16 @@ export function QuranBrowserView({
   const voiceReveal = useVoiceReveal({
     enabled: voiceRevealEnabled,
     engineId: voiceRevealEngine,
+    onSessionStart: () => setVoiceSessionSeq((s) => s + 1),
     onTranscript: (text) => {
       voiceTranscriptHandlerRef.current?.(text);
     },
   });
+
+  useEffect(() => {
+    onVoiceActiveChange?.(voiceReveal.isActive);
+    return () => onVoiceActiveChange?.(false);
+  }, [voiceReveal.isActive, onVoiceActiveChange]);
   // Mutually exclusive browse unit: ONLY ONE is active at a time
   const [browseUnit, setBrowseUnit] = useState<NavigationUnit>(() =>
     preferredFilterUnits.includes('surah') ? 'surah' : preferredFilterUnits[0] ?? 'surah',
@@ -1128,6 +1139,8 @@ export function QuranBrowserView({
           onClearMarksForVerses={onClearMushafMarksForVerses}
           onVisiblePageChange={handleVisibleMushafPageChange}
           onRegisterVoiceTranscriptHandler={registerVoiceTranscriptHandler}
+          voiceRevealActive={voiceReveal.isActive}
+          voiceSessionSeq={voiceSessionSeq}
         />
       ) : viewMode === 'mushaf_page' ? (
         <MushafPageView
@@ -1579,6 +1592,8 @@ export function QuranBrowserView({
                   isActive: voiceReveal.isActive,
                   audioLevel: voiceReveal.audioLevel,
                   downloadProgress: voiceReveal.downloadProgress,
+                  lastDebug: voiceReveal.lastDebug,
+                  debugEnabled: voiceRevealDebug,
                   errorCode: voiceReveal.errorCode,
                   lang,
                   onToggle: voiceReveal.toggle,

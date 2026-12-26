@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
+  VoiceRevealDebugInfo,
   VoiceRevealEngineAdapter,
   VoiceRevealEngineId,
   VoiceRevealErrorCode,
@@ -16,6 +17,8 @@ export interface UseVoiceRevealOptions {
   engineId: VoiceRevealEngineId;
   /** Called with recognized Arabic text chunks to feed into the deterministic guided matcher */
   onTranscript: (text: string, isFinal: boolean) => void;
+  /** Optional callback fired when a fresh listening session begins (resets initial anchor lock) */
+  onSessionStart?: () => void;
 }
 
 export interface UseVoiceRevealReturn {
@@ -23,6 +26,7 @@ export interface UseVoiceRevealReturn {
   isActive: boolean;
   audioLevel: number;
   downloadProgress: VoiceRevealModelProgress | null;
+  lastDebug: VoiceRevealDebugInfo | null;
   errorCode: VoiceRevealErrorCode | null;
   errorDetail: string | null;
   webSpeechAvailable: boolean;
@@ -32,27 +36,24 @@ export interface UseVoiceRevealReturn {
   clearError: () => void;
 }
 
-/**
- * Isolated React hook managing Voice Reveal lifecycle.
- * Automatically stops & releases the microphone immediately whenever:
- * - `enabled` turns false (leaving Flow mode or disabling Hifz mode)
- * - `engineId` changes
- * - the hosting component unmounts (switching tabs)
- */
 export function useVoiceReveal({
   enabled,
   engineId,
   onTranscript,
+  onSessionStart,
 }: UseVoiceRevealOptions): UseVoiceRevealReturn {
   const [status, setStatus] = useState<VoiceRevealStatus>('idle');
   const [audioLevel, setAudioLevel] = useState<number>(0);
   const [downloadProgress, setDownloadProgress] = useState<VoiceRevealModelProgress | null>(null);
+  const [lastDebug, setLastDebug] = useState<VoiceRevealDebugInfo | null>(null);
   const [errorCode, setErrorCode] = useState<VoiceRevealErrorCode | null>(null);
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
 
   const adapterRef = useRef<VoiceRevealEngineAdapter | null>(null);
   const onTranscriptRef = useRef(onTranscript);
   onTranscriptRef.current = onTranscript;
+  const onSessionStartRef = useRef(onSessionStart);
+  onSessionStartRef.current = onSessionStart;
 
   const stop = useCallback(() => {
     if (adapterRef.current) {
@@ -76,6 +77,8 @@ export function useVoiceReveal({
     setErrorCode(null);
     setErrorDetail(null);
     setDownloadProgress(null);
+    setLastDebug(null);
+    onSessionStartRef.current?.();
 
     const adapter: VoiceRevealEngineAdapter =
       engineId === 'offline-whisper' ? new OfflineWhisperEngine() : new WebSpeechEngine();
@@ -83,6 +86,15 @@ export function useVoiceReveal({
 
     await adapter.start({
       onTranscript: (chunk) => {
+        setLastDebug((prev) =>
+          engineId === 'web-speech'
+            ? {
+                rawText: chunk.text,
+                engine: 'web-speech',
+                timestamp: chunk.timestamp,
+              }
+            : prev,
+        );
         onTranscriptRef.current(chunk.text, chunk.isFinal);
       },
       onLevel: (lvl) => {
@@ -96,6 +108,9 @@ export function useVoiceReveal({
       },
       onProgress: (p) => {
         setDownloadProgress(p);
+      },
+      onDebug: (info) => {
+        setLastDebug(info);
       },
       onError: (code, detail) => {
         setErrorCode(code);
@@ -114,12 +129,12 @@ export function useVoiceReveal({
     }
   }, [status, start, stop]);
 
-  // Immediately stop & release mic when Flow/Hifz is exited, engine changes, or tab unmounts
   useEffect(() => {
     if (!enabled) {
       stop();
       setErrorCode(null);
       setErrorDetail(null);
+      setLastDebug(null);
     }
   }, [enabled, stop]);
 
@@ -127,6 +142,7 @@ export function useVoiceReveal({
     stop();
     setErrorCode(null);
     setErrorDetail(null);
+    setLastDebug(null);
   }, [engineId, stop]);
 
   useEffect(() => {
@@ -145,6 +161,7 @@ export function useVoiceReveal({
     isActive,
     audioLevel,
     downloadProgress,
+    lastDebug,
     errorCode,
     errorDetail,
     webSpeechAvailable: isWebSpeechSupported(),

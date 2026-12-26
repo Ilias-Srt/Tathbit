@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { Download, Flame, UserCircle2, X } from 'lucide-react';
-import type { GistSyncConfig, Language, TathbitSyncPayload } from '../types/quran';
+import type { Language } from '../types/quran';
 import type { TranslationDict } from '../i18n/en';
 import { formatNumber } from '../i18n';
-import { GitHubGistSyncPanel } from './GitHubGistSyncPanel';
+import type { CloudUserProfile } from '../sync/supabaseSync';
+import { CloudSyncPanel } from './CloudSyncPanel';
 
 interface PersonalSpaceModalProps {
   displayName: string;
-  gistConfig: GistSyncConfig | null;
+  cloudUser: CloudUserProfile | null;
+  lastSyncedAt?: number;
   syncBusy: boolean;
   pendingOfflinePush: boolean;
   stats: {
@@ -19,27 +21,28 @@ interface PersonalSpaceModalProps {
   lang: Language;
   t: TranslationDict;
   onSaveDisplayName: (name: string) => void;
-  onConnectGistToken: (token: string) => Promise<void>;
-  onSyncGistNow: () => Promise<void>;
-  onDisconnectGist: () => void;
-  onRestoreGistRevision: (payload: TathbitSyncPayload, sha: string) => Promise<void>;
+  onSignInWithGoogle: () => Promise<void>;
+  onSyncCloudNow: () => Promise<void>;
+  onSignOutCloud: () => Promise<void>;
+  onDeleteCloudAccount: () => Promise<void>;
   onOpenBackup: () => void;
   onClose: () => void;
 }
 
 export function PersonalSpaceModal({
   displayName,
-  gistConfig,
+  cloudUser,
+  lastSyncedAt,
   syncBusy,
   pendingOfflinePush,
   stats,
   lang,
   t,
   onSaveDisplayName,
-  onConnectGistToken,
-  onSyncGistNow,
-  onDisconnectGist,
-  onRestoreGistRevision,
+  onSignInWithGoogle,
+  onSyncCloudNow,
+  onSignOutCloud,
+  onDeleteCloudAccount,
   onOpenBackup,
   onClose,
 }: PersonalSpaceModalProps) {
@@ -80,12 +83,20 @@ export function PersonalSpaceModal({
 
           {/* Local Profile Name */}
           <form className="backup-box" onSubmit={handleSaveName}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '0.5rem',
+                flexWrap: 'wrap',
+              }}
+            >
               <label className="field-label" htmlFor="personal-display-name" style={{ margin: 0 }}>
                 {t.personalSpace.displayNameLabel}
               </label>
-              <span className={`status-chip ${gistConfig ? 'ok' : 'neutral'}`}>
-                {gistConfig ? t.personalSpace.cloudReadyBadge : t.personalSpace.localModeBadge}
+              <span className={`status-chip ${cloudUser ? 'ok' : 'neutral'}`}>
+                {cloudUser ? t.personalSpace.cloudReadyBadge : t.personalSpace.localModeBadge}
               </span>
             </div>
             <div style={{ display: 'flex', gap: '0.45rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
@@ -131,17 +142,18 @@ export function PersonalSpaceModal({
             </div>
           </div>
 
-          {/* 100% Client-Side GitHub Gist Sync, QR Pairing & Version History */}
-          <GitHubGistSyncPanel
-            config={gistConfig}
+          {/* Optional Cloud Sync via Supabase (Google Sign-In + GDPR Account Deletion) */}
+          <CloudSyncPanel
+            cloudUser={cloudUser}
+            lastSyncedAt={lastSyncedAt}
             syncBusy={syncBusy}
             pendingOfflinePush={pendingOfflinePush}
             lang={lang}
             t={t}
-            onConnectToken={onConnectGistToken}
-            onSyncNow={onSyncGistNow}
-            onDisconnect={onDisconnectGist}
-            onRestoreRevision={onRestoreGistRevision}
+            onSignInWithGoogle={onSignInWithGoogle}
+            onSyncNow={onSyncCloudNow}
+            onSignOut={onSignOutCloud}
+            onDeleteCloudAccount={onDeleteCloudAccount}
           />
 
           <div style={{ display: 'flex', justifyContent: 'flex-start' }}>

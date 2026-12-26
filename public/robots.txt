@@ -1,0 +1,4 @@
+# Test mode: prevent search engine indexing until live domain & imprint details are finalized.
+# When going live, replace "Disallow: /" with "Allow: /".
+User-agent: *
+Disallow: /

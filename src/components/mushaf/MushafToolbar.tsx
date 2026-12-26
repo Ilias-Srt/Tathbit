@@ -28,6 +28,7 @@ import type { MushafEditionOption } from '../../mushaf/mushafAssets';
 import type { HifzRule } from './hifzState';
 import { formatNumber, formatTemplate } from '../../i18n';
 import type {
+  VoiceRevealDebugInfo,
   VoiceRevealErrorCode,
   VoiceRevealModelProgress,
   VoiceRevealStatus,
@@ -386,6 +387,8 @@ export interface HifzDockVoiceRevealProps {
   isActive: boolean;
   audioLevel: number;
   downloadProgress: VoiceRevealModelProgress | null;
+  lastDebug?: VoiceRevealDebugInfo | null;
+  debugEnabled?: boolean;
   errorCode: VoiceRevealErrorCode | null;
   lang: Language;
   onToggle: () => void;
@@ -507,6 +510,17 @@ export function MushafHifzDock({
                   ? t.voiceReveal.engineOfflineShort
                   : t.voiceReveal.engineOnlineShort}
               </span>
+              {voiceReveal.debugEnabled && voiceReveal.lastDebug && (
+                <span className="voice-debug-inline" dir="auto">
+                  {voiceReveal.lastDebug.error
+                    ? `⚠ ${voiceReveal.lastDebug.error}`
+                    : `«${voiceReveal.lastDebug.rawText || '—'}»${
+                        voiceReveal.lastDebug.durationMs !== undefined
+                          ? ` (${voiceReveal.lastDebug.durationMs}ms)`
+                          : ''
+                      }`}
+                </span>
+              )}
             </div>
           )}
         </div>

@@ -1,21 +1,16 @@
-export const APP_VERSION = '1.6.0';
-export const UPSTREAM_REPO = 'Ilias-Srt/Tathbit';
-export const UPSTREAM_RELEASES_URL = `https://github.com/${UPSTREAM_REPO}/releases`;
+export const APP_VERSION = '2.0.0';
 
-const CACHE_KEY = 'tathbit_update_check_v1';
-const DISMISSED_KEY = 'tathbit_update_dismissed_v1';
-const CHECK_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+const DISMISSED_KEY = 'tathbit_update_dismissed_v2';
 
 export interface UpdateCheckResult {
   latestVersion: string;
-  releaseUrl: string;
-  publishedAt?: string;
+  builtAt?: string;
   hasUpdate: boolean;
   checkedAt: number;
 }
 
 /**
- * Compares two semver strings (e.g. "v1.5.0" vs "1.4.2").
+ * Compares two semver strings (e.g. "2.0.0" vs "1.6.0").
  * Returns > 0 if a > b, < 0 if a < b, 0 if equal.
  */
 export function compareSemver(a: string, b: string): number {
@@ -53,56 +48,52 @@ export function dismissUpdateVersion(version: string): void {
 }
 
 /**
- * Privacy-first optional check against the public GitHub Releases API.
- * Sends ZERO user data, respects offline mode, and caches results for 12 hours.
+ * Checks `./version.json` (generated at build time for Cloudflare Pages) and triggers
+ * Service Worker update check — 100% independent of GitHub APIs, zero user tracking.
  */
-export async function checkForLatestRelease(force = false): Promise<UpdateCheckResult | null> {
+export async function checkForLatestRelease(_force = false): Promise<UpdateCheckResult | null> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
 
-  if (!force) {
-    try {
-      const raw = localStorage.getItem(CACHE_KEY);
-      if (raw) {
-        const cached = JSON.parse(raw) as UpdateCheckResult;
-        if (cached && typeof cached.checkedAt === 'number' && Date.now() - cached.checkedAt < CHECK_TTL_MS) {
-          return {
-            ...cached,
-            hasUpdate: compareSemver(cached.latestVersion, APP_VERSION) > 0,
-          };
-        }
-      }
-    } catch {
-      // ignore corrupted cache
-    }
-  }
-
   try {
-    const res = await fetch(`https://api.github.com/repos/${UPSTREAM_REPO}/releases/latest`, {
-      headers: { Accept: 'application/vnd.github+json' },
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      void reg?.update().catch(() => {});
+    }
+
+    const res = await fetch(`./version.json?t=${Date.now()}`, {
+      cache: 'no-store',
     });
     if (!res.ok) return null;
-    const data = (await res.json()) as {
-      tag_name?: string;
-      html_url?: string;
-      published_at?: string;
-    };
-    const latestVersion = (data.tag_name ?? '').replace(/^v/i, '').trim();
+    const data = (await res.json()) as { version?: string; builtAt?: string };
+    const latestVersion = (data.version ?? '').replace(/^v/i, '').trim();
     if (!latestVersion) return null;
 
-    const result: UpdateCheckResult = {
+    return {
       latestVersion,
-      releaseUrl: data.html_url || UPSTREAM_RELEASES_URL,
-      publishedAt: data.published_at,
+      builtAt: data.builtAt,
       hasUpdate: compareSemver(latestVersion, APP_VERSION) > 0,
       checkedAt: Date.now(),
     };
-    try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify(result));
-    } catch {
-      // ignore
-    }
-    return result;
   } catch {
     return null;
   }
+}
+
+/**
+ * Reloads the PWA cleanly to activate the latest Service Worker & static assets
+ * without touching IndexedDB or cached Mushaf/AI assets.
+ */
+export async function applyAppUpdate(): Promise<void> {
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg?.waiting) {
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      }
+      await reg?.update().catch(() => {});
+    }
+  } catch {
+    // ignore
+  }
+  window.location.reload();
 }

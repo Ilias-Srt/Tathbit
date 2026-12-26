@@ -175,6 +175,7 @@ export interface UserSettings {
   displayName?: string;
   paperMode?: boolean;
   voiceRevealEngine?: VoiceRevealEngineId;
+  voiceRevealDebug?: boolean;
 }
 
 // === Phase 2 & 3: Categories, Subgroups & Saved Verses Notebook ===
@@ -279,20 +280,6 @@ export interface TathbitSyncPayload {
   plannerTracks?: PlannerTrack[];
 }
 
-export interface GistSyncConfig {
-  token: string;
-  gistId: string | null;
-  githubLogin?: string;
-  lastSyncedAt?: number;
-}
-
-export interface GistRevisionSummary {
-  sha: string;
-  committedAt: string;
-  url: string;
-  changeStats?: { additions: number; deletions: number; total: number };
-}
-
 export type BackupImportMode = 'merge' | 'replace';
 
 export interface StudyModeConfig {
@@ -328,7 +315,7 @@ export interface QuizSessionRecord {
   items?: QuizSessionItem[];
 }
 
-// === Smart Quran Reading, Hifz & Revision Planner (Synced via GitHub Gist) ===
+// === Smart Quran Reading, Hifz & Revision Planner (Synced via Supabase Cloud Sync) ===
 
 export type PlannerTrackKind = 'tilawah' | 'hifz' | 'murajaah' | 'catchup';
 export type PlannerDirection = 'forward' | 'reverse';

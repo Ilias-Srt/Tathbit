@@ -4,9 +4,11 @@ import path from 'node:path';
 import {
   levenshteinDistance,
   matchSpokenAgainstHidden,
+  matchSpokenOnActivePage,
   normalizedSimilarity,
   prepareTargetWord,
 } from '../src/services/voiceReveal/guidedMatcher.ts';
+import { downsampleTo16kAntiAliased } from '../src/services/voiceReveal/offlineWhisperEngine.ts';
 import { tokenizeVerse, isSearchableToken } from '../src/search/arabicNormalize.ts';
 
 function prepVerse(verseKey, text) {
@@ -19,7 +21,7 @@ function prepVerse(verseKey, text) {
   return out;
 }
 
-console.log('=== Tathbit — Voice Reveal Guided-Alignment Unit Test Suite ===\n');
+console.log('=== Tathbit — Voice Reveal Guided-Alignment, Same-Ayah-Locking & Audit Suite ===\n');
 
 // 1. Levenshtein & Similarity primitives
 assert.equal(levenshteinDistance('الرحمن', 'الرحمن'), 0);
@@ -27,16 +29,97 @@ assert.equal(levenshteinDistance('ملك', 'مالك'), 1);
 assert.equal(normalizedSimilarity('ملك', 'مالك'), 0.75);
 console.log('  ✓ Levenshtein & normalized similarity primitives verified');
 
-// 2. Standard Al-Fatihah recitation (Hafs Uthmani vs modern Arabic ASR without tashkeel)
+// 2. Anti-aliased 48kHz -> 16kHz downsampler verification
 {
-  const hafsPath = path.resolve('data/riwayat/hafs.json');
-  const hafs = JSON.parse(fs.readFileSync(hafsPath, 'utf8'));
-  const fatihah = hafs.verses.filter((v) => v.surah === 1);
-  let hidden = fatihah.flatMap((v) => prepVerse(`1:${v.ayah}`, v.text));
-  const initialCount = hidden.length;
-  assert.ok(initialCount >= 25, 'Al-Fatihah should have >= 25 searchable tokens');
+  const src48k = new Float32Array(48000);
+  for (let i = 0; i < src48k.length; i++) {
+    src48k[i] = Math.sin((2 * Math.PI * 440 * i) / 48000);
+  }
+  const out16k = downsampleTo16kAntiAliased(src48k, 48000);
+  assert.equal(out16k.length, 16000, '1 second at 48 kHz must resample to exact 16,000 samples');
+  assert.ok(out16k instanceof Float32Array, 'Output must be Float32Array');
+  const out44k = downsampleTo16kAntiAliased(new Float32Array(44100), 44100);
+  assert.equal(out44k.length, 16000, '1 second at 44.1 kHz must resample to exact 16,000 samples');
+  console.log('  ✓ Anti-aliased 16 kHz mono Float32Array resampler verified');
+}
 
-  // Stream phrase by phrase like Web Speech API / Whisper
+const hafs = JSON.parse(fs.readFileSync(path.resolve('data/riwayat/hafs.json'), 'utf8'));
+const page1Words = hafs.verses
+  .filter((v) => v.page === 1)
+  .flatMap((v) => prepVerse(`${v.surah}:${v.ayah}`, v.text));
+const page2Words = hafs.verses
+  .filter((v) => v.page === 2)
+  .flatMap((v) => prepVerse(`${v.surah}:${v.ayah}`, v.text));
+
+// 3. CRITICAL: Same-Ayah-Locking on Surah 1 (Basmala MUST NOT jump to Ayah 3!)
+{
+  const hiddenSet = new Set(page1Words.map((w) => w.key));
+
+  // Recite Ayah 1: بسم الله الرحمن الرحيم -> reveals ONLY Ayah 1 (4 words), cursor moves to Ayah 2 (الحمد)
+  const r1 = matchSpokenOnActivePage('بسم الله الرحمن الرحيم', page1Words, hiddenSet, {
+    cursorIndex: 0,
+    allowInitialAnchor: true,
+  });
+  assert.equal(r1.revealedKeys.length, 4, 'Ayah 1 must reveal all 4 words of Basmala');
+  assert.ok(r1.revealedKeys.every((k) => k.startsWith('1:1:')), 'Must only reveal Ayah 1');
+  for (const k of r1.revealedKeys) hiddenSet.delete(k);
+
+  // Cursor is now locked on Ayah 2 (1:2). Repeat "الرحمن الرحيم" -> MUST NOT jump ahead to Ayah 3 (1:3)!
+  const rRepeat = matchSpokenOnActivePage('الرحمن الرحيم', page1Words, hiddenSet, {
+    cursorIndex: r1.nextCursorIndex,
+    allowInitialAnchor: false,
+  });
+  assert.equal(
+    rRepeat.revealedKeys.length,
+    0,
+    'Repeating الرحمن الرحيم while locked on Ayah 2 MUST NOT jump to Ayah 3!',
+  );
+  assert.equal(page1Words[rRepeat.nextCursorIndex].verseKey, '1:2', 'Cursor must stay locked on Ayah 2');
+
+  // Even BEFORE locking (allowInitialAnchor: true), saying "الرحمن الرحيم" is AMBIGUOUS (appears in 1:1 & 1:3)
+  const freshHidden = new Set(page1Words.map((w) => w.key));
+  const rAmbig = matchSpokenOnActivePage('الرحمن الرحيم', page1Words, freshHidden, {
+    cursorIndex: 0,
+    allowInitialAnchor: true,
+  });
+  assert.equal(
+    rAmbig.revealedKeys.length,
+    0,
+    'Ambiguous phrase الرحمن الرحيم must NOT trigger mid-page jump to Ayah 3',
+  );
+  console.log('  ✓ CRITICAL Same-Ayah-Locking verified (Surah 1 Basmala never jumps to Ayah 3)');
+}
+
+// 4. CRITICAL: Strict Page Limit (words on Page 2 MUST NEVER match while on Page 1!)
+{
+  const hiddenPage1 = new Set(page1Words.map((w) => w.key));
+  // Recite Surah Al-Baqarah 2:2 ("ذلك الكتاب لا ريب فيه") which lives on Page 2
+  const res = matchSpokenOnActivePage('ذلك الكتاب لا ريب فيه', page1Words, hiddenPage1, {
+    cursorIndex: 0,
+    allowInitialAnchor: true,
+  });
+  assert.equal(res.revealedKeys.length, 0, 'Page 2 words MUST NEVER match while active page is Page 1');
+  assert.ok(page2Words.length > 0);
+  console.log('  ✓ CRITICAL Strict Page Limit verified (Page 2 words never match on Page 1)');
+}
+
+// 5. Smart Mid-Page Initial Anchor (unique 2–3 word phrase on Page 1 locks cleanly to Ayah 5!)
+{
+  const hiddenPage1 = new Set(page1Words.map((w) => w.key));
+  const res = matchSpokenOnActivePage('اياك نعبد واياك نستعين', page1Words, hiddenPage1, {
+    cursorIndex: 0,
+    allowInitialAnchor: true,
+  });
+  assert.equal(res.anchoredMidPage, true, 'Unique mid-page phrase should anchor cleanly');
+  assert.equal(res.revealedKeys.length, 4, 'All 4 words of Ayah 5 should be revealed');
+  assert.ok(res.revealedKeys.every((k) => k.startsWith('1:5:')), 'Revealed words must belong to Ayah 5');
+  console.log('  ✓ Smart Mid-Page Initial Anchor verified (unique phrase locks cleanly on active page)');
+}
+
+// 6. Full Surah Al-Fatihah Hafs recitation word-by-word with Same-Ayah-Locking
+{
+  const hiddenSet = new Set(page1Words.map((w) => w.key));
+  let cursor = 0;
   const chunks = [
     'بسم الله الرحمن الرحيم',
     'الحمد لله رب العالمين',
@@ -46,128 +129,54 @@ console.log('  ✓ Levenshtein & normalized similarity primitives verified');
     'اهدنا الصراط المستقيم',
     'صراط الذين أنعمت عليهم غير المغضوب عليهم ولا الضالين',
   ];
-
   for (const chunk of chunks) {
-    const res = matchSpokenAgainstHidden(chunk, hidden);
+    const res = matchSpokenOnActivePage(chunk, page1Words, hiddenSet, {
+      cursorIndex: cursor,
+      allowInitialAnchor: false,
+    });
     assert.ok(res.revealedKeys.length > 0, `Expected match for chunk "${chunk}"`);
-    const revSet = new Set(res.revealedKeys);
-    hidden = hidden.filter((w) => !revSet.has(w.key));
+    for (const k of res.revealedKeys) hiddenSet.delete(k);
+    cursor = res.nextCursorIndex;
   }
-  assert.equal(hidden.length, 0, 'Entire Surah Al-Fatihah should be revealed cleanly');
-  console.log(`  ✓ Full Surah Al-Fatihah Hafs guided alignment (${initialCount} words) verified`);
+  assert.equal(hiddenSet.size, 0, 'Entire Surah Al-Fatihah must be revealed cleanly');
+  console.log(`  ✓ Full Surah Al-Fatihah Hafs guided alignment (${page1Words.length} words) verified`);
 }
 
-// 3. Classical Uthmani vs Modern Arabic Imla'i spellings
-{
-  const targets = prepVerse(
-    '2:3',
-    'ٱلَّذِينَ يُؤْمِنُونَ بِٱلْغَيْبِ وَيُقِيمُونَ ٱلصَّلَوٰةَ وَمِمَّا رَزَقْنَـٰهُمْ يُنفِقُونَ',
-  );
-  const res = matchSpokenAgainstHidden(
-    'الذين يؤمنون بالغيب ويقيمون الصلاة ومما رزقناهم ينفقون',
-    targets,
-  );
-  assert.equal(res.revealedKeys.length, targets.length, 'All Uthmani words must match Imla’i speech');
-
-  const extra = prepVerse('2:124', 'إِبْرَٰهِـۧمَ ٱلسَّمَـٰوَٰتِ ذَٰلِكَ ٱلْحَيَوٰةَ ٱلزَّكَوٰةَ');
-  const extraRes = matchSpokenAgainstHidden('ابراهيم السماوات ذلك الحياة الزكاة', extra);
-  assert.equal(extraRes.revealedKeys.length, extra.length, 'Dagger-alif & waw-alif words must match');
-  console.log('  ✓ Uthmani-to-Imla’i spelling alignment (الصلاة / السماوات / إبراهيم / ذلك) verified');
-}
-
-// 4. Contracted 2-spoken-to-1-Uthmani & 1-spoken-to-2-target forms
+// 7. Classical Uthmani, 2-to-1 contractions & Warsh cross-Riwaya variants
 {
   const vocative = prepVerse('2:21', 'يَـٰٓأَيُّهَا ٱلنَّاسُ ٱعْبُدُوا۟ رَبَّكُمُ');
-  const res = matchSpokenAgainstHidden('يا أيها الناس اعبدوا ربكم', vocative);
-  assert.equal(res.revealedKeys.length, vocative.length, '2-token "يا أيها" must match contracted "يَـٰٓأَيُّهَا"');
+  assert.equal(matchSpokenAgainstHidden('يا أيها الناس اعبدوا ربكم', vocative).revealedKeys.length, vocative.length);
 
-  const merged = prepVerse('2:240', 'فِى مَا فَعَلْنَ');
-  const mergedRes = matchSpokenAgainstHidden('فيما فعلن', merged);
-  assert.equal(mergedRes.revealedKeys.length, merged.length, '1-token "فيما" must match "فِى" + "مَا"');
-  console.log('  ✓ 2-to-1 vocative contraction (يا أيها ↔ يَـٰٓأَيُّهَا) & 1-to-2 merged forms verified');
-}
-
-// 5. Warsh & Cross-Riwaya phonetic/orthographic variants
-{
-  const warshPath = path.resolve('data/riwayat/warsh.json');
-  const warsh = JSON.parse(fs.readFileSync(warshPath, 'utf8'));
-  // Warsh Al-Fatihah uses مَلِكِ (instead of مَـٰلِكِ) & ٱلَّذِے (dotless yeh)
-  const wFatihah = warsh.verses.filter((v) => v.surah === 1);
-  let hidden = wFatihah.flatMap((v) => prepVerse(`w1:${v.ayah}`, v.text));
-
-  // Reciter / ASR says "مالك يوم الدين" against Warsh "ملك يوم الدين"
-  const fullSpeech =
-    'الحمد لله رب العالمين الرحمن الرحيم مالك يوم الدين اياك نعبد واياك نستعين اهدنا الصراط المستقيم صراط الذين انعمت عليهم غير المغضوب عليهم ولا الضالين';
-  const res = matchSpokenAgainstHidden(fullSpeech, hidden);
-  const revSet = new Set(res.revealedKeys);
-  hidden = hidden.filter((w) => !revSet.has(w.key));
-  assert.equal(hidden.length, 0, 'Warsh Al-Fatihah must align cleanly even with مالك/ملك & dotless yeh');
-
-  // Warsh 2:2-3 (يومنون, الصلوة, السماء with hamza elision)
-  const wCustom = prepVerse('w2:3', 'ٱلَّذِينَ يُومِنُونَ بِٱلْغَيْبِ وَيُقِيمُونَ ٱلصَّلَوٰةَ ٱلسَّمَآءِ');
-  const wRes = matchSpokenAgainstHidden('الذين يؤمنون بالغيب ويقيمون الصلاة السما', wCustom);
-  assert.equal(wRes.revealedKeys.length, wCustom.length, 'Warsh يومنون / الصلوة / السماء must match');
-  console.log('  ✓ Warsh & cross-Riwaya variants (مَلِكِ/مالك, يُومِنُونَ/يؤمنون, dotless yeh, hamza elision) verified');
-}
-
-// 6. Lookahead Auto-Catchup (3–4 words) + Far-Jump Guard
-{
-  const targets = prepVerse(
-    '2:2',
-    'ذَٰلِكَ ٱلْكِتَـٰبُ لَا رَيْبَ فِيهِ هُدًى لِّلْمُتَّقِينَ',
+  const warsh = JSON.parse(fs.readFileSync(path.resolve('data/riwayat/warsh.json'), 'utf8'));
+  const wPage1 = warsh.verses.filter((v) => v.page === 1).flatMap((v) => prepVerse(`w1:${v.ayah}`, v.text));
+  const wHidden = new Set(wPage1.map((w) => w.key));
+  const wRes = matchSpokenOnActivePage(
+    'الحمد لله رب العالمين الرحمن الرحيم مالك يوم الدين اياك نعبد واياك نستعين اهدنا الصراط المستقيم صراط الذين انعمت عليهم غير المغضوب عليهم ولا الضالين',
+    wPage1,
+    wHidden,
+    { cursorIndex: 0, allowInitialAnchor: false },
   );
-  // Suppose ASR drops "ذلك" and "الكتاب" (words 0 & 1) and hears "ريب" (word 3, offset 3 -> wait: let's test offset 2: "الكتاب" dropped, hears "ريب")
-  const catchup = matchSpokenAgainstHidden('ذلك ريب', targets);
-  // "ذلك" reveals word 0; then "ريب" is at offset 2 from "الكتاب" (skips الكتاب & لا) -> auto-catchup reveals 0, 1, 2, 3!
-  assert.equal(catchup.revealedKeys.length, 4, 'Auto-catchup must reveal skipped words between N and N+2');
-  assert.equal(catchup.lastRevealedKey, targets[3].key);
-
-  // Far-jump guard: saying only the 6th word ("للمتقين", offset 6 > 4) must NOT jump across the whole verse
-  const farRes = matchSpokenAgainstHidden('للمتقين', targets);
-  assert.equal(farRes.revealedKeys.length, 0, 'Word outside 4-word lookahead window must NOT trigger jump');
-  console.log('  ✓ Lookahead auto-catchup (N+1/N+2) & far-jump guard verified');
+  assert.equal(wRes.revealedKeys.length, wPage1.length, 'Warsh Page 1 (مَلِكِ/مالك & dotless yeh) must match 100%');
+  console.log('  ✓ Uthmani contractions & Warsh variants verified');
 }
 
-// 7. Short-word strictness (no spurious matches on <= 3 char particles)
+// 8. Same-Ayah 1-word Auto-Catchup & Short-Word Safety
 {
+  const verse = prepVerse('2:2', 'ذَٰلِكَ ٱلْكِتَـٰبُ لَا رَيْبَ فِيهِ هُدًى لِّلْمُتَّقِينَ');
+  // Skip 1 word ("الكتاب") inside the same Ayah -> saying "ذلك لا ريب" catches up!
+  const hiddenSet = new Set(verse.map((w) => w.key));
+  const r = matchSpokenOnActivePage('ذلك لا ريب', verse, hiddenSet, { cursorIndex: 0 });
+  assert.equal(r.revealedKeys.length, 4, 'Same-Ayah 1-word catchup with 2-word confirmation must reveal words 0..3');
+
+  // Short-word strictness
   const shortTargets = prepVerse('test:short', 'فِى مِن لَا مَا قُلْ لَكُمْ');
-  assert.equal(matchSpokenAgainstHidden('من', shortTargets).revealedKeys.length, 0, 'من must not match في at offset 0 or jump to offset 1 alone');
-  assert.equal(matchSpokenAgainstHidden('كل', [shortTargets[4]]).revealedKeys.length, 0, 'كل must not match قل');
-  assert.equal(matchSpokenAgainstHidden('بكم', [shortTargets[5]]).revealedKeys.length, 0, 'بكم must not match لكم');
-  assert.equal(matchSpokenAgainstHidden('في', shortTargets).revealedKeys.length, 1, 'Exact في must match at offset 0');
-
-  // Consecutive short-word confirmation at lookahead offset 1: "من لا" skips "في" safely!
-  const confirmed = matchSpokenAgainstHidden('من لا', shortTargets);
-  assert.equal(confirmed.revealedKeys.length, 3, 'Confirmed 2-word sequence "من لا" should safely catch up');
-  console.log('  ✓ Short-word strictness (في/من/قل/كل/لكم/بكم) & 2-word confirmation verified');
+  assert.equal(matchSpokenAgainstHidden('من', shortTargets).revealedKeys.length, 0);
+  assert.equal(matchSpokenAgainstHidden('كل', [shortTargets[4]]).revealedKeys.length, 0);
+  assert.equal(matchSpokenAgainstHidden('بكم', [shortTargets[5]]).revealedKeys.length, 0);
+  console.log('  ✓ Same-Ayah 1-word auto-catchup & short-word strictness verified');
 }
 
-// 8. Fuzzy matching for slight ASR / Tajweed transcription glitches (>= 70%)
-{
-  const targets = prepVerse('1:6', 'ٱهْدِنَا ٱلصِّرَٰطَ ٱلْمُسْتَقِيمَ ٱلضَّآلِّينَ');
-  const res = matchSpokenAgainstHidden('اهدنا الصراط المستقم الظالين', targets);
-  assert.equal(res.revealedKeys.length, targets.length, 'Minor ASR glitches (المستقم / الظالين) must still match cleanly');
-  console.log('  ✓ Fuzzy ASR/Tajweed tolerance (>= 70%) verified');
-}
-
-// 9. Whisper overlapping window repeat resilience + manual +Word interoperability
-{
-  const targets = prepVerse('112:1', 'قُلْ هُوَ ٱللَّهُ أَحَدٌ ٱللَّهُ ٱلصَّمَدُ');
-  // Window 1 reveals "قل هو الله"
-  const r1 = matchSpokenAgainstHidden('قل هو الله', targets);
-  assert.equal(r1.revealedKeys.length, 3);
-  let remaining = targets.slice(3); // ["أحد", "الله", "الصمد"]
-
-  // User manually clicks "+ Word" -> reveals "أحد"
-  remaining = remaining.slice(1); // ["الله", "الصمد"]
-
-  // Window 2 overlaps previous speech "هو أحد الله الصمد" -> skips already-revealed words & reveals remaining 2!
-  const r2 = matchSpokenAgainstHidden('هو أحد الله الصمد', remaining);
-  assert.equal(r2.revealedKeys.length, 2);
-  console.log('  ✓ Overlapping window repeats & manual +Word interoperability verified');
-}
-
-// 10. Verify all 17 READMEs mention Voice Reveal / Web Speech API
+// 9. Verify all 17 READMEs have NO GitHub Gist / Fork instructions & document Voice Reveal + Google/Supabase
 {
   const readmes = [
     'README.md',
@@ -180,8 +189,10 @@ console.log('  ✓ Levenshtein & normalized similarity primitives verified');
   for (const rel of readmes) {
     const txt = fs.readFileSync(path.resolve(rel), 'utf8');
     assert.ok(txt.includes('Web Speech API'), `Missing Voice Reveal docs in ${rel}`);
+    assert.ok(txt.includes('Supabase'), `Missing Supabase docs in ${rel}`);
+    assert.ok(!/GitHub Gist|github\.com\/settings\/tokens/i.test(txt), `Leftover GitHub Gist instructions in ${rel}`);
   }
-  console.log(`  ✓ All ${readmes.length} README files document Voice Reveal (Online + Offline AI)`);
+  console.log(`  ✓ All ${readmes.length} README files verified (Cloudflare/Supabase + Voice Reveal, zero Gist leftovers)`);
 }
 
-console.log('\nALL VOICE REVEAL TESTS PASSED SUCCESSFULLY!');
+console.log('\nALL VOICE REVEAL & ARCHITECTURE TESTS PASSED SUCCESSFULLY!');

@@ -6,17 +6,22 @@ import {
   Database,
   Download,
   Edit3,
+  ExternalLink,
+  FileText,
   FolderPlus,
   GraduationCap,
+  Heart,
   HelpCircle,
   Languages,
   Layers,
   RotateCcw,
   Search,
+  ShieldCheck,
   Trash2,
   UserCircle2,
   X,
 } from 'lucide-react';
+import { SUPPORT_PAYPAL_URL } from '../config/legal';
 import type {
   ActiveView,
   Language,
@@ -53,6 +58,7 @@ interface AppSidebarProps {
   onOpenBackup: () => void;
   onOpenHelp: () => void;
   onOpenPersonalSpace: () => void;
+  onOpenLegal: (tab: 'imprint' | 'privacy') => void;
   onChangeLanguage: (lang: Language) => void;
   onCloseMobile: () => void;
 }
@@ -82,6 +88,7 @@ export function AppSidebar({
   onOpenBackup,
   onOpenHelp,
   onOpenPersonalSpace,
+  onOpenLegal,
   onChangeLanguage,
   onCloseMobile,
 }: AppSidebarProps) {
@@ -377,6 +384,44 @@ export function AppSidebar({
             <HelpCircle size={16} />
             <span>{t.nav.helpTutorial}</span>
           </button>
+
+          <a
+            href={SUPPORT_PAYPAL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="sidebar-nav-btn subtle sidebar-support-link"
+            onClick={onCloseMobile}
+          >
+            <Heart size={15} style={{ color: 'var(--accent)' }} />
+            <span style={{ flex: 1, textAlign: 'start' }}>{t.support.sidebarBtn}</span>
+            <ExternalLink size={12} style={{ opacity: 0.65 }} />
+          </a>
+
+          <div className="sidebar-legal-footer">
+            <button
+              type="button"
+              className="sidebar-legal-link"
+              onClick={() => {
+                onOpenLegal('imprint');
+                onCloseMobile();
+              }}
+            >
+              <FileText size={12} />
+              <span>{t.legal.imprintBtn}</span>
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              className="sidebar-legal-link"
+              onClick={() => {
+                onOpenLegal('privacy');
+                onCloseMobile();
+              }}
+            >
+              <ShieldCheck size={12} />
+              <span>{t.legal.privacyBtn}</span>
+            </button>
+          </div>
         </div>
       </aside>
     </>

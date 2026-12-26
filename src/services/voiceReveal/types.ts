@@ -35,11 +35,23 @@ export interface VoiceRevealTranscriptChunk {
   timestamp: number;
 }
 
+export interface VoiceRevealDebugInfo {
+  rawText: string;
+  engine: VoiceRevealEngineId;
+  timestamp: number;
+  durationMs?: number;
+  sampleRate?: number;
+  samples?: number;
+  rms?: number;
+  error?: string;
+}
+
 export interface VoiceRevealEngineCallbacks {
   onTranscript: (chunk: VoiceRevealTranscriptChunk) => void;
   onLevel: (level: number) => void; // 0..1 normalized mic level
   onStatus: (status: VoiceRevealStatus) => void;
   onProgress?: (progress: VoiceRevealModelProgress) => void;
+  onDebug?: (info: VoiceRevealDebugInfo) => void;
   onError: (code: VoiceRevealErrorCode, detail?: string) => void;
 }
 

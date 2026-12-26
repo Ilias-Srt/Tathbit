@@ -3,11 +3,13 @@
 /**
  * Dedicated Web Worker for Offline Quran AI (Whisper ONNX via @huggingface/transformers).
  *
- * - Dynamic import ensures @huggingface/transformers is NEVER bundled into the main app chunk.
- * - Uses browser Cache Storage (`transformers-cache`) so the ~80–100 MB quantized model is
- *   downloaded only once and works 100% offline thereafter.
- * - Runs primary Quran-fine-tuned ONNX model (`Mustanad/whisper-base-ar-quran-onnx`, Apache-2.0,
- *   8-bit quantized conversion of `tarteel-ai/whisper-base-ar-quran`) with fallback if unreachable.
+ * Fixes applied:
+ * - Explicitly sets `env.useBrowserCache = true`, `env.useWasmCache = true`, and
+ *   `numThreads = 1` when `!self.crossOriginIsolated` so ONNX Runtime Web NEVER hangs
+ *   waiting for SharedArrayBuffer on Cloudflare Pages / standard HTTPS origins.
+ * - Passes `max_new_tokens: 96` so Mustanad/Tarteel's `generation_config.json`
+ *   (`max_length: 1024 > max_target_positions: 448`) never overflows or loops.
+ * - Reports raw transcription output, inference duration, and errors cleanly for debugging.
  */
 
 const PRIMARY_MODEL_ID = 'Mustanad/whisper-base-ar-quran-onnx';
@@ -15,7 +17,7 @@ const FALLBACK_MODEL_ID = 'ilmara99/whisper-base-ar-quran-onnx';
 
 type WorkerRequest =
   | { type: 'preload'; requestId: number }
-  | { type: 'transcribe'; requestId: number; audio: Float32Array };
+  | { type: 'transcribe'; requestId: number; audio: Float32Array; rms?: number; sampleRate?: number };
 
 type AsrPipeline = (
   audio: Float32Array,
@@ -25,7 +27,6 @@ type AsrPipeline = (
 let asrInstance: AsrPipeline | null = null;
 let loadingPromise: Promise<AsrPipeline> | null = null;
 
-// Track per-file progress so overall download percentage rises smoothly from 0..100
 const fileProgressMap = new Map<string, { loaded: number; total: number }>();
 
 function reportAggregateProgress(raw: {
@@ -73,6 +74,24 @@ async function loadPipeline(): Promise<AsrPipeline> {
 
     env.allowLocalModels = false;
     env.useBrowserCache = true;
+    // Cache downloaded ONNX Runtime WASM files in browser Cache Storage for 100% offline reuse
+    if ('useWasmCache' in env) {
+      (env as { useWasmCache?: boolean }).useWasmCache = true;
+    }
+
+    // Critical for Cloudflare Pages / standard HTTPS (non-COOP/COEP):
+    // Keep WASM single-threaded when SharedArrayBuffer is unavailable so inference never hangs!
+    const onnxWasm = (
+      env.backends as {
+        onnx?: { wasm?: { proxy?: boolean; numThreads?: number } };
+      }
+    )?.onnx?.wasm;
+    if (onnxWasm) {
+      onnxWasm.proxy = false;
+      onnxWasm.numThreads = self.crossOriginIsolated
+        ? Math.min(4, self.navigator?.hardwareConcurrency || 2)
+        : 1;
+    }
 
     const progressCallback = (data: {
       status?: string;
@@ -85,8 +104,6 @@ async function loadPipeline(): Promise<AsrPipeline> {
     };
 
     const tryLoad = async (modelId: string): Promise<AsrPipeline> => {
-      // Mustanad/whisper-base-ar-quran-onnx uses 8-bit quantized ONNX weights (`q8`),
-      // which run with best accuracy and universal support on `wasm` (avoids WebGPU q8 glitches).
       const pipe = await pipeline('automatic-speech-recognition', modelId, {
         dtype: 'q8',
         device: 'wasm',
@@ -133,21 +150,30 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   }
 
   if (msg.type === 'transcribe') {
+    const t0 = performance.now();
     try {
       const asr = await loadPipeline();
-      // Do NOT pass language/task overrides to Tarteel's monolingual Quran Whisper checkpoint
-      const out = await asr(msg.audio);
+      // Pass ONLY max_new_tokens (never language/task on monolingual Tarteel Quran Whisper!)
+      // Prevents generation_config.json max_length=1024 from exceeding max_target_positions=448.
+      const out = await asr(msg.audio, {
+        max_new_tokens: 96,
+      });
       const text = Array.isArray(out) ? out.map((x) => x.text ?? '').join(' ') : out?.text ?? '';
       self.postMessage({
         type: 'result',
         requestId: msg.requestId,
         text: text.trim(),
+        durationMs: Math.round(performance.now() - t0),
+        samples: msg.audio.length,
+        rms: msg.rms,
+        sampleRate: msg.sampleRate,
       });
     } catch (err) {
       self.postMessage({
         type: 'error',
         requestId: msg.requestId,
         message: err instanceof Error ? err.message : String(err),
+        durationMs: Math.round(performance.now() - t0),
       });
     }
   }

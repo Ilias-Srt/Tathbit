@@ -13,16 +13,20 @@ import {
 
 interface VoiceRevealSettingsBoxProps {
   engine: VoiceRevealEngineId;
+  debugEnabled: boolean;
   lang: Language;
   t: TranslationDict;
   onChangeEngine: (engine: VoiceRevealEngineId) => void;
+  onToggleDebug: (enabled: boolean) => void;
 }
 
 export function VoiceRevealSettingsBox({
   engine,
+  debugEnabled,
   lang,
   t,
   onChangeEngine,
+  onToggleDebug,
 }: VoiceRevealSettingsBoxProps) {
   const [modelCached, setModelCached] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -202,6 +206,16 @@ export function VoiceRevealSettingsBox({
           )}
         </div>
       )}
+
+      {/* Optional Raw Transcript Debug Log Toggle */}
+      <label className="toggle-chip" style={{ marginTop: '0.65rem' }}>
+        <input
+          type="checkbox"
+          checked={debugEnabled}
+          onChange={(e) => onToggleDebug(e.target.checked)}
+        />
+        <span>{t.voiceReveal.debugToggleLabel}</span>
+      </label>
     </div>
   );
 }

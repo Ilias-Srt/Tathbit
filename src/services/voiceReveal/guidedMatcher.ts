@@ -10,7 +10,8 @@ const VOICE_NORM_CFG: TolerantNormConfig = {
   normalizeAlifMaqsura: true,
 };
 
-const LOOKAHEAD_WINDOW = 4; // Compare against next 4 hidden words (offsets 0, 1, 2, 3)
+// Strict Same-Ayah Lookahead: ONLY next 1..2 hidden words INSIDE the current Ayah (offsets 0 and 1)
+const SAME_AYAH_LOOKAHEAD = 2;
 
 // Strip punctuation, Latin letters, numerals, and Quranic stop marks from ASR transcript
 const NON_ARABIC_SEP_RE = /[^\u0621-\u064A\u064B-\u065F\u0670\u0671\u06CC\u06D2\u06E5-\u06E8\s]+/g;
@@ -25,13 +26,27 @@ export interface PreparedTargetWord {
   splitVariants: Array<[string[], string[]]>;
 }
 
-export interface GuidedMatchResult {
-  /** Keys of hidden words to reveal (including auto-catchup skipped words) */
+export interface PageGuidedMatchOptions {
+  /** Index into `pageWords` of the current voice cursor (defaults to first hidden word on page) */
+  cursorIndex?: number;
+  /**
+   * When true (first utterance after starting mic before locking), if the spoken 2–3 word phrase
+   * does not match at the current cursor, scan strictly within `pageWords` for a UNIQUE match.
+   */
+  allowInitialAnchor?: boolean;
+}
+
+export interface PageGuidedMatchResult {
+  /** Keys of hidden words on the active page to reveal */
   revealedKeys: string[];
-  /** Number of hidden words consumed from the front of the hidden list */
-  consumedHiddenCount: number;
-  /** Last matched word key (for smooth auto-scroll) */
+  /** Updated cursor index in `pageWords` (points to the next hidden word on this page) */
+  nextCursorIndex: number;
+  /** Key of the word the voice cursor is now sitting on (null if page finished) */
+  nextCursorKey: string | null;
+  /** Last word key revealed during this match (for smooth auto-scroll) */
   lastRevealedKey: string | null;
+  /** True if smart initial anchoring jumped to a unique mid-page spot */
+  anchoredMidPage: boolean;
 }
 
 /**
@@ -77,8 +92,7 @@ export function normalizedSimilarity(a: string, b: string): number {
 }
 
 /**
- * Adds a hamza-elided variant (e.g. سماء -> سما, شيء -> شي, هؤلاء -> هولا)
- * which frequently occurs in Warsh recitation and Arabic ASR outputs.
+ * Adds hamza-elided and plural-alif variants common in Warsh recitation & Arabic ASR.
  */
 function addPhoneticVariants(baseList: string[]): string[] {
   const out = new Set<string>();
@@ -89,7 +103,6 @@ function addPhoneticVariants(baseList: string[]): string[] {
       const noHamza = raw.replace(/ء/g, '');
       if (noHamza) out.add(noHamza);
     }
-    // Common trailing silent alif after plural waw (e.g. امنوا <-> امنو)
     if (raw.length >= 4 && raw.endsWith('وا')) {
       out.add(raw.slice(0, -1));
     }
@@ -141,10 +154,6 @@ export function tokenizeSpokenArabic(transcript: string): string[][] {
   return result;
 }
 
-/**
- * Returns the best normalized similarity between any spoken variant and any target variant,
- * along with the effective maxLen of the best-matching pair.
- */
 function bestVariantPairScore(
   spokenForms: readonly string[],
   targetForms: readonly string[],
@@ -168,49 +177,24 @@ function bestVariantPairScore(
   return { score: bestScore, maxLen: bestMaxLen };
 }
 
-/**
- * Decides whether a spoken word matches a target word at a given lookahead offset.
- * - Direct next word (offset = 0):
- *     len <= 2 -> exact (1.0)
- *     len === 3 -> >= 0.75 (exact for 3-vs-3, allows 3-vs-4 like ملك <-> مالك)
- *     len >= 4 -> >= 0.70 (tolerates Warsh/Tajweed/ASR minor consonant differences)
- * - Lookahead jump (offset = 1..2):
- *     len <= 2 -> blocked alone (requires 2-word confirmation to avoid skipping on في/من/لا)
- *     len === 3 -> >= 0.80
- *     len >= 4 -> >= 0.74
- * - Far lookahead (offset = 3):
- *     len >= 4 and >= 0.78
- */
-function isAcceptableWordMatch(
-  score: number,
-  maxLen: number,
-  offset: number,
-): boolean {
+function isAcceptableWordMatch(score: number, maxLen: number, offset: number): boolean {
   if (offset === 0) {
     if (maxLen <= 2) return score >= 1.0;
     if (maxLen === 3) return score >= 0.75;
     return score >= 0.7;
   }
-  if (offset <= 2) {
-    if (maxLen <= 2) return false;
-    if (maxLen === 3) return score >= 0.8;
-    return score >= 0.74;
-  }
-  // offset === 3
-  return maxLen >= 4 && score >= 0.78;
+  // offset === 1 (skipping at most 1 word inside the SAME Ayah)
+  if (maxLen <= 2) return false;
+  if (maxLen === 3) return score >= 0.8;
+  return score >= 0.74;
 }
 
-/**
- * Checks if two consecutive spoken tokens match a contracted Uthmani target word
- * (e.g. spoken "يا أيها" -> target "يَـٰٓأَيُّهَا" or spoken "و ما" -> target "وَمَا").
- */
 function matchesTwoSpokenToOneTarget(
   spoken1: readonly string[],
   spoken2: readonly string[],
   target: PreparedTargetWord,
   offset: number,
 ): boolean {
-  // Check explicit Uthmani split paths (e.g. ['يا'] + ['ايها'])
   for (const [partA, partB] of target.splitVariants) {
     const a = bestVariantPairScore(spoken1, partA);
     const b = bestVariantPairScore(spoken2, partB);
@@ -219,7 +203,6 @@ function matchesTwoSpokenToOneTarget(
     }
   }
 
-  // Check direct concatenation (e.g. spoken "و" + "الذين" -> target "والذين")
   const combined: string[] = [];
   for (const s1 of spoken1) {
     for (const s2 of spoken2) {
@@ -230,16 +213,14 @@ function matchesTwoSpokenToOneTarget(
   return combScore.maxLen >= 4 && isAcceptableWordMatch(combScore.score, combScore.maxLen, offset);
 }
 
-/**
- * Checks if one spoken token matches two consecutive target words merged by ASR
- * (e.g. spoken "ألا" -> target "أَن" + "لَّا", spoken "فيما" -> target "فِي" + "مَا").
- */
 function matchesOneSpokenToTwoTargets(
   spoken: readonly string[],
   target1: PreparedTargetWord,
   target2: PreparedTargetWord,
   offset: number,
 ): boolean {
+  // Never merge across Ayah boundary
+  if (target1.verseKey !== target2.verseKey) return false;
   const combinedTargets: string[] = [];
   for (const t1 of target1.singleVariants) {
     for (const t2 of target2.singleVariants) {
@@ -251,108 +232,281 @@ function matchesOneSpokenToTwoTargets(
 }
 
 /**
- * Deterministic Guided-Alignment Matcher.
- *
- * Given an ASR transcript string and the ordered list of currently HIDDEN Mushaf words
- * starting from the user's current position, determines which words should be revealed.
- *
- * Features:
- * - Tolerant no-tashkeel Imla'i normalization (shared with Tathbit's deterministic search)
- * - 3–4 word lookahead with automatic catchup of skipped words
- * - 2-to-1 and 1-to-2 Uthmani contraction alignment (e.g., يا أيها ↔ يَـٰٓأَيُّهَا)
- * - Strict short-word protection against accidental jumps
- * - Zero error marking: unmatched speech is simply ignored gracefully
+ * Finds the next index >= `startIdx` in `pageWords` whose word is currently hidden.
  */
-export function matchSpokenAgainstHidden(
+function findNextHiddenIndex(
+  pageWords: readonly PreparedTargetWord[],
+  hiddenKeys: ReadonlySet<string>,
+  startIdx: number,
+): number {
+  for (let i = Math.max(0, startIdx); i < pageWords.length; i++) {
+    if (hiddenKeys.has(pageWords[i].key)) return i;
+  }
+  return pageWords.length;
+}
+
+/**
+ * Checks whether a 2–3 word spoken phrase uniquely matches a single hidden starting
+ * position strictly inside `pageWords` (for mid-page smart initial anchoring).
+ * Returns the unique pageWord index, or -1 if 0 or >= 2 matches exist (ambiguous).
+ */
+function findUniqueInitialPageAnchor(
+  spokenTokens: readonly string[][],
+  pageWords: readonly PreparedTargetWord[],
+  hiddenKeys: ReadonlySet<string>,
+): number {
+  if (spokenTokens.length < 2) return -1;
+  const phraseLen = Math.min(3, spokenTokens.length);
+  const phrase = spokenTokens.slice(0, phraseLen);
+
+  // Require at least one substantive word (len >= 3) in the anchor phrase
+  const hasSubstantive = phrase.some((forms) => forms.some((f) => f.length >= 3));
+  if (!hasSubstantive) return -1;
+
+  const candidateIndices: number[] = [];
+
+  for (let start = 0; start < pageWords.length; start++) {
+    if (!hiddenKeys.has(pageWords[start].key)) continue;
+
+    let pIdx = start;
+    let sIdx = 0;
+    let ok = true;
+
+    while (sIdx < phrase.length) {
+      if (pIdx >= pageWords.length || !hiddenKeys.has(pageWords[pIdx].key)) {
+        ok = false;
+        break;
+      }
+      const target = pageWords[pIdx];
+      const sForms = phrase[sIdx];
+      const nextS = sIdx + 1 < phrase.length ? phrase[sIdx + 1] : null;
+
+      if (nextS && matchesTwoSpokenToOneTarget(sForms, nextS, target, 0)) {
+        sIdx += 2;
+        pIdx += 1;
+        continue;
+      }
+
+      const { score, maxLen } = bestVariantPairScore(sForms, target.singleVariants);
+      if (score >= (maxLen <= 2 ? 1.0 : 0.8)) {
+        sIdx += 1;
+        pIdx += 1;
+        continue;
+      }
+
+      if (
+        pIdx + 1 < pageWords.length &&
+        hiddenKeys.has(pageWords[pIdx + 1].key) &&
+        matchesOneSpokenToTwoTargets(sForms, target, pageWords[pIdx + 1], 0)
+      ) {
+        sIdx += 1;
+        pIdx += 2;
+        continue;
+      }
+
+      ok = false;
+      break;
+    }
+
+    if (ok) {
+      candidateIndices.push(start);
+      if (candidateIndices.length > 1) {
+        // Ambiguous (appears >= 2 times on this page, e.g. Basmala vs Ayah 3) -> abort!
+        return -1;
+      }
+    }
+  }
+
+  return candidateIndices.length === 1 ? candidateIndices[0] : -1;
+}
+
+/**
+ * Deterministic Page-Scoped, Same-Ayah-Locked Guided-Alignment Matcher.
+ *
+ * Guarantees:
+ * 1. STRICT PAGE LIMIT: Only inspects `pageWords` (the currently displayed page/section).
+ * 2. SAME-AYAH-LOCKING: Always locks onto `currentAyah = pageWords[cursor].verseKey` and ONLY
+ *    compares against the next 1..2 hidden words INSIDE `currentAyah` (never jumps into future Ayahs).
+ * 3. AYAH TRANSITION: Only advances to the next Ayah once the last hidden word of `currentAyah`
+ *    has been revealed.
+ * 4. SMART MID-PAGE START: On the first utterance (`allowInitialAnchor = true`), if the spoken
+ *    2–3 word phrase does not match at the current cursor, checks for a UNIQUE match strictly on
+ *    the current page; if ambiguous (>= 2 matches) or absent, stays strictly at the current cursor.
+ */
+export function matchSpokenOnActivePage(
   transcript: string,
-  hiddenWords: readonly PreparedTargetWord[],
-  lookahead: number = LOOKAHEAD_WINDOW,
-): GuidedMatchResult {
-  if (!transcript || hiddenWords.length === 0) {
-    return { revealedKeys: [], consumedHiddenCount: 0, lastRevealedKey: null };
+  pageWords: readonly PreparedTargetWord[],
+  hiddenKeySet: ReadonlySet<string>,
+  options: PageGuidedMatchOptions = {},
+): PageGuidedMatchResult {
+  const initialCursor = findNextHiddenIndex(pageWords, hiddenKeySet, options.cursorIndex ?? 0);
+  if (!transcript || pageWords.length === 0 || initialCursor >= pageWords.length) {
+    return {
+      revealedKeys: [],
+      nextCursorIndex: initialCursor,
+      nextCursorKey: initialCursor < pageWords.length ? pageWords[initialCursor].key : null,
+      lastRevealedKey: null,
+      anchoredMidPage: false,
+    };
   }
 
   const spokenTokens = tokenizeSpokenArabic(transcript);
   if (spokenTokens.length === 0) {
-    return { revealedKeys: [], consumedHiddenCount: 0, lastRevealedKey: null };
+    return {
+      revealedKeys: [],
+      nextCursorIndex: initialCursor,
+      nextCursorKey: pageWords[initialCursor].key,
+      lastRevealedKey: null,
+      anchoredMidPage: false,
+    };
   }
 
-  const maxLookahead = Math.max(1, Math.min(lookahead, 5));
-  const revealedKeys: string[] = [];
-  let hiddenCursor = 0;
+  const runFromCursor = (startIdx: number) => {
+    const remainingHidden = new Set(hiddenKeySet);
+    const revealedKeys: string[] = [];
+    let cursor = findNextHiddenIndex(pageWords, remainingHidden, startIdx);
 
-  const revealUpTo = (targetIdx: number) => {
-    for (let k = hiddenCursor; k <= targetIdx && k < hiddenWords.length; k++) {
-      revealedKeys.push(hiddenWords[k].key);
-    }
-    hiddenCursor = Math.min(hiddenWords.length, targetIdx + 1);
-  };
-
-  for (let sIdx = 0; sIdx < spokenTokens.length && hiddenCursor < hiddenWords.length; sIdx++) {
-    const sForms = spokenTokens[sIdx];
-    const nextSForms = sIdx + 1 < spokenTokens.length ? spokenTokens[sIdx + 1] : null;
-    const windowEnd = Math.min(hiddenWords.length, hiddenCursor + maxLookahead);
-
-    let matched = false;
-
-    // 1. Check offsets 0 .. maxLookahead-1 in strict nearest-first priority
-    for (let hIdx = hiddenCursor; hIdx < windowEnd; hIdx++) {
-      const offset = hIdx - hiddenCursor;
-      const target = hiddenWords[hIdx];
-
-      // 1a. Check 2-spoken -> 1-target contraction first (e.g. "يا أيها" -> "يَـٰٓأَيُّهَا")
-      if (nextSForms && matchesTwoSpokenToOneTarget(sForms, nextSForms, target, offset)) {
-        revealUpTo(hIdx);
-        sIdx += 1; // Consume both spoken tokens
-        matched = true;
-        break;
+    const revealIndicesUpTo = (targetPageIdx: number) => {
+      for (let k = cursor; k <= targetPageIdx && k < pageWords.length; k++) {
+        const key = pageWords[k].key;
+        if (remainingHidden.has(key)) {
+          remainingHidden.delete(key);
+          revealedKeys.push(key);
+        }
       }
+      cursor = findNextHiddenIndex(pageWords, remainingHidden, targetPageIdx + 1);
+    };
 
-      // 1b. Standard 1-spoken -> 1-target match
-      const { score, maxLen } = bestVariantPairScore(sForms, target.singleVariants);
-      if (isAcceptableWordMatch(score, maxLen, offset)) {
-        revealUpTo(hIdx);
-        matched = true;
-        break;
-      }
+    for (let sIdx = 0; sIdx < spokenTokens.length && cursor < pageWords.length; sIdx++) {
+      const sForms = spokenTokens[sIdx];
+      const nextSForms = sIdx + 1 < spokenTokens.length ? spokenTokens[sIdx + 1] : null;
+      const currentAyah = pageWords[cursor].verseKey;
 
-      // 1c. Short-word lookahead confirmation (offset 1..2): if len <= 2 matches EXACTLY
-      //     AND the following spoken token also matches the following target word, accept both!
-      if (
-        offset >= 1 &&
-        offset <= 2 &&
-        maxLen <= 2 &&
-        score === 1.0 &&
-        nextSForms &&
-        hIdx + 1 < hiddenWords.length
-      ) {
-        const nextCheck = bestVariantPairScore(nextSForms, hiddenWords[hIdx + 1].singleVariants);
-        if (isAcceptableWordMatch(nextCheck.score, nextCheck.maxLen, 0)) {
-          revealUpTo(hIdx + 1);
-          sIdx += 1;
-          matched = true;
-          break;
+      // Collect ONLY up to SAME_AYAH_LOOKAHEAD (2) hidden words strictly INSIDE `currentAyah`
+      const ayahCandidates: number[] = [];
+      for (let p = cursor; p < pageWords.length && ayahCandidates.length < SAME_AYAH_LOOKAHEAD; p++) {
+        if (pageWords[p].verseKey !== currentAyah) break; // HARD STOP at Ayah boundary!
+        if (remainingHidden.has(pageWords[p].key)) {
+          ayahCandidates.push(p);
         }
       }
 
-      // 1d. Check 1-spoken -> 2-targets merged ASR token (e.g. "فيما" -> "فِي" + "مَا")
-      if (
-        hIdx + 1 < hiddenWords.length &&
-        matchesOneSpokenToTwoTargets(sForms, target, hiddenWords[hIdx + 1], offset)
-      ) {
-        revealUpTo(hIdx + 1);
-        matched = true;
-        break;
+      if (ayahCandidates.length === 0) {
+        cursor = findNextHiddenIndex(pageWords, remainingHidden, cursor + 1);
+        continue;
+      }
+
+      for (let cIdx = 0; cIdx < ayahCandidates.length; cIdx++) {
+        const targetIdx = ayahCandidates[cIdx];
+        const target = pageWords[targetIdx];
+        const offset = cIdx; // 0 or 1 strictly inside currentAyah
+
+        // 1. Check 2-spoken -> 1-target contraction (e.g. "يا أيها" -> "يَـٰٓأَيُّهَا")
+        if (nextSForms && matchesTwoSpokenToOneTarget(sForms, nextSForms, target, offset)) {
+          revealIndicesUpTo(targetIdx);
+          sIdx += 1;
+          break;
+        }
+
+        // 2. Standard 1-spoken -> 1-target match
+        const { score, maxLen } = bestVariantPairScore(sForms, target.singleVariants);
+        if (isAcceptableWordMatch(score, maxLen, offset)) {
+          revealIndicesUpTo(targetIdx);
+          break;
+        }
+
+        // 3. Short-word offset-1 confirmation inside the same Ayah
+        if (
+          offset === 1 &&
+          maxLen <= 2 &&
+          score === 1.0 &&
+          nextSForms &&
+          targetIdx + 1 < pageWords.length &&
+          pageWords[targetIdx + 1].verseKey === currentAyah &&
+          remainingHidden.has(pageWords[targetIdx + 1].key)
+        ) {
+          const nextCheck = bestVariantPairScore(nextSForms, pageWords[targetIdx + 1].singleVariants);
+          if (isAcceptableWordMatch(nextCheck.score, nextCheck.maxLen, 0)) {
+            revealIndicesUpTo(targetIdx + 1);
+            sIdx += 1;
+            break;
+          }
+        }
+
+        // 4. 1-spoken -> 2-targets merged inside the SAME Ayah (e.g. "فيما" -> "فِى" + "مَا")
+        if (
+          targetIdx + 1 < pageWords.length &&
+          pageWords[targetIdx + 1].verseKey === currentAyah &&
+          remainingHidden.has(pageWords[targetIdx + 1].key) &&
+          matchesOneSpokenToTwoTargets(sForms, target, pageWords[targetIdx + 1], offset)
+        ) {
+          revealIndicesUpTo(targetIdx + 1);
+          break;
+        }
       }
     }
 
-    // If unmatched, silently ignore this spoken token (may be an overlap repeat, breathing, or noise)
-    if (!matched) continue;
+    return { revealedKeys, nextCursorIndex: cursor };
+  };
+
+  // Attempt 1: Match strictly from the active cursor
+  const direct = runFromCursor(initialCursor);
+  if (direct.revealedKeys.length > 0) {
+    return {
+      revealedKeys: direct.revealedKeys,
+      nextCursorIndex: direct.nextCursorIndex,
+      nextCursorKey:
+        direct.nextCursorIndex < pageWords.length ? pageWords[direct.nextCursorIndex].key : null,
+      lastRevealedKey: direct.revealedKeys[direct.revealedKeys.length - 1],
+      anchoredMidPage: false,
+    };
+  }
+
+  // Attempt 2: Smart First-Phrase Mid-Page Anchor (ONLY before first lock & strictly within active page)
+  if (options.allowInitialAnchor) {
+    const uniqueAnchor = findUniqueInitialPageAnchor(spokenTokens, pageWords, hiddenKeySet);
+    if (uniqueAnchor !== -1 && uniqueAnchor !== initialCursor) {
+      const anchored = runFromCursor(uniqueAnchor);
+      if (anchored.revealedKeys.length > 0) {
+        return {
+          revealedKeys: anchored.revealedKeys,
+          nextCursorIndex: anchored.nextCursorIndex,
+          nextCursorKey:
+            anchored.nextCursorIndex < pageWords.length
+              ? pageWords[anchored.nextCursorIndex].key
+              : null,
+          lastRevealedKey: anchored.revealedKeys[anchored.revealedKeys.length - 1],
+          anchoredMidPage: true,
+        };
+      }
+    }
   }
 
   return {
-    revealedKeys,
-    consumedHiddenCount: hiddenCursor,
-    lastRevealedKey: revealedKeys.length > 0 ? revealedKeys[revealedKeys.length - 1] : null,
+    revealedKeys: [],
+    nextCursorIndex: initialCursor,
+    nextCursorKey: pageWords[initialCursor].key,
+    lastRevealedKey: null,
+    anchoredMidPage: false,
+  };
+}
+
+/**
+ * Convenience wrapper for backwards compatibility in tests & simple callers:
+ * treats `hiddenWords` as all hidden words on the active page.
+ */
+export function matchSpokenAgainstHidden(
+  transcript: string,
+  hiddenWords: readonly PreparedTargetWord[],
+): { revealedKeys: string[]; consumedHiddenCount: number; lastRevealedKey: string | null } {
+  const hiddenSet = new Set(hiddenWords.map((w) => w.key));
+  const res = matchSpokenOnActivePage(transcript, hiddenWords, hiddenSet, {
+    cursorIndex: 0,
+    allowInitialAnchor: false,
+  });
+  return {
+    revealedKeys: res.revealedKeys,
+    consumedHiddenCount: res.revealedKeys.length,
+    lastRevealedKey: res.lastRevealedKey,
   };
 }

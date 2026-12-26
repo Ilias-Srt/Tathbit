@@ -117,12 +117,6 @@ export const v14LocalePatches: Partial<Record<Language, LocalePatch>> = {
       welcomeDesc: 'Découvrez en 30 secondes les 8 Riwayat, le Mushaf Hifz, le Carnet et le Planificateur.',
       welcomeLater: 'Plus tard',
     },
-    updates: {
-      sectionTitle: 'Version & Mises à jour',
-      bannerText: 'Tathbit {version} est disponible — dans votre fork GitHub, cliquez sur « Sync fork → Update branch ».',
-      checkBtn: 'Vérifier les mises à jour',
-      viewReleaseBtn: 'Voir la version',
-    },
   },
   es: {
     nav: { planner: 'Planificador', mobilePlanner: 'Plan' },
@@ -207,7 +201,6 @@ export const v14LocalePatches: Partial<Record<Language, LocalePatch>> = {
       reachedPlanShortBtn: 'Plan ✓',
     },
     tour: { welcomeTitle: 'Bienvenido a Tathbit · تثبيت', welcomeLater: 'Más tarde' },
-    updates: { sectionTitle: 'Versión y actualizaciones', checkBtn: 'Buscar actualizaciones', viewReleaseBtn: 'Ver versión' },
   },
   it: {
     nav: { planner: 'Pianificatore', mobilePlanner: 'Piano' },
@@ -277,7 +270,6 @@ export const v14LocalePatches: Partial<Record<Language, LocalePatch>> = {
       reachedPlanShortBtn: 'Piano ✓',
     },
     tour: { welcomeTitle: 'Benvenuto in Tathbit · تثبيت', welcomeLater: 'Più tardi' },
-    updates: { sectionTitle: 'Versione e aggiornamenti', checkBtn: 'Controlla aggiornamenti', viewReleaseBtn: 'Vedi release' },
   },
   nl: {
     nav: { planner: 'Planner', mobilePlanner: 'Planner' },
@@ -347,7 +339,6 @@ export const v14LocalePatches: Partial<Record<Language, LocalePatch>> = {
       reachedPlanShortBtn: 'Plan ✓',
     },
     tour: { welcomeTitle: 'Welkom bij Tathbit · تثبيت', welcomeLater: 'Later' },
-    updates: { sectionTitle: 'Versie & updates', checkBtn: 'Zoek naar updates', viewReleaseBtn: 'Bekijk release' },
   },
   tr: {
     nav: { planner: 'Planlayıcı', mobilePlanner: 'Plan' },
@@ -421,7 +412,6 @@ export const v14LocalePatches: Partial<Record<Language, LocalePatch>> = {
       reachedSingleBtn: 'Ulaşıldı · {plan} (+{pages} s.)',
     },
     tour: { welcomeTitle: 'Tathbit · تثبيت’e Hoş Geldiniz', welcomeLater: 'Sonra' },
-    updates: { sectionTitle: 'Sürüm ve Güncellemeler', bannerText: 'Tathbit {version} yayınlandı — GitHub fork’unuzda «Sync fork → Update branch» tıklayın.', checkBtn: 'Güncellemeleri Denetle', viewReleaseBtn: 'Sürümü Gör' },
   },
   ru: {
     nav: { planner: 'Планировщик', mobilePlanner: 'План' },
@@ -491,7 +481,6 @@ export const v14LocalePatches: Partial<Record<Language, LocalePatch>> = {
       reachedPlanShortBtn: 'План ✓',
     },
     tour: { welcomeTitle: 'Добро пожаловать в Tathbit · تثبيت', welcomeLater: 'Позже' },
-    updates: { sectionTitle: 'Версия и обновления', checkBtn: 'Проверить обновления', viewReleaseBtn: 'Открыть релиз' },
   },
   uk: {
     nav: { planner: 'Планувальник', mobilePlanner: 'План' },
@@ -561,7 +550,6 @@ export const v14LocalePatches: Partial<Record<Language, LocalePatch>> = {
       reachedPlanShortBtn: 'План ✓',
     },
     tour: { welcomeTitle: 'Ласкаво просимо до Tathbit · تثبيت', welcomeLater: 'Пізніше' },
-    updates: { sectionTitle: 'Версія та оновлення', checkBtn: 'Перевірити оновлення', viewReleaseBtn: 'Переглянути реліз' },
   },
   bs: {
     nav: { planner: 'Planer', mobilePlanner: 'Planer' },
@@ -631,7 +619,6 @@ export const v14LocalePatches: Partial<Record<Language, LocalePatch>> = {
       reachedPlanShortBtn: 'Plan ✓',
     },
     tour: { welcomeTitle: 'Dobro došli u Tathbit · تثبيت', welcomeLater: 'Kasnije' },
-    updates: { sectionTitle: 'Verzija i ažuriranja', checkBtn: 'Provjeri ažuriranja', viewReleaseBtn: 'Pogledaj izdanje' },
   },
   id: {
     nav: { planner: 'Perencana', mobilePlanner: 'Rencana' },
@@ -701,7 +688,6 @@ export const v14LocalePatches: Partial<Record<Language, LocalePatch>> = {
       reachedPlanShortBtn: 'Rencana ✓',
     },
     tour: { welcomeTitle: 'Selamat Datang di Tathbit · تثبيت', welcomeLater: 'Nanti' },
-    updates: { sectionTitle: 'Versi & Pembaruan', checkBtn: 'Cek Pembaruan', viewReleaseBtn: 'Lihat Rilis' },
   },
   ms: {
     nav: { planner: 'Perancang', mobilePlanner: 'Rancang' },
@@ -771,7 +757,6 @@ export const v14LocalePatches: Partial<Record<Language, LocalePatch>> = {
       reachedPlanShortBtn: 'Pelan ✓',
     },
     tour: { welcomeTitle: 'Selamat Datang ke Tathbit · تثبيت', welcomeLater: 'Kemudian' },
-    updates: { sectionTitle: 'Versi & Kemas Kini', checkBtn: 'Semak Kemas Kini', viewReleaseBtn: 'Lihat Keluaran' },
   },
   zh: {
     nav: { planner: '计划', mobilePlanner: '计划' },
@@ -841,7 +826,6 @@ export const v14LocalePatches: Partial<Record<Language, LocalePatch>> = {
       reachedPlanShortBtn: '计划 ✓',
     },
     tour: { welcomeTitle: '欢迎使用 Tathbit · تثبيت', welcomeLater: '稍后' },
-    updates: { sectionTitle: '版本与更新', checkBtn: '检查更新', viewReleaseBtn: '查看版本' },
   },
   ur: {
     nav: { planner: 'پلانر', mobilePlanner: 'پلانر' },
@@ -911,7 +895,6 @@ export const v14LocalePatches: Partial<Record<Language, LocalePatch>> = {
       reachedPlanShortBtn: 'پلان ✓',
     },
     tour: { welcomeTitle: 'تثبيت · Tathbit میں خوش آمدید', welcomeLater: 'بعد میں' },
-    updates: { sectionTitle: 'ورژن اور اپ ڈیٹس', checkBtn: 'اپ ڈیٹ چیک کریں', viewReleaseBtn: 'ریلیز دیکھیں' },
   },
   bn: {
     nav: { planner: 'প্ল্যানার', mobilePlanner: 'প্ল্যান' },
@@ -981,7 +964,6 @@ export const v14LocalePatches: Partial<Record<Language, LocalePatch>> = {
       reachedPlanShortBtn: 'প্ল্যান ✓',
     },
     tour: { welcomeTitle: 'Tathbit · تثبيت-এ স্বাগতম', welcomeLater: 'পরে' },
-    updates: { sectionTitle: 'ভার্সন ও আপডেট', checkBtn: 'আপডেট খুঁজুন', viewReleaseBtn: 'রিলিজ দেখুন' },
   },
   fa: {
     nav: { planner: 'برنامه‌ریز', mobilePlanner: 'برنامه' },
@@ -1051,6 +1033,5 @@ export const v14LocalePatches: Partial<Record<Language, LocalePatch>> = {
       reachedPlanShortBtn: 'برنامه ✓',
     },
     tour: { welcomeTitle: 'به تثبيت · Tathbit خوش آمدید', welcomeLater: 'بعداً' },
-    updates: { sectionTitle: 'نسخه و به‌روزرسانی‌ها', checkBtn: 'بررسی به‌روزرسانی', viewReleaseBtn: 'مشاهده نسخه' },
   },
 };

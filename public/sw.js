@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tathbit-v13';
+const CACHE_NAME = 'tathbit-v14';
 const PRESERVED_CACHES = new Set([CACHE_NAME, 'tathbit-mushaf-assets-v1', 'transformers-cache']);
 
 function scopeUrl(rel) {
@@ -16,6 +16,12 @@ function getCoreAssets() {
     scopeUrl('./icons/icon-512.png'),
   ];
 }
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -48,13 +54,17 @@ self.addEventListener('fetch', (event) => {
   if (!url.pathname.startsWith(scopePath)) return;
   const relPath = url.pathname.slice(scopePath.length);
 
-  // Always network-first (bypassing HTTP cache) for PWA manifest & Riwayat manifest so updates & theme_color apply immediately
-  if (relPath === 'data/riwayat/manifest.json' || relPath === 'manifest.json') {
+  // Always network-first (bypassing HTTP cache) for version.json, PWA manifest & Riwayat manifest
+  if (
+    relPath === 'version.json' ||
+    relPath === 'data/riwayat/manifest.json' ||
+    relPath === 'manifest.json'
+  ) {
     const manifestKey = scopeUrl(`./${relPath}`);
     event.respondWith(
       fetch(request, { cache: 'no-store' })
         .then((response) => {
-          if (response.ok) {
+          if (response.ok && relPath !== 'version.json') {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(manifestKey, copy));
           }

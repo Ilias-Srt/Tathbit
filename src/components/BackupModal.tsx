@@ -1,24 +1,38 @@
 import { useRef, useState } from 'react';
-import { Download, ExternalLink, HelpCircle, RefreshCw, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import {
+  Download,
+  ExternalLink,
+  FileText,
+  Heart,
+  HelpCircle,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import type {
   BackupImportMode,
-  GistSyncConfig,
   Language,
   NavigationUnit,
-  TathbitSyncPayload,
   VoiceRevealEngineId,
 } from '../types/quran';
 import type { TranslationDict } from '../i18n/en';
 import { formatNumber, formatTemplate } from '../i18n';
-import { GitHubGistSyncPanel } from './GitHubGistSyncPanel';
+import { CloudSyncPanel } from './CloudSyncPanel';
 import { VoiceRevealSettingsBox } from './mushaf/VoiceRevealSettingsBox';
-import { APP_VERSION, type UpdateCheckResult } from '../utils/updateChecker';
+import { APP_VERSION, applyAppUpdate, type UpdateCheckResult } from '../utils/updateChecker';
+import type { CloudUserProfile } from '../sync/supabaseSync';
+import { SUPPORT_PAYPAL_URL } from '../config/legal';
 
 interface BackupModalProps {
   counts: { categories: number; subgroups: number; entries: number };
   preferredFilterUnits: NavigationUnit[];
   voiceRevealEngine: VoiceRevealEngineId;
-  gistConfig: GistSyncConfig | null;
+  voiceRevealDebug: boolean;
+  cloudUser: CloudUserProfile | null;
+  lastSyncedAt?: number;
   syncBusy: boolean;
   pendingOfflinePush: boolean;
   updateInfo: UpdateCheckResult | null;
@@ -27,10 +41,12 @@ interface BackupModalProps {
   t: TranslationDict;
   onChangePreferredFilterUnits: (units: NavigationUnit[]) => void;
   onChangeVoiceRevealEngine: (engine: VoiceRevealEngineId) => void;
-  onConnectGistToken: (token: string) => Promise<void>;
-  onSyncGistNow: () => Promise<void>;
-  onDisconnectGist: () => void;
-  onRestoreGistRevision: (payload: TathbitSyncPayload, sha: string) => Promise<void>;
+  onToggleVoiceRevealDebug: (enabled: boolean) => void;
+  onSignInWithGoogle: () => Promise<void>;
+  onSyncCloudNow: () => Promise<void>;
+  onSignOutCloud: () => Promise<void>;
+  onDeleteCloudAccount: () => Promise<void>;
+  onOpenLegal: (tab: 'imprint' | 'privacy') => void;
   onExportJson: () => void;
   onImportJson: (
     file: File,
@@ -50,7 +66,9 @@ export function BackupModal({
   counts,
   preferredFilterUnits,
   voiceRevealEngine,
-  gistConfig,
+  voiceRevealDebug,
+  cloudUser,
+  lastSyncedAt,
   syncBusy,
   pendingOfflinePush,
   updateInfo,
@@ -59,10 +77,12 @@ export function BackupModal({
   t,
   onChangePreferredFilterUnits,
   onChangeVoiceRevealEngine,
-  onConnectGistToken,
-  onSyncGistNow,
-  onDisconnectGist,
-  onRestoreGistRevision,
+  onToggleVoiceRevealDebug,
+  onSignInWithGoogle,
+  onSyncCloudNow,
+  onSignOutCloud,
+  onDeleteCloudAccount,
+  onOpenLegal,
   onExportJson,
   onImportJson,
   onResetNotebook,
@@ -176,22 +196,25 @@ export function BackupModal({
           {/* Voice Reveal Speech Recognition Engine Selection (Online vs Offline Quran AI) */}
           <VoiceRevealSettingsBox
             engine={voiceRevealEngine}
+            debugEnabled={voiceRevealDebug}
             lang={lang}
             t={t}
             onChangeEngine={onChangeVoiceRevealEngine}
+            onToggleDebug={onToggleVoiceRevealDebug}
           />
 
-          {/* 100% Client-Side GitHub Gist Sync + QR Pairing + Version History */}
-          <GitHubGistSyncPanel
-            config={gistConfig}
+          {/* Optional Cloud Sync via Supabase (Google Sign-In) */}
+          <CloudSyncPanel
+            cloudUser={cloudUser}
+            lastSyncedAt={lastSyncedAt}
             syncBusy={syncBusy}
             pendingOfflinePush={pendingOfflinePush}
             lang={lang}
             t={t}
-            onConnectToken={onConnectGistToken}
-            onSyncNow={onSyncGistNow}
-            onDisconnect={onDisconnectGist}
-            onRestoreRevision={onRestoreGistRevision}
+            onSignInWithGoogle={onSignInWithGoogle}
+            onSyncNow={onSyncCloudNow}
+            onSignOut={onSignOutCloud}
+            onDeleteCloudAccount={onDeleteCloudAccount}
           />
 
           {/* Manual JSON Export */}
@@ -306,16 +329,55 @@ export function BackupModal({
                 <span>{t.updates.checkBtn}</span>
               </button>
               {updateInfo?.hasUpdate && (
-                <a
-                  href={updateInfo.releaseUrl}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
                   className="icon-btn primary"
+                  onClick={() => void applyAppUpdate()}
                 >
-                  <ExternalLink size={14} />
-                  <span>{t.updates.viewReleaseBtn}</span>
-                </a>
+                  <RefreshCw size={14} />
+                  <span>{t.updates.reloadBtn}</span>
+                </button>
               )}
+            </div>
+          </div>
+
+          {/* Voluntary Support & Legal (Imprint & Privacy Policy) */}
+          <div className="backup-box">
+            <h3 style={{ margin: 0 }}>{t.support.settingsTitle}</h3>
+            <p style={{ marginTop: '0.35rem' }}>{t.support.settingsDesc}</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+              <a
+                href={SUPPORT_PAYPAL_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="icon-btn"
+              >
+                <Heart size={14} style={{ color: 'var(--accent)' }} />
+                <span>{t.support.paypalBtn}</span>
+                <ExternalLink size={12} />
+              </a>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenLegal('imprint');
+                }}
+              >
+                <FileText size={14} />
+                <span>{t.legal.imprintBtn}</span>
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenLegal('privacy');
+                }}
+              >
+                <ShieldCheck size={14} />
+                <span>{t.legal.privacyBtn}</span>
+              </button>
             </div>
           </div>
 

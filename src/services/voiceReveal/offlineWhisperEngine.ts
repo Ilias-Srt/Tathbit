@@ -5,10 +5,10 @@ import type {
 } from './types';
 
 const TARGET_SAMPLE_RATE = 16000;
-const WINDOW_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 2.0); // 2.0s audio window
-const STEP_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 1.35); // 1.35s hop (0.65s overlap)
-const VAD_RMS_THRESHOLD = 0.012; // Silence gate to skip idle CPU work
-const TAIL_SILENCE_MS = 900; // Flush remaining speech briefly after pausing
+const WINDOW_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 2.8); // 2.8s window preserves Quranic Madd vowels
+const STEP_SAMPLES = Math.round(TARGET_SAMPLE_RATE * 1.2); // 1.2s hop (1.6s overlap)
+const VAD_RMS_THRESHOLD = 0.006; // Sensitive enough for quiet recitation, still skips pure silence
+const TAIL_SILENCE_MS = 850; // Flush shortly after pausing
 const MODEL_CACHE_FLAG_KEY = 'tathbit_voice_whisper_ready_v1';
 
 interface WorkerMessage {
@@ -21,6 +21,10 @@ interface WorkerMessage {
   status?: string;
   text?: string;
   message?: string;
+  durationMs?: number;
+  samples?: number;
+  rms?: number;
+  sampleRate?: number;
 }
 
 let sharedWorker: Worker | null = null;
@@ -70,10 +74,6 @@ export async function isOfflineModelCached(): Promise<boolean> {
   }
 }
 
-/**
- * Pre-downloads and compiles the Offline Quran AI ONNX model inside the Web Worker,
- * reporting progress from 0..100%. Cached persistently in `transformers-cache`.
- */
 export function preloadOfflineModel(
   onProgress?: (progress: VoiceRevealModelProgress) => void,
 ): Promise<void> {
@@ -127,9 +127,6 @@ export function preloadOfflineModel(
   });
 }
 
-/**
- * Deletes the cached Offline Quran AI model from browser Cache Storage to free disk space.
- */
 export async function clearOfflineModelCache(): Promise<void> {
   sharedModelReady = false;
   if (sharedWorker) {
@@ -161,20 +158,57 @@ export async function clearOfflineModelCache(): Promise<void> {
 }
 
 /**
- * Linearly resamples mono Float32 PCM from `srcRate` down to 16 kHz for Whisper.
+ * Anti-aliased windowed-averaging downsampler to exact 16 kHz mono Float32Array.
+ * Unlike naive single-point linear sampling, averaging across each decimation bin acts as a
+ * low-pass anti-aliasing filter so 48kHz/44.1kHz -> 16kHz preserves speech formants cleanly.
  */
-function downsampleTo16k(input: Float32Array, srcRate: number): Float32Array {
+export function downsampleTo16kAntiAliased(input: Float32Array, srcRate: number): Float32Array {
   if (srcRate === TARGET_SAMPLE_RATE) return input.slice();
+  if (srcRate < TARGET_SAMPLE_RATE) {
+    // Upsample linearly if device sample rate is ever below 16kHz
+    const ratio = srcRate / TARGET_SAMPLE_RATE;
+    const outLen = Math.max(1, Math.round(input.length / ratio));
+    const out = new Float32Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const pos = i * ratio;
+      const idx = Math.floor(pos);
+      const frac = pos - idx;
+      const s0 = input[idx] ?? 0;
+      const s1 = input[Math.min(input.length - 1, idx + 1)] ?? s0;
+      out[i] = s0 + (s1 - s0) * frac;
+    }
+    return out;
+  }
+
   const ratio = srcRate / TARGET_SAMPLE_RATE;
   const outLen = Math.max(1, Math.floor(input.length / ratio));
   const out = new Float32Array(outLen);
   for (let i = 0; i < outLen; i++) {
-    const pos = i * ratio;
-    const idx = Math.floor(pos);
-    const frac = pos - idx;
-    const s0 = input[idx] ?? 0;
-    const s1 = input[Math.min(input.length - 1, idx + 1)] ?? s0;
-    out[i] = s0 + (s1 - s0) * frac;
+    const start = Math.floor(i * ratio);
+    const end = Math.min(input.length, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+    let sum = 0;
+    for (let j = start; j < end; j++) sum += input[j];
+    out[i] = sum / (end - start);
+  }
+  return out;
+}
+
+/**
+ * Gently normalizes quiet microphone PCM windows so Whisper's Mel filterbank
+ * always receives clear speech levels without clipping loud voices.
+ */
+function normalizeQuietAudio(samples: Float32Array): Float32Array {
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const a = Math.abs(samples[i]);
+    if (a > peak) peak = a;
+  }
+  if (peak < 0.004 || peak >= 0.28) return samples;
+  const gain = Math.min(8, 0.55 / peak);
+  const out = new Float32Array(samples.length);
+  for (let i = 0; i < samples.length; i++) {
+    const v = samples[i] * gain;
+    out[i] = v > 1 ? 1 : v < -1 ? -1 : v;
   }
   return out;
 }
@@ -189,12 +223,41 @@ function computeRms(samples: Float32Array): number {
   return Math.sqrt(sum / samples.length);
 }
 
+const WORKLET_PROCESSOR_CODE = `
+class TathbitPcmCaptureProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this._buf = new Float32Array(2048);
+    this._offset = 0;
+  }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (!ch) return true;
+    let i = 0;
+    while (i < ch.length) {
+      const space = this._buf.length - this._offset;
+      const take = Math.min(space, ch.length - i);
+      this._buf.set(ch.subarray(i, i + take), this._offset);
+      this._offset += take;
+      i += take;
+      if (this._offset >= this._buf.length) {
+        const copy = this._buf.slice();
+        this.port.postMessage(copy, [copy.buffer]);
+        this._offset = 0;
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('tathbit-pcm-capture', TathbitPcmCaptureProcessor);
+`;
+
 /**
  * 100% Local & Offline Quran AI Engine (Quantized Whisper ONNX in Web Worker).
- * - Captures microphone PCM audio, downsamples to 16 kHz mono
- * - Uses RMS Voice Activity Detection (VAD) so silence never wastes CPU
- * - Emits overlapping 2.0s windows (0.65s overlap) to the Web Worker without blocking UI
- * - Guarantees immediate microphone track release when `stop()` is called
+ * - Requests native 16 kHz AudioContext when supported (with anti-aliased fallback resampler)
+ * - Captures microphone audio via AudioWorkletNode (with ScriptProcessorNode fallback)
+ * - Applies RMS VAD + gentle gain normalization + 2.8s overlapping windows
+ * - Surfaces raw transcription & errors via `onDebug` and never silently drops worker errors
  */
 export class OfflineWhisperEngine implements VoiceRevealEngineAdapter {
   readonly id = 'offline-whisper' as const;
@@ -204,22 +267,27 @@ export class OfflineWhisperEngine implements VoiceRevealEngineAdapter {
   private stream: MediaStream | null = null;
   private audioCtx: AudioContext | null = null;
   private sourceNode: MediaStreamAudioSourceNode | null = null;
+  private workletNode: AudioWorkletNode | null = null;
   private processorNode: ScriptProcessorNode | null = null;
   private silentGain: GainNode | null = null;
+  private workletBlobUrl: string | null = null;
   private workerMsgHandler: ((ev: MessageEvent<WorkerMessage>) => void) | null = null;
 
   private pcmRing: Float32Array = new Float32Array(0);
   private samplesSinceEmit = 0;
   private lastSpeechAt = 0;
+  private peakRmsSinceEmit = 0;
   private hadSpeechSinceEmit = false;
   private workerBusy = false;
-  private pendingWindow: Float32Array | null = null;
+  private pendingWindow: { audio: Float32Array; rms: number } | null = null;
   private silenceTimer: number | null = null;
+  private consecutiveWorkerErrors = 0;
 
   async start(callbacks: VoiceRevealEngineCallbacks): Promise<void> {
     this.stop();
     this.callbacks = callbacks;
     this.active = true;
+    this.consecutiveWorkerErrors = 0;
 
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       this.active = false;
@@ -270,7 +338,6 @@ export class OfflineWhisperEngine implements VoiceRevealEngineAdapter {
       return;
     }
 
-    // User may have stopped while permission prompt was open
     if (!this.active) {
       for (const track of stream.getTracks()) track.stop();
       return;
@@ -278,32 +345,39 @@ export class OfflineWhisperEngine implements VoiceRevealEngineAdapter {
 
     this.stream = stream;
 
-    // 3. Wire up Web Audio 16kHz downsampler + VAD ring buffer
+    // 3. Create AudioContext preferring native 16 kHz, falling back cleanly if browser rejects rate
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AudioCtx();
+
+    let ctx: AudioContext;
+    let source: MediaStreamAudioSourceNode;
+    try {
+      ctx = new AudioCtx({ sampleRate: TARGET_SAMPLE_RATE });
+      source = ctx.createMediaStreamSource(stream);
+    } catch {
+      ctx = new AudioCtx();
+      source = ctx.createMediaStreamSource(stream);
+    }
+
     if (ctx.state === 'suspended') {
       await ctx.resume().catch(() => {});
     }
     this.audioCtx = ctx;
+    this.sourceNode = source;
 
-    const source = ctx.createMediaStreamSource(stream);
-    const processor = ctx.createScriptProcessor(4096, 1, 1);
     const silentGain = ctx.createGain();
     silentGain.gain.value = 0;
-
-    this.sourceNode = source;
-    this.processorNode = processor;
     this.silentGain = silentGain;
 
     this.pcmRing = new Float32Array(0);
     this.samplesSinceEmit = 0;
+    this.peakRmsSinceEmit = 0;
     this.hadSpeechSinceEmit = false;
     this.workerBusy = false;
     this.pendingWindow = null;
 
-    // Attach worker result listener
+    // Attach worker result & error listener
     const worker = getOrCreateWorker();
     const onWorkerMsg = (ev: MessageEvent<WorkerMessage>) => {
       if (!this.active) return;
@@ -311,9 +385,20 @@ export class OfflineWhisperEngine implements VoiceRevealEngineAdapter {
       if (!msg) return;
       if (msg.type === 'result') {
         this.workerBusy = false;
-        if (msg.text) {
+        this.consecutiveWorkerErrors = 0;
+        const rawText = msg.text?.trim() ?? '';
+        this.callbacks?.onDebug?.({
+          rawText,
+          engine: 'offline-whisper',
+          timestamp: Date.now(),
+          durationMs: msg.durationMs,
+          sampleRate: msg.sampleRate,
+          samples: msg.samples,
+          rms: msg.rms,
+        });
+        if (rawText) {
           this.callbacks?.onTranscript({
-            text: msg.text,
+            text: rawText,
             isFinal: true,
             timestamp: Date.now(),
           });
@@ -321,33 +406,46 @@ export class OfflineWhisperEngine implements VoiceRevealEngineAdapter {
         if (this.pendingWindow) {
           const nextWin = this.pendingWindow;
           this.pendingWindow = null;
-          this.dispatchWindow(nextWin);
+          this.dispatchWindow(nextWin.audio, nextWin.rms, ctx.sampleRate);
         } else {
           this.callbacks?.onStatus('listening');
         }
       } else if (msg.type === 'error') {
         this.workerBusy = false;
-        this.callbacks?.onStatus('listening');
+        this.consecutiveWorkerErrors += 1;
+        this.callbacks?.onDebug?.({
+          rawText: '',
+          engine: 'offline-whisper',
+          timestamp: Date.now(),
+          durationMs: msg.durationMs,
+          error: msg.message || 'Worker transcription error',
+        });
+        if (this.consecutiveWorkerErrors >= 3) {
+          const detail = msg.message || 'Offline Whisper inference error';
+          this.stop();
+          callbacks.onStatus('error');
+          callbacks.onError('model-load-failed', detail);
+        } else {
+          this.callbacks?.onStatus('listening');
+        }
       }
     };
     this.workerMsgHandler = onWorkerMsg;
     worker.addEventListener('message', onWorkerMsg);
 
-    processor.onaudioprocess = (ev) => {
+    const handlePcmFrame = (rawFrame: Float32Array) => {
       if (!this.active) return;
-      const input = ev.inputBuffer.getChannelData(0);
-      const rms = computeRms(input);
-      // Scale RMS into comfortable visual 0..1 level
-      const normLevel = Math.min(1, rms * 8);
+      const rms = computeRms(rawFrame);
+      const normLevel = Math.min(1, rms * 10);
       this.callbacks?.onLevel(normLevel);
 
-      const resampled = downsampleTo16k(input, ctx.sampleRate);
+      const resampled = downsampleTo16kAntiAliased(rawFrame, ctx.sampleRate);
       if (rms >= VAD_RMS_THRESHOLD) {
         this.lastSpeechAt = Date.now();
         this.hadSpeechSinceEmit = true;
+        if (rms > this.peakRmsSinceEmit) this.peakRmsSinceEmit = rms;
       }
 
-      // Append to rolling ring buffer capped at WINDOW_SAMPLES
       const combinedLen = this.pcmRing.length + resampled.length;
       const nextRing = new Float32Array(Math.min(WINDOW_SAMPLES, combinedLen));
       if (combinedLen <= WINDOW_SAMPLES) {
@@ -366,57 +464,92 @@ export class OfflineWhisperEngine implements VoiceRevealEngineAdapter {
       this.pcmRing = nextRing;
       this.samplesSinceEmit += resampled.length;
 
-      // Emit overlapping window once enough new audio arrived AND speech was active
       if (
         this.samplesSinceEmit >= STEP_SAMPLES &&
         this.pcmRing.length >= Math.round(TARGET_SAMPLE_RATE * 0.9) &&
         this.hadSpeechSinceEmit
       ) {
-        const snapshot = this.pcmRing.slice();
+        const snapshot = normalizeQuietAudio(this.pcmRing.slice());
+        const peakRms = this.peakRmsSinceEmit;
         this.samplesSinceEmit = 0;
+        this.peakRmsSinceEmit = 0;
         this.hadSpeechSinceEmit = false;
-        this.queueOrDispatchWindow(snapshot);
+        this.queueOrDispatchWindow(snapshot, peakRms, ctx.sampleRate);
       }
     };
 
-    source.connect(processor);
-    processor.connect(silentGain);
-    silentGain.connect(ctx.destination);
+    // Prefer modern AudioWorkletNode; cleanly fall back to ScriptProcessorNode if unavailable
+    let workletWired = false;
+    if (typeof AudioWorkletNode !== 'undefined' && ctx.audioWorklet) {
+      try {
+        const blob = new Blob([WORKLET_PROCESSOR_CODE], { type: 'application/javascript' });
+        const url = URL.createObjectURL(blob);
+        this.workletBlobUrl = url;
+        await ctx.audioWorklet.addModule(url);
+        if (!this.active) return;
+        const worklet = new AudioWorkletNode(ctx, 'tathbit-pcm-capture');
+        worklet.port.onmessage = (ev: MessageEvent<Float32Array>) => {
+          if (ev.data instanceof Float32Array) handlePcmFrame(ev.data);
+        };
+        source.connect(worklet);
+        worklet.connect(silentGain);
+        silentGain.connect(ctx.destination);
+        this.workletNode = worklet;
+        workletWired = true;
+      } catch {
+        workletWired = false;
+      }
+    }
 
-    // Tail flush: if user finishes a short phrase and pauses for ~0.9s, flush immediately
+    if (!workletWired && this.active) {
+      const processor = ctx.createScriptProcessor(4096, 1, 1);
+      processor.onaudioprocess = (ev) => {
+        handlePcmFrame(ev.inputBuffer.getChannelData(0));
+      };
+      source.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(ctx.destination);
+      this.processorNode = processor;
+    }
+
+    // Tail flush when reciter pauses after speaking
     this.silenceTimer = window.setInterval(() => {
       if (!this.active || !this.hadSpeechSinceEmit) return;
       if (
         Date.now() - this.lastSpeechAt >= TAIL_SILENCE_MS &&
         this.pcmRing.length >= Math.round(TARGET_SAMPLE_RATE * 0.5)
       ) {
-        const snapshot = this.pcmRing.slice();
+        const snapshot = normalizeQuietAudio(this.pcmRing.slice());
+        const peakRms = this.peakRmsSinceEmit;
         this.samplesSinceEmit = 0;
+        this.peakRmsSinceEmit = 0;
         this.hadSpeechSinceEmit = false;
-        this.queueOrDispatchWindow(snapshot);
+        this.queueOrDispatchWindow(snapshot, peakRms, ctx.sampleRate);
       }
-    }, 350);
+    }, 300);
 
     callbacks.onStatus('listening');
   }
 
-  private queueOrDispatchWindow(audio: Float32Array) {
+  private queueOrDispatchWindow(audio: Float32Array, rms: number, sampleRate: number) {
     if (!this.active) return;
     if (this.workerBusy) {
-      // Keep only the freshest audio window so slow devices never build latency backlog
-      this.pendingWindow = audio;
+      this.pendingWindow = { audio, rms };
       return;
     }
-    this.dispatchWindow(audio);
+    this.dispatchWindow(audio, rms, sampleRate);
   }
 
-  private dispatchWindow(audio: Float32Array) {
+  private dispatchWindow(audio: Float32Array, rms: number, sampleRate: number) {
     if (!this.active) return;
     const worker = getOrCreateWorker();
     this.workerBusy = true;
     this.callbacks?.onStatus('processing');
     const requestId = ++reqCounter;
-    worker.postMessage({ type: 'transcribe', requestId, audio }, [audio.buffer]);
+    worker.postMessage(
+      { type: 'transcribe', requestId, audio, rms: Number(rms.toFixed(4)), sampleRate },
+      [audio.buffer],
+    );
   }
 
   stop(): void {
@@ -434,6 +567,21 @@ export class OfflineWhisperEngine implements VoiceRevealEngineAdapter {
       sharedWorker.removeEventListener('message', this.workerMsgHandler);
     }
     this.workerMsgHandler = null;
+
+    if (this.workletNode) {
+      this.workletNode.port.onmessage = null;
+      try {
+        this.workletNode.disconnect();
+      } catch {
+        // ignore
+      }
+      this.workletNode = null;
+    }
+
+    if (this.workletBlobUrl) {
+      URL.revokeObjectURL(this.workletBlobUrl);
+      this.workletBlobUrl = null;
+    }
 
     if (this.processorNode) {
       this.processorNode.onaudioprocess = null;
