@@ -793,11 +793,42 @@ const sanitized = sanitizeEditedTrack({ ...reachedFwd, startPage: 1, endPage: 20
 assert.equal(sanitized.currentOffsetPages, 20, 'sanitizeEditedTrack must clamp offset to new totalPages');
 
 // Update checker semver comparison
-assert.ok(compareSemver('v1.5.0', '1.4.0') > 0);
+assert.ok(compareSemver('v1.5.1', '1.5.0') > 0);
 assert.ok(compareSemver('2.0.0', '1.9.9') > 0);
-assert.equal(compareSemver('v1.5.0', '1.5.0'), 0);
-assert.ok(compareSemver('1.4.0', '1.5.0') < 0);
+assert.equal(compareSemver('v1.5.1', '1.5.1'), 0);
+assert.ok(compareSemver('1.5.0', '1.5.1') < 0);
 
-console.log('  ✓ Smart Planner (bi-directional pace, 4 recovery strategies, Catch-Up sync, Browse Reached-in-Plan, edge cases & semver) verified');
+// 17d. Same-day Adjustment Options (all 4 strategies available TODAY when user can't finish today's portion!)
+const day1Khatmah = {
+  id: 'day1-khatmah',
+  title: '30-Day Khatmah',
+  kind: 'tilawah',
+  color: '#059669',
+  startPage: 1,
+  endPage: 604,
+  direction: 'forward',
+  startDateKey: '2026-03-01',
+  targetDateKey: '2026-03-30',
+  activeWeekdays: [0, 1, 2, 3, 4, 5, 6],
+  dailyTargetPages: 20.1,
+  currentOffsetPages: 0,
+  backlog: [],
+  logs: [],
+  createdAt: 1000,
+  updatedAt: 1000,
+};
+const sameDayStrats = buildRecoveryStrategies(day1Khatmah, '2026-03-01', { includeTodayRemainder: true });
+assert.equal(sameDayStrats.length, 4, 'All 4 strategies must be offered same-day via Adjust Today');
+const sameDaySpread = sameDayStrats.find((s) => s.id === 'spread_gently');
+assert.ok(sameDaySpread && sameDaySpread.newDailyPages >= 20.8 && sameDaySpread.newDailyPages <= 21, 'Must spread across ALL 29 remaining days (604/29 ≈ 20.8)');
+const appliedSameDaySpread = applyRecoveryStrategy(day1Khatmah, 'spread_gently', '2026-03-01', 9000, { includeTodayRemainder: true });
+assert.equal(analyzeTrackProgress(appliedSameDaySpread, '2026-03-01').todayRemainingPages, 0, 'After spreading today across remaining days, today must be calmly cleared');
+assert.equal(analyzeTrackProgress(appliedSameDaySpread, '2026-03-02').todayRemainingPages, appliedSameDaySpread.dailyTargetPages, 'Tomorrow starts smoothly with the new spread daily target');
+
+const appliedSameDayPark = applyRecoveryStrategy(day1Khatmah, 'stay_on_track_backlog', '2026-03-01', 9100, { includeTodayRemainder: true });
+assert.equal(analyzeTrackProgress(appliedSameDayPark, '2026-03-01').todayRemainingPages, 0, 'After parking today remainder into Catch-Up, today must show completed');
+assert.equal(appliedSameDayPark.backlog.length, 1);
+
+console.log('  ✓ Smart Planner (bi-directional pace, same-day & behind recovery, Catch-Up sync, Browse Reached-in-Plan, edge cases & semver) verified');
 
 console.log('\nALL TATHBIT TESTS PASSED SUCCESSFULLY!');

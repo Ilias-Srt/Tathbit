@@ -275,10 +275,13 @@ export function analyzeTrackProgress(
   const isComplete = offset >= totalPages && backlogPages === 0;
 
   const weekdays = normalizeWeekdays(track.activeWeekdays);
-  const isActiveToday = weekdays.includes(parseDateKey(todayKey).getDay());
+  const beforeStartDate = compareDateKeys(todayKey, track.startDateKey) < 0;
+  const isActiveToday = !beforeStartDate && weekdays.includes(parseDateKey(todayKey).getDay());
 
   // Scheduled active days strictly BEFORE today determine how far along the user "should" be starting today
-  const elapsedActiveDays = countActiveDaysBetween(track.startDateKey, todayKey, weekdays, false);
+  const elapsedActiveDays = beforeStartDate
+    ? 0
+    : countActiveDaysBetween(track.startDateKey, todayKey, weekdays, false);
   const expectedOffsetBeforeToday = Math.min(
     totalPages,
     Number((elapsedActiveDays * track.dailyTargetPages).toFixed(1)),
@@ -310,8 +313,18 @@ export function analyzeTrackProgress(
       .toFixed(1),
   );
   const pagesLeftOnCursor = Math.max(0, totalPages - offset);
+  const scheduledEndOfToday = Math.min(
+    totalPages,
+    Number((expectedOffsetBeforeToday + (isActiveToday ? track.dailyTargetPages : 0)).toFixed(1)),
+  );
+  const remainingToReachTodayGoal = Math.max(0, Number((scheduledEndOfToday - offset).toFixed(1)));
   const todayTarget = isActiveToday ? Math.min(track.dailyTargetPages, pagesLeftOnCursor + todayLoggedPages) : 0;
-  const todayRemainingPages = Math.max(0, Number((todayTarget - todayLoggedPages).toFixed(1)));
+  const todayRemainingPages = isActiveToday
+    ? Math.min(
+        Math.max(0, Number((todayTarget - todayLoggedPages).toFixed(1))),
+        remainingToReachTodayGoal,
+      )
+    : 0;
 
   const todaySpan = offsetRangeToPages(
     track.startPage,
@@ -376,45 +389,66 @@ export interface RecoveryStrategyOption {
 }
 
 /**
- * Generates 4 smart, humane behind-schedule recovery strategies with exact numbers
- * calculated from the user's real progress, remaining days, and daily pace.
+ * Generates up to 4 smart, humane recovery/adjustment strategies with exact numbers
+ * calculated from the user's real progress, remaining Khatmah days, and daily pace.
+ *
+ * Works in TWO situations:
+ *  - Default (`includeTodayRemainder = false`): triggered automatically when behind schedule from past days.
+ *  - Same-day (`includeTodayRemainder = true`): triggered when the user taps "Adjust Today" because they
+ *    won't finish today's remaining pages — spreads across ALL remaining active days starting tomorrow!
  */
 export function buildRecoveryStrategies(
   track: PlannerTrack,
   todayKey: string = toLocalDateKey(),
+  options?: { includeTodayRemainder?: boolean },
 ): RecoveryStrategyOption[] {
   const analysis = analyzeTrackProgress(track, todayKey);
-  if (analysis.behindPages < 0.5) return [];
+  if (analysis.isComplete) return [];
 
+  const isBehind = analysis.behindPages >= 0.5;
+  const isSameDayAdjust = !isBehind && Boolean(options?.includeTodayRemainder) && analysis.todayRemainingPages >= 0.5;
+  if (!isBehind && !isSameDayAdjust) return [];
+
+  const shortfallPages = isBehind ? analysis.behindPages : analysis.todayRemainingPages;
   const weekdays = normalizeWeekdays(track.activeWeekdays);
+  const tomorrowKey = addDaysToDateKey(todayKey, 1);
+  const anchorStartDay = isSameDayAdjust ? tomorrowKey : todayKey;
+
   const remainingFromCursor = Math.max(0.5, analysis.totalPages - track.currentOffsetPages);
-  const spreadDays = Math.max(1, analysis.remainingActiveDays);
+  // Spread across ALL remaining active days of the entire Khatmah up to targetDateKey!
+  const spreadDays = Math.max(
+    1,
+    countActiveDaysBetween(anchorStartDay, track.targetDateKey, weekdays, true),
+  );
   const spreadDaily = roundPace(remainingFromCursor / spreadDays);
   const spreadExtra = Math.max(0, Number((spreadDaily - track.dailyTargetPages).toFixed(1)));
   const spreadExtraRatio = spreadExtra / Math.max(0.5, track.dailyTargetPages);
 
-  // Strategy 2: Stay on Track + Park Skipped Pages into Backlog Queue
+  // Strategy: Stay on Track + Park Skipped/Remaining Pages into Catch-Up Queue
   const missedSpan = offsetRangeToPages(
     track.startPage,
     track.endPage,
     track.direction,
     track.currentOffsetPages,
-    analysis.behindPages,
+    shortfallPages,
   );
+  const nextResumeOffset = isSameDayAdjust
+    ? Math.min(analysis.totalPages, Number((track.currentOffsetPages + shortfallPages).toFixed(1)))
+    : analysis.expectedOffsetBeforeToday;
   const resumeSpan = offsetRangeToPages(
     track.startPage,
     track.endPage,
     track.direction,
-    analysis.expectedOffsetBeforeToday,
+    nextResumeOffset,
     track.dailyTargetPages,
   );
 
-  // Strategy 3: Shift Deadline (keep exact daily pace, zero extra pressure)
+  // Strategy: Shift Deadline (keep exact daily pace, zero extra pressure)
   const neededDaysAtSamePace = Math.max(
     1,
     Math.ceil(remainingFromCursor / Math.max(0.5, track.dailyTargetPages)),
   );
-  const shiftedTargetDateKey = addActiveDays(todayKey, neededDaysAtSamePace, weekdays);
+  const shiftedTargetDateKey = addActiveDays(anchorStartDay, neededDaysAtSamePace, weekdays);
   const extraDays = Math.max(
     1,
     Math.round(
@@ -423,9 +457,9 @@ export function buildRecoveryStrategies(
     ),
   );
 
-  // Strategy 4: Weekend / Extra-Session Boost (1–2 sessions to clear the backlog)
-  const weekendSessions = analysis.behindPages > track.dailyTargetPages * 1.5 ? 2 : 1;
-  const weekendPagesPerSession = roundPace(analysis.behindPages / weekendSessions);
+  // Strategy: Weekend / Extra-Session Boost
+  const weekendSessions = shortfallPages > track.dailyTargetPages * 1.5 ? 2 : 1;
+  const weekendPagesPerSession = roundPace(shortfallPages / weekendSessions);
 
   // Catch-up plans must NEVER recursively park another backlog or create nested catch-ups!
   if (track.kind === 'catchup') {
@@ -463,9 +497,8 @@ export function buildRecoveryStrategies(
   }
 
   // Smart recommendation heuristic:
-  // - If spreading adds <= 30% extra daily work, recommend "Spread Gently"
-  // - If behind by multiple days (spreading would overwhelm), recommend "Stay on Track + Backlog"
-  //   so the user NEVER loses their main rhythm!
+  // - If spreading across remaining Khatmah days adds <= 30% extra daily work, recommend "Spread Gently"
+  // - Otherwise recommend "Stay on Track + Catch-Up" so the user never loses their daily rhythm!
   const recommendSpread = spreadExtraRatio <= 0.3 && analysis.daysBehind <= 3;
   const recommendStayOnTrack = !recommendSpread;
 
@@ -479,7 +512,7 @@ export function buildRecoveryStrategies(
       extraDays: 0,
       backlogFromPage: missedSpan.minPage,
       backlogToPage: missedSpan.maxPage,
-      backlogPages: Math.max(1, Math.round(analysis.behindPages)),
+      backlogPages: Math.max(1, Math.round(shortfallPages)),
       resumeFromPage: resumeSpan.fromPage,
       weekendSessions: 0,
       weekendPagesPerSession: 0,
@@ -521,7 +554,7 @@ export function buildRecoveryStrategies(
       extraDays: 0,
       backlogFromPage: missedSpan.minPage,
       backlogToPage: missedSpan.maxPage,
-      backlogPages: Math.max(1, Math.round(analysis.behindPages)),
+      backlogPages: Math.max(1, Math.round(shortfallPages)),
       resumeFromPage: resumeSpan.fromPage,
       weekendSessions,
       weekendPagesPerSession,
@@ -573,21 +606,27 @@ function reanchorStartDateForOffset(
 }
 
 /**
- * Applies one of the 4 smart recovery strategies deterministically, returning the updated track.
+ * Applies one of the 4 smart recovery/adjustment strategies deterministically
+ * (works both when behind from past days AND for same-day remainder adjustments!).
  */
 export function applyRecoveryStrategy(
   track: PlannerTrack,
   strategyId: PlannerRecoveryStrategyId,
   todayKey: string = toLocalDateKey(),
   now: number = Date.now(),
+  options?: { includeTodayRemainder?: boolean },
 ): PlannerTrack {
-  const strategies = buildRecoveryStrategies(track, todayKey);
+  const analysis = analyzeTrackProgress(track, todayKey);
+  const isBehind = analysis.behindPages >= 0.5;
+  const isSameDayAdjust = !isBehind && Boolean(options?.includeTodayRemainder) && analysis.todayRemainingPages >= 0.5;
+  const strategies = buildRecoveryStrategies(track, todayKey, options);
   const chosen = strategies.find((s) => s.id === strategyId);
   if (!chosen) return track;
 
-  const analysis = analyzeTrackProgress(track, todayKey);
+  const anchorDay = isSameDayAdjust ? addDaysToDateKey(todayKey, 1) : todayKey;
 
   if (strategyId === 'stay_on_track_backlog' || strategyId === 'weekend_boost') {
+    if (track.kind === 'catchup') return track;
     const newSegment: PlannerBacklogSegment = {
       id: `bl-${now}-${Math.random().toString(36).slice(2, 6)}`,
       startPage: chosen.backlogFromPage,
@@ -596,9 +635,15 @@ export function applyRecoveryStrategy(
       label: strategyId === 'weekend_boost' ? 'weekend' : undefined,
     };
     const nextBacklog = mergeBacklogSegments([...track.backlog, newSegment]);
+    const nextOffset = isSameDayAdjust
+      ? Math.min(
+          analysis.totalPages,
+          Number((track.currentOffsetPages + analysis.todayRemainingPages).toFixed(1)),
+        )
+      : analysis.expectedOffsetBeforeToday;
     return {
       ...track,
-      currentOffsetPages: analysis.expectedOffsetBeforeToday,
+      currentOffsetPages: nextOffset,
       backlog: nextBacklog,
       updatedAt: now,
     };
@@ -607,7 +652,7 @@ export function applyRecoveryStrategy(
   if (strategyId === 'spread_gently') {
     const nextDaily = Math.max(0.5, chosen.newDailyPages);
     const reanchoredStart = reanchorStartDateForOffset(
-      todayKey,
+      anchorDay,
       track.currentOffsetPages,
       nextDaily,
       track.activeWeekdays,
@@ -622,7 +667,7 @@ export function applyRecoveryStrategy(
 
   // shift_deadline
   const reanchoredStart = reanchorStartDateForOffset(
-    todayKey,
+    anchorDay,
     track.currentOffsetPages,
     track.dailyTargetPages,
     track.activeWeekdays,

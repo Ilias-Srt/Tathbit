@@ -14,6 +14,7 @@ import {
   FolderOutput,
   Plus,
   Repeat,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   X,
@@ -38,7 +39,6 @@ import {
   completeBacklogSegment,
   computePlanEstimate,
   logPagesOnTrack,
-  parkTodayRemainderToCatchUp,
   sanitizeEditedTrack,
   spinOffBacklogAsTrack,
   toLocalDateKey,
@@ -519,8 +519,14 @@ export function PlannerView({
     onToast(formatTemplate(t.planner.loggedToast, { pages: formatNumber(pages, lang) }));
   };
 
-  const handleApplyRecovery = (track: PlannerTrack, strategyId: PlannerRecoveryStrategyId) => {
-    const updated = applyRecoveryStrategy(track, strategyId, todayKey);
+  const handleApplyRecovery = (
+    track: PlannerTrack,
+    strategyId: PlannerRecoveryStrategyId,
+    includeTodayRemainder: boolean,
+  ) => {
+    const updated = applyRecoveryStrategy(track, strategyId, todayKey, Date.now(), {
+      includeTodayRemainder,
+    });
     onSaveTrack(updated);
     setOpenRecoveryByTrack((p) => ({ ...p, [track.id]: false }));
     onToast(t.planner.strategyAppliedToast);
@@ -765,12 +771,18 @@ export function PlannerView({
           )}
 
           {trackAnalyses.map(({ track, analysis }) => {
-            const strategies =
-              analysis.status === 'behind' ? buildRecoveryStrategies(track, todayKey) : [];
+            const isBehind = analysis.status === 'behind';
+            const canAdjustToday = !isBehind && !analysis.isComplete && analysis.todayRemainingPages >= 0.5;
+            const strategies = isBehind
+              ? buildRecoveryStrategies(track, todayKey)
+              : canAdjustToday
+                ? buildRecoveryStrategies(track, todayKey, { includeTodayRemainder: true })
+                : [];
             const recoveryExpanded =
               openRecoveryByTrack[track.id] !== undefined
                 ? openRecoveryByTrack[track.id]
-                : analysis.status === 'behind';
+                : isBehind;
+            const showRecoveryBox = isBehind || (canAdjustToday && recoveryExpanded);
             const logsExpanded = Boolean(openLogsByTrack[track.id]);
             const startMeta = pageSurahMap.get(analysis.todaySpan.fromPage);
             const spanLabel =
@@ -957,19 +969,19 @@ export function PlannerView({
                               })}
                             </span>
                           </button>
-                          {track.kind !== 'catchup' && (
+                          {canAdjustToday && strategies.length > 0 && (
                             <button
                               type="button"
-                              className="mini-btn"
-                              title={t.planner.parkRemainderBtn}
-                              onClick={() => {
-                                const updated = parkTodayRemainderToCatchUp(track, todayKey);
-                                onSaveTrack(updated);
-                                onToast(t.planner.strategyAppliedToast);
-                              }}
+                              className={`mini-btn ${recoveryExpanded ? 'active' : ''}`}
+                              onClick={() =>
+                                setOpenRecoveryByTrack((p) => ({
+                                  ...p,
+                                  [track.id]: !recoveryExpanded,
+                                }))
+                              }
                             >
-                              <FolderOutput size={13} />
-                              <span>{t.planner.parkRemainderBtn}</span>
+                              <SlidersHorizontal size={13} />
+                              <span>{t.planner.adjustTodayBtn}</span>
                             </button>
                           )}
                         </>
@@ -1007,8 +1019,8 @@ export function PlannerView({
                   </div>
                 )}
 
-                {/* SMART RECOVERY ADVISOR (Appears automatically whenever behind schedule!) */}
-                {strategies.length > 0 && (
+                {/* SMART RECOVERY / SAME-DAY ADJUSTMENT ADVISOR (Auto-opens when behind, or 1-click "Adjust Today"!) */}
+                {showRecoveryBox && strategies.length > 0 && (
                   <div className="planner-recovery-box">
                     <button
                       type="button"
@@ -1018,8 +1030,10 @@ export function PlannerView({
                       }
                     >
                       <span className="planner-recovery-title">
-                        <AlertTriangle size={15} />
-                        <strong>{t.planner.recoveryTitle}</strong>
+                        {isBehind ? <AlertTriangle size={15} /> : <SlidersHorizontal size={15} />}
+                        <strong>
+                          {isBehind ? t.planner.recoveryTitle : t.planner.adjustTodayTitle}
+                        </strong>
                       </span>
                       {recoveryExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                     </button>
@@ -1027,10 +1041,14 @@ export function PlannerView({
                     {recoveryExpanded && (
                       <div className="planner-recovery-body">
                         <p className="planner-recovery-sub">
-                          {formatTemplate(t.planner.recoverySubtitle, {
-                            pages: formatNumber(analysis.behindPages, lang),
-                            days: formatNumber(analysis.daysBehind, lang),
-                          })}
+                          {isBehind
+                            ? formatTemplate(t.planner.recoverySubtitle, {
+                                pages: formatNumber(analysis.behindPages, lang),
+                                days: formatNumber(analysis.daysBehind, lang),
+                              })
+                            : formatTemplate(t.planner.adjustTodaySubtitle, {
+                                pages: formatNumber(analysis.todayRemainingPages, lang),
+                              })}
                         </p>
 
                         <div className="planner-strategies-grid">
@@ -1067,7 +1085,7 @@ export function PlannerView({
                                 <button
                                   type="button"
                                   className={`mini-btn ${st.recommended ? 'active' : ''}`}
-                                  onClick={() => handleApplyRecovery(track, st.id)}
+                                  onClick={() => handleApplyRecovery(track, st.id, !isBehind)}
                                 >
                                   <ArrowRight size={13} />
                                   <span>{t.planner.applyStrategyBtn}</span>
