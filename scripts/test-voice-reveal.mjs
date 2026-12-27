@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  buildDatasetVerseSearchIndex,
+  cleanSpokenArabicForSearch,
+  evaluateQuizVoiceRecitation,
+  findRecitedVerseInDataset,
   levenshteinDistance,
   matchSpokenAgainstHidden,
   matchSpokenOnActivePage,
@@ -229,6 +233,72 @@ const page2Words = hafs.verses
     assert.ok(!/Whisper|85\s*MB|85\s*Mo|٨٥/i.test(txt), `Leftover local Whisper reference in ${rel}`);
   }
   console.log(`  ✓ All ${readmes.length} README files verified (Cloudflare/Supabase + Web Speech Voice Reveal, zero Whisper/Gist leftovers)`);
+}
+
+// 10. Recite-to-Find across full 6,236-verse Hafs dataset + Quiz Voice Recitation Check + Voice Search cleaner
+{
+  const hafsRaw = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'data/riwayat/hafs.json'), 'utf8'),
+  );
+  const searchIndex = buildDatasetVerseSearchIndex(hafsRaw.verses);
+  assert.equal(searchIndex.length, 6236, 'Full Hafs dataset indexed');
+
+  // Recite 3:2 exact full verse ("اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ") -> locates 3:2
+  const imran2 = findRecitedVerseInDataset('الله لا اله الا هو الحي القيوم', searchIndex, 1);
+  assert.ok(imran2, 'Should locate 3:2 exact full verse');
+  assert.equal(`${imran2.verse.surah}:${imran2.verse.ayah}`, '3:2');
+
+  // Recite Ayat al-Kursi with continuation -> jumps straight to 2:255 (Page 42)
+  const kursi = findRecitedVerseInDataset(
+    'الله لا اله الا هو الحي القيوم لا تاخذه سنة ولا نوم',
+    searchIndex,
+    1,
+  );
+  assert.ok(kursi, 'Should locate Ayat al-Kursi 2:255');
+  assert.equal(`${kursi.verse.surah}:${kursi.verse.ayah}`, '2:255');
+  assert.equal(kursi.verse.page, 42);
+
+  // Recite Al-Ikhlas 112:1 -> jumps straight to 112:1 (Page 604)
+  const ikhlas = findRecitedVerseInDataset('قل هو الله احد', searchIndex, 1);
+  assert.ok(ikhlas, 'Should locate Surah Al-Ikhlas 112:1');
+  assert.equal(`${ikhlas.verse.surah}:${ikhlas.verse.ayah}`, '112:1');
+
+  // Recite Uthmani verse with modern Imla'i spelling ("الصلاة") -> locates 2:3
+  const baq3 = findRecitedVerseInDataset('الذين يؤمنون بالغيب ويقيمون الصلاة', searchIndex, 1);
+  assert.ok(baq3, 'Should locate 2:3 with Imla\'i spelling');
+  assert.equal(`${baq3.verse.surah}:${baq3.verse.ayah}`, '2:3');
+
+  // Single noisy word MUST NOT trigger any random jump!
+  const noise = findRecitedVerseInDataset('الله', searchIndex, 1);
+  assert.equal(noise, null, 'Single word must never trigger a random verse jump');
+
+  // Quiz Voice Recitation Check: strict "very close" verification
+  const vIkhlas = hafsRaw.verses.find((v) => v.surah === 112 && v.ayah === 1);
+  const vBaq2 = hafsRaw.verses.find((v) => v.surah === 2 && v.ayah === 2);
+  assert.ok(vIkhlas && vBaq2);
+
+  const qGood = evaluateQuizVoiceRecitation('قل هو الله احد', vIkhlas);
+  assert.equal(qGood.matched, true, 'Exact recitation of 112:1 must match');
+
+  const qWrong = evaluateQuizVoiceRecitation('الحمد لله رب العالمين', vIkhlas);
+  assert.equal(qWrong.matched, false, 'Unrelated verse must NOT match 112:1');
+
+  const qPartialLong = evaluateQuizVoiceRecitation('ذلك الكتاب', vBaq2);
+  assert.equal(qPartialLong.matched, false, 'Only 2 words of a 7-word verse must NOT reveal');
+
+  const qFullLong = evaluateQuizVoiceRecitation('ذلك الكتاب لا ريب فيه هدى للمتقين', vBaq2);
+  assert.equal(qFullLong.matched, true, 'Full recitation of 2:2 must match');
+
+  const qFromHint = evaluateQuizVoiceRecitation('لا ريب فيه هدى للمتقين', vBaq2, 2);
+  assert.equal(qFromHint.matched, true, 'Continuing right after 2-word starter hint must match');
+
+  // Voice Search cleaner
+  assert.equal(
+    cleanSpokenArabicForSearch('  الْحَمْدُ لِلَّهِ، رَبِّ 123 ! '),
+    'الحمد لله رب',
+  );
+
+  console.log('  ✓ Recite-to-Find (6,236 Hafs verses), Quiz Voice Check (strict closeness), & Voice Search cleaner verified');
 }
 
 console.log('\nALL VOICE REVEAL & ARCHITECTURE TESTS PASSED SUCCESSFULLY!');

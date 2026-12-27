@@ -1,8 +1,11 @@
 import {
   expandTolerantToken,
+  isSearchableToken,
   normalizeTolerantQueryToken,
+  tokenizeVerse,
   type TolerantNormConfig,
 } from '../../search/arabicNormalize.ts';
+import type { QuranVerse } from '../../types/quran.ts';
 import type { VoiceRevealWordItem } from './types.ts';
 
 const VOICE_NORM_CFG: TolerantNormConfig = {
@@ -682,4 +685,407 @@ export function matchSpokenAgainstHidden(
     consumedHiddenCount: res.revealedKeys.length,
     lastRevealedKey: res.lastRevealedKey,
   };
+}
+
+/**
+ * Strips stray punctuation, Latin characters, digits, and tashkeel from Web Speech Arabic
+ * so the output drops cleanly into the deterministic no-tashkeel Search input.
+ */
+export function cleanSpokenArabicForSearch(transcript: string): string {
+  const cleaned = transcript
+    .replace(NON_ARABIC_SEP_RE, ' ')
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned;
+}
+
+export interface PreparedVerseSearchEntry {
+  verse: QuranVerse;
+  words: PreparedTargetWord[];
+  /** Fast inverted lookup set of primary normalized token stems for pre-filtering */
+  fastTokenSet: Set<string>;
+}
+
+export interface RecitedVerseMatch {
+  verse: QuranVerse;
+  matchedWords: number;
+  spokenLength: number;
+  avgSimilarity: number;
+  score: number;
+}
+
+/**
+ * Pre-builds a fast, deterministic Tashkeel-free phonetic index for all ~6,236 verses
+ * of the active Riwaya so Recite-to-Find runs in ~2ms per utterance.
+ */
+export function buildDatasetVerseSearchIndex(
+  verses: readonly QuranVerse[],
+): PreparedVerseSearchEntry[] {
+  const index: PreparedVerseSearchEntry[] = [];
+  for (const verse of verses) {
+    const rawToks = tokenizeVerse(verse.text);
+    const words: PreparedTargetWord[] = [];
+    const fastTokenSet = new Set<string>();
+    const vk = `${verse.surah}:${verse.ayah}`;
+    let order = 0;
+    for (let i = 0; i < rawToks.length; i++) {
+      if (!isSearchableToken(rawToks[i])) continue;
+      const prepared = prepareTargetWord({
+        key: `${vk}:${order}`,
+        verseKey: vk,
+        rawText: rawToks[i],
+      });
+      words.push(prepared);
+      for (const v of prepared.singleVariants) {
+        fastTokenSet.add(v);
+        if (v.length >= 3) fastTokenSet.add(v.slice(0, 3));
+      }
+      for (const [partA, partB] of prepared.splitVariants) {
+        for (const a of partA) fastTokenSet.add(a);
+        for (const b of partB) fastTokenSet.add(b);
+      }
+      if (prepared.muqattaatSequence) {
+        for (const step of prepared.muqattaatSequence) {
+          for (const f of step) fastTokenSet.add(f);
+        }
+      }
+      order++;
+    }
+    index.push({ verse, words, fastTokenSet });
+  }
+  return index;
+}
+
+function scoreSequentialPhraseInVerse(
+  spokenTokens: readonly string[][],
+  targetWords: readonly PreparedTargetWord[],
+): { matchedWords: number; avgSimilarity: number; spanCoverage: number } {
+  if (spokenTokens.length === 0 || targetWords.length === 0) {
+    return { matchedWords: 0, avgSimilarity: 0, spanCoverage: 0 };
+  }
+
+  let bestMatched = 0;
+  let bestAvgSim = 0;
+  let bestSpanCov = 0;
+
+  // Slide starting position across target verse words to allow starting mid-verse OR at verse start
+  for (let startT = 0; startT < targetWords.length; startT++) {
+    // Try aligning the tail or full spoken phrase from startT
+    let sIdx = 0;
+    let tIdx = startT;
+    let matched = 0;
+    let simSum = 0;
+    let consecutiveMisses = 0;
+
+    while (sIdx < spokenTokens.length && tIdx < targetWords.length) {
+      const sp = spokenTokens[sIdx];
+      const tw = targetWords[tIdx];
+      const single = bestVariantPairScore(sp, tw.singleVariants);
+      if (isAcceptableWordMatch(single.score, single.maxLen, 0)) {
+        matched++;
+        simSum += single.score;
+        sIdx++;
+        tIdx++;
+        consecutiveMisses = 0;
+        continue;
+      }
+      // 2 spoken -> 1 Uthmani contraction (e.g. يا ايها -> يأيها)
+      if (
+        sIdx + 1 < spokenTokens.length &&
+        matchesTwoSpokenToOneTarget(sp, spokenTokens[sIdx + 1], tw, 0)
+      ) {
+        matched++;
+        simSum += 0.9;
+        sIdx += 2;
+        tIdx++;
+        consecutiveMisses = 0;
+        continue;
+      }
+      // Allow skipping 1 target word if the next target word matches strongly (ASR swallow tolerance)
+      if (tIdx + 1 < targetWords.length && matched > 0) {
+        const nextSingle = bestVariantPairScore(sp, targetWords[tIdx + 1].singleVariants);
+        if (isAcceptableWordMatch(nextSingle.score, nextSingle.maxLen, 1)) {
+          matched++;
+          simSum += nextSingle.score;
+          sIdx++;
+          tIdx += 2;
+          consecutiveMisses = 0;
+          continue;
+        }
+      }
+      // Allow skipping 1 noisy spoken token before locking or between words
+      consecutiveMisses++;
+      if (matched === 0) {
+        // Don't drift spoken index when testing startT > 0; outer loop tests all startT
+        break;
+      }
+      if (consecutiveMisses > 1) break;
+      sIdx++;
+    }
+
+    if (matched > 0) {
+      const avgSim = simSum / matched;
+      const spanCov = matched / Math.min(spokenTokens.length, targetWords.length);
+      if (
+        matched > bestMatched ||
+        (matched === bestMatched && avgSim > bestAvgSim)
+      ) {
+        bestMatched = matched;
+        bestAvgSim = avgSim;
+        bestSpanCov = spanCov;
+      }
+    }
+  }
+
+  return { matchedWords: bestMatched, avgSimilarity: bestAvgSim, spanCoverage: bestSpanCov };
+}
+
+/**
+ * Finds the best matching Quranic verse anywhere in the active Riwaya from a spoken phrase.
+ * Used in Hifz mode when NO words are hidden (Recite-to-Find so the reader can jump straight
+ * to the verse they started reciting without knowing which Surah/Page it is on).
+ */
+export function findRecitedVerseInDataset(
+  transcript: string,
+  index: readonly PreparedVerseSearchEntry[],
+  preferredPage?: number,
+): RecitedVerseMatch | null {
+  const spoken = tokenizeSpokenArabic(transcript);
+  if (spoken.length < 2) return null;
+
+  // Use the last up to 10 spoken tokens so long recitations stay anchored on the latest verse
+  const windowSpoken = spoken.length > 10 ? spoken.slice(-10) : spoken;
+  const spokenStems = new Set<string>();
+  for (const forms of windowSpoken) {
+    for (const f of forms) {
+      spokenStems.add(f);
+      if (f.length >= 3) spokenStems.add(f.slice(0, 3));
+    }
+  }
+
+  let best: RecitedVerseMatch | null = null;
+  let bestDistToPreferred = Infinity;
+
+  for (const entry of index) {
+    // Fast pre-filter: require at least 2 stem overlaps before running fuzzy alignment
+    let stemHits = 0;
+    for (const st of spokenStems) {
+      if (entry.fastTokenSet.has(st)) {
+        stemHits++;
+        if (stemHits >= 2) break;
+      }
+    }
+    if (stemHits < 2) continue;
+
+    // Try aligning both full windowSpoken and trailing suffixes (in case user started mid-buffer)
+    let bestLocal = scoreSequentialPhraseInVerse(windowSpoken, entry.words);
+    if (windowSpoken.length >= 5) {
+      const tail = windowSpoken.slice(-4);
+      const tailRes = scoreSequentialPhraseInVerse(tail, entry.words);
+      if (tailRes.matchedWords >= 3 && tailRes.avgSimilarity > bestLocal.avgSimilarity) {
+        bestLocal = tailRes;
+      }
+    }
+
+    const isShortFullVerse =
+      entry.words.length <= 3 &&
+      bestLocal.matchedWords === entry.words.length &&
+      bestLocal.avgSimilarity >= 0.88 &&
+      windowSpoken.length >= 2;
+    const isStrongPhrase =
+      bestLocal.matchedWords >= 3 &&
+      bestLocal.avgSimilarity >= 0.8;
+
+    if (!isShortFullVerse && !isStrongPhrase) continue;
+
+    const score =
+      bestLocal.matchedWords * 1.0 +
+      bestLocal.avgSimilarity * 1.2 +
+      (bestLocal.matchedWords === entry.words.length ? 0.35 : 0);
+
+    const dist =
+      preferredPage !== undefined ? Math.abs(entry.verse.page - preferredPage) : 0;
+
+    if (
+      !best ||
+      score > best.score + 0.08 ||
+      (Math.abs(score - best.score) <= 0.08 && dist < bestDistToPreferred)
+    ) {
+      best = {
+        verse: entry.verse,
+        matchedWords: bestLocal.matchedWords,
+        spokenLength: windowSpoken.length,
+        avgSimilarity: bestLocal.avgSimilarity,
+        score,
+      };
+      bestDistToPreferred = dist;
+    }
+  }
+
+  return best;
+}
+
+export interface QuizVoiceEvalResult {
+  matched: boolean;
+  matchedWords: number;
+  totalWords: number;
+  coverage: number;
+  avgSimilarity: number;
+}
+
+function evaluateQuizAgainstSlice(
+  spokenTokens: readonly string[][],
+  targetWords: readonly PreparedTargetWord[],
+): QuizVoiceEvalResult {
+  const total = targetWords.length;
+  if (total === 0 || spokenTokens.length === 0) {
+    return { matched: false, matchedWords: 0, totalWords: total, coverage: 0, avgSimilarity: 0 };
+  }
+
+  // Ordered alignment with bounded lookahead (tolerant to minor ASR glitches, strict on overall coverage!)
+  let sIdx = 0;
+  let tIdx = 0;
+  let matchedWords = 0;
+  let simSum = 0;
+  let lastMatchedTargetIdx = -1;
+
+  while (sIdx < spokenTokens.length && tIdx < total) {
+    const sp = spokenTokens[sIdx];
+    const tw = targetWords[tIdx];
+
+    // 0. Muqatta'at sequence check (e.g. الم -> ألف لام ميم)
+    if (tw.muqattaatSequence) {
+      const muq = matchMuqattaatTokens(spokenTokens, sIdx, tw);
+      if (muq > 0) {
+        matchedWords++;
+        simSum += 0.95;
+        lastMatchedTargetIdx = tIdx;
+        sIdx += muq;
+        tIdx++;
+        continue;
+      }
+    }
+
+    // 1. Direct 1-to-1 match at tIdx
+    const direct = bestVariantPairScore(sp, tw.singleVariants);
+    if (isAcceptableWordMatch(direct.score, direct.maxLen, 0)) {
+      matchedWords++;
+      simSum += direct.score;
+      lastMatchedTargetIdx = tIdx;
+      sIdx++;
+      tIdx++;
+      continue;
+    }
+
+    // 2. 2 spoken -> 1 Uthmani contraction
+    if (
+      sIdx + 1 < spokenTokens.length &&
+      matchesTwoSpokenToOneTarget(sp, spokenTokens[sIdx + 1], tw, 0)
+    ) {
+      matchedWords++;
+      simSum += 0.9;
+      lastMatchedTargetIdx = tIdx;
+      sIdx += 2;
+      tIdx++;
+      continue;
+    }
+
+    // 3. 1 spoken -> 2 adjacent targets (e.g. يا ايها -> يايها)
+    if (
+      tIdx + 1 < total &&
+      matchesOneSpokenToTwoTargets(sp, tw, targetWords[tIdx + 1], 0)
+    ) {
+      matchedWords += 2;
+      simSum += 1.8;
+      lastMatchedTargetIdx = tIdx + 1;
+      sIdx++;
+      tIdx += 2;
+      continue;
+    }
+
+    // 4. Small lookahead (skip up to 2 target words if ASR missed a short particle/word)
+    let foundLookahead = false;
+    for (let skip = 1; skip <= 2 && tIdx + skip < total; skip++) {
+      const cand = targetWords[tIdx + skip];
+      const la = bestVariantPairScore(sp, cand.singleVariants);
+      if (isAcceptableWordMatch(la.score, la.maxLen, 1)) {
+        matchedWords++;
+        simSum += la.score;
+        lastMatchedTargetIdx = tIdx + skip;
+        sIdx++;
+        tIdx = tIdx + skip + 1;
+        foundLookahead = true;
+        break;
+      }
+    }
+    if (foundLookahead) continue;
+
+    // Otherwise skip this noisy spoken token
+    sIdx++;
+  }
+
+  const coverage = matchedWords / total;
+  const avgSimilarity = matchedWords > 0 ? simSum / matchedWords : 0;
+  const reachedEnding =
+    total < 5 || lastMatchedTargetIdx >= Math.floor(total * 0.65);
+
+  let matched = false;
+  if (total <= 2) {
+    matched = matchedWords === total && avgSimilarity >= 0.8;
+  } else if (total === 3) {
+    matched = matchedWords === 3 && avgSimilarity >= 0.78;
+  } else if (total === 4) {
+    matched = matchedWords >= 3 && avgSimilarity >= 0.78;
+  } else {
+    matched = coverage >= 0.75 && avgSimilarity >= 0.75 && reachedEnding;
+  }
+
+  return {
+    matched,
+    matchedWords,
+    totalWords: total,
+    coverage,
+    avgSimilarity,
+  };
+}
+
+/**
+ * Verifies a spoken Quiz recitation against the expected target verse.
+ * ONLY marks `matched: true` when the recitation is very close to the target verse!
+ */
+export function evaluateQuizVoiceRecitation(
+  transcript: string,
+  targetVerse: QuranVerse,
+  starterSkipCount = 0,
+): QuizVoiceEvalResult {
+  const spoken = tokenizeSpokenArabic(transcript);
+  const rawToks = tokenizeVerse(targetVerse.text);
+  const vk = `${targetVerse.surah}:${targetVerse.ayah}`;
+  const targetWords: PreparedTargetWord[] = [];
+  let order = 0;
+  for (let i = 0; i < rawToks.length; i++) {
+    if (!isSearchableToken(rawToks[i])) continue;
+    targetWords.push(
+      prepareTargetWord({
+        key: `${vk}:${order}`,
+        verseKey: vk,
+        rawText: rawToks[i],
+      }),
+    );
+    order++;
+  }
+
+  const fullRes = evaluateQuizAgainstSlice(spoken, targetWords);
+  if (fullRes.matched) return fullRes;
+
+  // In "From Start" mode when a starter hint is shown, the user may continue right after the hint words
+  if (starterSkipCount > 0 && targetWords.length - starterSkipCount >= 2) {
+    const tailRes = evaluateQuizAgainstSlice(spoken, targetWords.slice(starterSkipCount));
+    if (tailRes.matched || tailRes.coverage > fullRes.coverage) {
+      return tailRes;
+    }
+  }
+
+  return fullRes;
 }

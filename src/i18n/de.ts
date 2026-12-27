@@ -94,6 +94,8 @@ export const de: TranslationDict = mergeDict(en, {
   search: {
     placeholder: 'Suche auf Arabisch oder in lateinischen Buchstaben (z. B. الصلاة، غفور رحيم، ghafur rahim، zukhruf)...',
     clear: 'Leeren',
+    voiceSearchBtn: 'Sprache',
+    voiceSearchListening: 'Hört zu… sprich arabische Wörter zum Suchen',
     keyboardBtn: 'Arabische Tastatur',
     keyboardTitle: 'Arabische Bildschirm-Tastatur',
     keyboardTashkeelToggle: 'Vokale (Tashkeel)',
@@ -323,6 +325,11 @@ export const de: TranslationDict = mergeDict(en, {
     noQuranVerses: 'Keine Verse im gewählten Bereich gefunden.',
     yourNoteLabel: 'Deine Merknotiz:',
     answerLabel: 'Antwort',
+    voiceCheckBtn: 'Rezitieren',
+    voiceStopBtn: 'Stopp',
+    voiceListening: 'Hört zu… rezitiere den gesuchten Vers',
+    voiceMatched: 'Rezitation erkannt ✓',
+    voiceNotClose: 'Noch nicht nah genug — weiter rezitieren oder aufdecken',
   },
   tour: {
     startBtn: 'Interaktive Tour starten',
@@ -766,6 +773,8 @@ export const de: TranslationDict = mergeDict(en, {
     stopBtn: 'Stopp',
     statusListening: 'Hört zu… laut rezitieren',
     statusProcessing: 'Gleiche Rezitation ab…',
+    findListening: 'Vers rezitieren, um direkt dorthin zu springen…',
+    foundVerse: 'Gefunden: {ref}',
     settingsTitle: 'Voice Reveal (Spracherkennung)',
     settingsDesc:
       'Erscheint im Fließtext-Modus (Flow) sowie bei wortgenauen Hafs-Mushaf-Seiten bei aktivem Hifz neben „+ Wort“ / „+ Vers“ und deckt verdeckte Wörter beim lauten Aufsagen automatisch auf.',

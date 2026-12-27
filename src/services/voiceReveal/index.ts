@@ -15,9 +15,16 @@ export {
   tokenizeSpokenArabic,
   matchSpokenOnActivePage,
   matchSpokenAgainstHidden,
+  cleanSpokenArabicForSearch,
+  buildDatasetVerseSearchIndex,
+  findRecitedVerseInDataset,
+  evaluateQuizVoiceRecitation,
   type PreparedTargetWord,
   type PageGuidedMatchOptions,
   type PageGuidedMatchResult,
+  type PreparedVerseSearchEntry,
+  type RecitedVerseMatch,
+  type QuizVoiceEvalResult,
 } from './guidedMatcher';
 export { isWebSpeechSupported, WebSpeechEngine } from './webSpeechEngine';
 export {

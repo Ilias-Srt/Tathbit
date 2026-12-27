@@ -103,6 +103,8 @@ export const ar: TranslationDict = {
   search: {
     placeholder: 'ابحث بالعربية أو بالحروف اللاتينية (مثل: الصلاة، غفور رحيم، ghafur rahim، 3alim 7akim)...',
     clear: 'مسح',
+    voiceSearchBtn: 'صوت',
+    voiceSearchListening: 'جارٍ الاستماع… انطق كلمات عربية للبحث',
     keyboardBtn: 'لوحة عربية',
     keyboardTitle: 'لوحة المفاتيح العربية',
     keyboardTashkeelToggle: 'الحركات (التشكيل)',
@@ -339,6 +341,11 @@ export const ar: TranslationDict = {
     noQuranVerses: 'لا توجد آيات تطابق نطاق السور أو الأجزاء أو الصفحات المحدد.',
     yourNoteLabel: 'ملاحظتك الحفظية:',
     answerLabel: 'الإجابة',
+    voiceCheckBtn: 'تسميع',
+    voiceStopBtn: 'إيقاف',
+    voiceListening: 'جارٍ الاستماع… اتلُ الآية المطلوبة',
+    voiceMatched: 'تم التحقق من التلاوة ✓',
+    voiceNotClose: 'ليست قريبة بما يكفي بعد — واصل التلاوة أو اكشف الإجابة',
   },
   tour: {
     startBtn: 'بدء الجولة التفاعلية',
@@ -795,6 +802,8 @@ export const ar: TranslationDict = {
     stopBtn: 'إيقاف',
     statusListening: 'جارٍ الاستماع… اتلُ بصوتك',
     statusProcessing: 'جارٍ مطابقة التلاوة…',
+    findListening: 'اتلُ أي آية للانتقال إليها مباشرة…',
+    foundVerse: 'تم الانتقال إلى: {ref}',
     settingsTitle: 'الكشف الصوتي (التعرّف على التلاوة)',
     settingsDesc:
       'يظهر في وضع «قراءة متصلة» وفي صفحات مصحف حفص على مستوى الكلمة عند تفعيل «حفظ» (زر الميكروفون بجانب «+ كلمة / + آية») لكشف الكلمات المخفية تلقائيًا.',

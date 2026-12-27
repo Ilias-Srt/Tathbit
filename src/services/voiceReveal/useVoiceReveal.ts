@@ -8,8 +8,10 @@ import type {
 import { isWebSpeechSupported, WebSpeechEngine } from './webSpeechEngine';
 
 export interface UseVoiceRevealOptions {
-  /** Strictly true ONLY when Flow mode + Hifz mode are both active */
+  /** Whether voice capture is allowed in the current UI state */
   enabled: boolean;
+  /** 'delta' streams newly spoken chunks for continuous Hifz reading; 'full' emits the full session transcript for Search & Quiz */
+  transcriptMode?: 'delta' | 'full';
   /** Called with recognized Arabic text chunks to feed into the deterministic guided matcher */
   onTranscript: (text: string, isFinal: boolean) => void;
   /** Optional callback fired when a fresh listening session begins (resets initial anchor lock) */
@@ -32,6 +34,7 @@ export interface UseVoiceRevealReturn {
 
 export function useVoiceReveal({
   enabled,
+  transcriptMode = 'delta',
   onTranscript,
   onSessionStart,
 }: UseVoiceRevealOptions): UseVoiceRevealReturn {
@@ -70,7 +73,7 @@ export function useVoiceReveal({
     setLastDebug(null);
     onSessionStartRef.current?.();
 
-    const adapter: VoiceRevealEngineAdapter = new WebSpeechEngine();
+    const adapter: VoiceRevealEngineAdapter = new WebSpeechEngine({ transcriptMode });
     adapterRef.current = adapter;
 
     await adapter.start({
@@ -97,7 +100,7 @@ export function useVoiceReveal({
         setAudioLevel(0);
       },
     });
-  }, [enabled, stop]);
+  }, [enabled, stop, transcriptMode]);
 
   const toggle = useCallback(() => {
     if (status === 'listening' || status === 'processing') {

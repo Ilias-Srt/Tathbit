@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { BookA, Filter, HelpCircle, Keyboard, Search, X } from 'lucide-react';
+import { BookA, Filter, HelpCircle, Keyboard, Mic, MicOff, Search, X } from 'lucide-react';
 import type {
   Language,
   MatchPosition,
@@ -12,6 +12,7 @@ import type {
 import type { TranslationDict } from '../i18n/en';
 import { formatNumber, formatTemplate } from '../i18n';
 import type { LatinPhraseSuggestion } from '../search/latinTransliteration';
+import { cleanSpokenArabicForSearch, useVoiceReveal } from '../services/voiceReveal';
 import { ArabicKeyboard } from './ArabicKeyboard';
 import { LatinGuideModal } from './LatinGuideModal';
 
@@ -65,6 +66,24 @@ export function SearchToolbar({
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [latinGuideOpen, setLatinGuideOpen] = useState(false);
   const [surahFilterText, setSurahFilterText] = useState('');
+
+  // Voice Search — ONLY enabled when a No-Tashkeel mode is active (never in exact_tashkeel)!
+  const voiceSearchAllowed = options.mode !== 'exact_tashkeel';
+  const voiceSearchStopRef = useRef<() => void>(() => {});
+  const voiceSearch = useVoiceReveal({
+    enabled: voiceSearchAllowed,
+    transcriptMode: 'full',
+    onTranscript: (text, isFinal) => {
+      const cleaned = cleanSpokenArabicForSearch(text);
+      if (cleaned) {
+        onQueryChange(cleaned);
+      }
+      if (isFinal && cleaned) {
+        voiceSearchStopRef.current();
+      }
+    },
+  });
+  voiceSearchStopRef.current = voiceSearch.stop;
 
   const activeFilterCount = useMemo(() => {
     const s = options.scope;
@@ -173,6 +192,21 @@ export function SearchToolbar({
         </div>
 
         <div className="search-input-extras">
+          {voiceSearchAllowed && (
+            <button
+              type="button"
+              className={`icon-btn touch-target ${voiceSearch.isActive ? 'active' : ''}`}
+              title={voiceSearch.isActive ? t.voiceReveal.stopBtn : t.search.voiceSearchBtn}
+              aria-pressed={voiceSearch.isActive}
+              onClick={voiceSearch.toggle}
+            >
+              {voiceSearch.isActive ? <MicOff size={16} /> : <Mic size={16} />}
+              <span className="hide-on-xs">
+                {voiceSearch.isActive ? t.voiceReveal.stopBtn : t.search.voiceSearchBtn}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             className={`icon-btn touch-target ${keyboardOpen ? 'active' : ''}`}
@@ -194,6 +228,44 @@ export function SearchToolbar({
           </button>
         </div>
       </div>
+
+      {/* Live Voice Search status / error strip (No-Tashkeel mode only) */}
+      {voiceSearchAllowed && (voiceSearch.isActive || voiceSearch.errorCode) && (
+        <div
+          className={`voice-inline-strip ${voiceSearch.errorCode ? 'is-error' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          {voiceSearch.errorCode ? (
+            <>
+              <span>
+                {voiceSearch.errorCode === 'not-supported'
+                  ? t.voiceReveal.errorNotSupported
+                  : voiceSearch.errorCode === 'permission-denied'
+                    ? t.voiceReveal.errorPermissionDenied
+                    : voiceSearch.errorCode === 'no-mic'
+                      ? t.voiceReveal.errorNoMic
+                      : voiceSearch.errorCode === 'network'
+                        ? t.voiceReveal.errorNetwork
+                        : t.voiceReveal.errorUnknown}
+              </span>
+              <button
+                type="button"
+                className="tiny-icon-btn"
+                onClick={voiceSearch.clearError}
+                aria-label={t.notebook.close}
+              >
+                <X size={13} />
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="voice-live-dot" />
+              <span>{t.search.voiceSearchListening}</span>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Live Latin / Maghreb-Arabizi -> Arabic Suggestion Bar */}
       {isLatinInput && (

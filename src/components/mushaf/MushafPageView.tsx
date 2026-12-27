@@ -603,7 +603,7 @@ export function MushafPageView({
     prependHeightBeforeRef.current = null;
     if (pageContinuousScroll) {
       autoAdvanceLockUntilRef.current = Date.now() + 900;
-      pendingJumpPageRef.current = page > 1 ? page : null;
+      pendingJumpPageRef.current = page;
       setScrollStartPage(Math.max(1, page - 2));
       setScrollPagesEnd(Math.min(604, page + 3));
     } else {
@@ -633,7 +633,7 @@ export function MushafPageView({
         window.scrollBy(0, delta);
       }
     }
-  }, [pageContinuousScroll, scrollStartPage, scrollPagesEnd]);
+  }, [jumpToken, pageContinuousScroll, scrollStartPage, scrollPagesEnd]);
 
   // Track currently visible page during Continuous Page Scroll so turning it OFF keeps your exact page!
   useEffect(() => {
@@ -880,7 +880,13 @@ export function MushafPageView({
         }
       }
 
+      // Never randomly advance pages when hiding is OFF (Recite-to-Find handles that in QuranBrowserView)
+      if (currentHifz.rule === 'none' && currentHifz.hiddenOverrides.size === 0) {
+        return;
+      }
+
       if (hiddenKeySet.size === 0) {
+        if (Date.now() < autoAdvanceLockUntilRef.current) return;
         if (pageRef.current < 604) advanceMushafVoiceToNextPage(pageRef.current);
         return;
       }

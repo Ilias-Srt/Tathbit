@@ -2298,3 +2298,52 @@ body.tathbit-focus-mode .mushaf-floating-bar {
   border-radius: 999px;
   flex-shrink: 0;
 }
+
+/* Inline Voice Search & Quiz Recitation Check strips */
+.voice-inline-strip {
+  margin-top: 0.48rem;
+  padding: 0.36rem 0.68rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: 100%;
+}
+
+.voice-inline-strip.is-error {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.quiz-voice-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.voice-inline-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.26rem 0.65rem;
+  border-radius: 999px;
+  background: var(--bg-accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--text-primary);
+  font-size: 0.77rem;
+  font-weight: 600;
+}
+
+.voice-inline-badge.is-error {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}

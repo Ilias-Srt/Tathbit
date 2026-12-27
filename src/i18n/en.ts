@@ -101,6 +101,8 @@ export const en = {
   search: {
     placeholder: 'Search in Arabic or Latin letters (e.g. الصلاة، غفور رحيم، ghafur rahim، 3alim 7akim)...',
     clear: 'Clear',
+    voiceSearchBtn: 'Voice',
+    voiceSearchListening: 'Listening… recite Arabic words to search',
     keyboardBtn: 'Arabic Keyboard',
     keyboardTitle: 'On-Screen Arabic Keyboard',
     keyboardTashkeelToggle: 'Vowels (Tashkeel)',
@@ -337,6 +339,11 @@ export const en = {
     noQuranVerses: 'No verses match your selected Surah / Juz / Page range.',
     yourNoteLabel: 'Your Mnemonic Note:',
     answerLabel: 'Answer',
+    voiceCheckBtn: 'Recite',
+    voiceStopBtn: 'Stop',
+    voiceListening: 'Listening… recite the verse aloud',
+    voiceMatched: 'Recitation matched ✓',
+    voiceNotClose: 'Not close enough yet — keep reciting or reveal',
   },
   tour: {
     startBtn: 'Start Interactive Tour',
@@ -793,6 +800,8 @@ export const en = {
     stopBtn: 'Stop',
     statusListening: 'Listening… recite aloud',
     statusProcessing: 'Matching recitation…',
+    findListening: 'Recite any verse to jump straight there…',
+    foundVerse: 'Found: {ref}',
     settingsTitle: 'Voice Reveal (Speech Recognition)',
     settingsDesc:
       'Used in Flow mode and in word-level Hafs Mushaf Page editions when Hifz is active (microphone button next to + Word / + Verse) to reveal hidden words automatically on the active page.',

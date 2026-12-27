@@ -2,7 +2,7 @@ import type { Language } from '../types/quran';
 import type { TranslationDict } from './en';
 
 export interface VoiceRevealLocaleExtension {
-  voiceReveal: TranslationDict['voiceReveal'];
+  voiceReveal: Partial<TranslationDict['voiceReveal']>;
   tourStep: { target: string; title: string; body: string };
   helpSection: { title: string; body: string };
 }

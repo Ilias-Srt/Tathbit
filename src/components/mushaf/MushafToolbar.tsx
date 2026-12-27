@@ -1,6 +1,7 @@
 import { Eye, EyeOff, Mic, MicOff, Trash2, X } from 'lucide-react';
 import type { MushafMarkerColor, MushafToolMode } from '../../types/quran';
 import type { TranslationDict } from '../../i18n/en';
+import { formatTemplate } from '../../i18n';
 import type { HifzRule } from './hifzState';
 import type {
   VoiceRevealDebugInfo,
@@ -173,6 +174,7 @@ export interface HifzDockVoiceRevealProps {
   lastDebug?: VoiceRevealDebugInfo | null;
   debugEnabled?: boolean;
   errorCode: VoiceRevealErrorCode | null;
+  foundVerseLabel?: string | null;
   onToggle: () => void;
   onDismissError: () => void;
 }
@@ -210,7 +212,8 @@ export function MushafHifzDock({
     voiceReveal &&
     (voiceReveal.status === 'listening' ||
       voiceReveal.status === 'processing' ||
-      voiceReveal.errorCode !== null);
+      voiceReveal.errorCode !== null ||
+      Boolean(voiceReveal.foundVerseLabel));
 
   return (
     <div className="mushaf-hifz-dock-wrap no-print">
@@ -232,6 +235,13 @@ export function MushafHifzDock({
                 <X size={13} />
               </button>
             </>
+          ) : voiceReveal.foundVerseLabel ? (
+            <div className="voice-dock-live-row">
+              {voiceReveal.isActive && <span className="voice-live-dot" />}
+              <span>
+                {formatTemplate(t.voiceReveal.foundVerse, { ref: voiceReveal.foundVerseLabel })}
+              </span>
+            </div>
           ) : (
             <div className="voice-dock-live-row">
               <span className="voice-live-dot" />
@@ -255,7 +265,9 @@ export function MushafHifzDock({
               <span>
                 {voiceReveal.status === 'processing'
                   ? t.voiceReveal.statusProcessing
-                  : t.voiceReveal.statusListening}
+                  : !isCurrentlyHiding
+                    ? t.voiceReveal.findListening
+                    : t.voiceReveal.statusListening}
               </span>
               {voiceReveal.debugEnabled && voiceReveal.lastDebug && (
                 <span className="voice-debug-inline" dir="auto">

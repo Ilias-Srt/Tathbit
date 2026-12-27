@@ -52,7 +52,12 @@ import { MushafFloatingActionBar } from './mushaf/MushafFloatingActionBar';
 import { ContinuousMushafView } from './mushaf/ContinuousMushafView';
 import { MushafPageView } from './mushaf/MushafPageView';
 import { getEligibleTracksForPage } from '../planner/plannerEngine';
-import { useVoiceReveal } from '../services/voiceReveal';
+import {
+  buildDatasetVerseSearchIndex,
+  findRecitedVerseInDataset,
+  useVoiceReveal,
+  type PreparedVerseSearchEntry,
+} from '../services/voiceReveal';
 
 const QARI_PAIRS: Array<{ key: 'asim' | 'nafi' | 'abuAmr' | 'ibnKathir'; ids: string[] }> = [
   { key: 'asim', ids: ['hafs', 'shubah'] },
@@ -190,12 +195,77 @@ export function QuranBrowserView({
 
   // Isolated Voice Reveal controller — active in Flow + Hifz AND in word-level Hafs Mushaf Page + Hifz
   const [voiceSessionSeq, setVoiceSessionSeq] = useState<number>(0);
+  const [voiceFoundLabel, setVoiceFoundLabel] = useState<string | null>(null);
   const voiceTranscriptHandlerRef = useRef<((text: string) => void) | null>(null);
+  const hifzStateRef = useRef<PersistentHifzState>(hifzState);
+  hifzStateRef.current = hifzState;
+  const activeDatasetRef = useRef<RiwayaDataset | null>(activeDataset);
+  activeDatasetRef.current = activeDataset;
+  const activePageForVoiceRef = useRef<number>(1);
+  const voiceFindIndexRef = useRef<{ datasetId: string; index: PreparedVerseSearchEntry[] } | null>(
+    null,
+  );
+  const voiceFindBufferRef = useRef<{ words: string[]; lastAt: number; lastFoundKey: string | null }>({
+    words: [],
+    lastAt: 0,
+    lastFoundKey: null,
+  });
+  const voiceFoundTimerRef = useRef<number | null>(null);
   const registerVoiceTranscriptHandler = useCallback(
     (handler: ((text: string) => void) | null) => {
       voiceTranscriptHandlerRef.current = handler;
     },
     [],
+  );
+  const jumpToLocatedVerse = useCallback(
+    (verse: QuranVerse) => {
+      const safePage = Math.min(604, Math.max(1, verse.page));
+      setSelectedPage(safePage);
+      setSelectedSurah(verse.surah);
+      setSelectedJuz(verse.juz);
+      setSelectedHizb(verse.hizb);
+      setLiveScrollInfo({
+        page: safePage,
+        surah: verse.surah,
+        juz: verse.juz,
+        hizb: verse.hizb,
+        hizbQuarter: verse.hizbQuarter,
+      });
+      setMushafSelectedVerse(verse);
+      setMushafJumpToken((n) => n + 1);
+
+      const sm = activeDatasetRef.current?.surahs.find((s) => s.number === verse.surah);
+      const surahLabel = sm
+        ? lang === 'ar'
+          ? `سورة ${sm.nameAr}`
+          : sm.nameEn
+        : String(verse.surah);
+      const pgLabel = formatTemplate(t.verse.page, { page: formatNumber(safePage, lang) });
+      setVoiceFoundLabel(
+        `${surahLabel} ${formatNumber(verse.surah, lang)}:${formatNumber(verse.ayah, lang)} · ${pgLabel}`,
+      );
+      if (voiceFoundTimerRef.current !== null) window.clearTimeout(voiceFoundTimerRef.current);
+      voiceFoundTimerRef.current = window.setTimeout(() => setVoiceFoundLabel(null), 5000);
+
+      // Scroll straight to the exact located verse once rendered
+      const vk = `${verse.surah}:${verse.ayah}`;
+      const tryScrollVerse = (attempt: number) => {
+        const el =
+          document.querySelector<HTMLElement>(`[data-verse-key="${vk}"]`) ??
+          document.querySelector<HTMLElement>(
+            `[data-surah="${verse.surah}"][data-ayah="${verse.ayah}"]`,
+          );
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+        if (attempt < 8) {
+          window.setTimeout(() => tryScrollVerse(attempt + 1), 80);
+        }
+      };
+      window.requestAnimationFrame(() => tryScrollVerse(0));
+    },
+    [lang, t.verse.page],
   );
   const voiceRevealSupportedHere =
     viewMode === 'continuous' ||
@@ -203,11 +273,73 @@ export function QuranBrowserView({
   const voiceRevealEnabled = voiceRevealSupportedHere && toolMode === 'hifz';
   const voiceReveal = useVoiceReveal({
     enabled: voiceRevealEnabled,
-    onSessionStart: () => setVoiceSessionSeq((s) => s + 1),
+    onSessionStart: () => {
+      setVoiceSessionSeq((s) => s + 1);
+      voiceFindBufferRef.current = { words: [], lastAt: 0, lastFoundKey: null };
+    },
     onTranscript: (text) => {
+      const hs = hifzStateRef.current;
+      const isNothingHidden = hs.rule === 'none' && hs.hiddenOverrides.size === 0;
+      if (isNothingHidden) {
+        // Recite-to-Find mode: search the entire active Riwaya and jump cleanly to the recited verse!
+        const ds = activeDatasetRef.current;
+        if (!ds) return;
+        const now = Date.now();
+        const buf = voiceFindBufferRef.current;
+        if (now - buf.lastAt > 6000) {
+          buf.words = [];
+        }
+        const incoming = text.trim().split(/\s+/).filter(Boolean);
+        if (incoming.length === 0) return;
+        // Deduplicate overlapping trailing chunk from interim delta
+        let overlap = 0;
+        const maxOv = Math.min(buf.words.length, incoming.length, 4);
+        for (let k = maxOv; k >= 1; k--) {
+          let same = true;
+          for (let j = 0; j < k; j++) {
+            if (buf.words[buf.words.length - k + j] !== incoming[j]) {
+              same = false;
+              break;
+            }
+          }
+          if (same) {
+            overlap = k;
+            break;
+          }
+        }
+        buf.words = [...buf.words, ...incoming.slice(overlap)].slice(-14);
+        buf.lastAt = now;
+
+        if (!voiceFindIndexRef.current || voiceFindIndexRef.current.datasetId !== ds.meta.id) {
+          voiceFindIndexRef.current = {
+            datasetId: ds.meta.id,
+            index: buildDatasetVerseSearchIndex(ds.verses),
+          };
+        }
+        const match = findRecitedVerseInDataset(
+          buf.words.join(' '),
+          voiceFindIndexRef.current.index,
+          activePageForVoiceRef.current,
+        );
+        if (match) {
+          const vk = `${match.verse.surah}:${match.verse.ayah}`;
+          if (buf.lastFoundKey !== vk) {
+            buf.lastFoundKey = vk;
+            buf.words = [];
+            jumpToLocatedVerse(match.verse);
+          }
+        }
+        return;
+      }
       voiceTranscriptHandlerRef.current?.(text);
     },
   });
+
+  useEffect(() => {
+    return () => {
+      if (voiceFoundTimerRef.current !== null) window.clearTimeout(voiceFoundTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     onVoiceActiveChange?.(voiceReveal.isActive);
@@ -260,10 +392,19 @@ export function QuranBrowserView({
         setSelectedSurah(match.surah);
         setSelectedJuz(match.juz);
         setSelectedHizb(match.hizb);
+        setLiveScrollInfo({
+          page: match.page,
+          surah: match.surah,
+          juz: match.juz,
+          hizb: match.hizb,
+          hizbQuarter: match.hizbQuarter,
+        });
       }
     }
     setMushafJumpToken((n) => n + 1);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!pageContinuousScroll && !flowContinuousScroll) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalJumpRequest?.seq]);
 
@@ -330,13 +471,18 @@ export function QuranBrowserView({
     start: 1,
     end: 3,
   });
+  const cardsListRef = useRef<HTMLDivElement | null>(null);
   const cardsTopSentinelRef = useRef<HTMLDivElement | null>(null);
   const cardsBottomSentinelRef = useRef<HTMLDivElement | null>(null);
   const cardsPrependHeightRef = useRef<number | null>(null);
+  const cardsPendingJumpPageRef = useRef<number | null>(null);
+  const cardsAutoAdvanceLockUntilRef = useRef<number>(0);
 
   useEffect(() => {
     if (!cardsContinuousScroll) return;
     cardsPrependHeightRef.current = null;
+    cardsPendingJumpPageRef.current = selectedPage;
+    cardsAutoAdvanceLockUntilRef.current = Date.now() + 800;
     setCardsPageWindow({
       start: Math.max(1, selectedPage - 1),
       end: Math.min(604, selectedPage + 2),
@@ -345,11 +491,22 @@ export function QuranBrowserView({
   }, [mushafJumpToken, cardsContinuousScroll, activeDataset?.meta.id]);
 
   useLayoutEffect(() => {
-    if (!cardsContinuousScroll || cardsPrependHeightRef.current === null) return;
-    const delta = document.documentElement.scrollHeight - cardsPrependHeightRef.current;
-    cardsPrependHeightRef.current = null;
-    if (delta > 0) window.scrollBy(0, delta);
-  }, [cardsContinuousScroll, cardsPageWindow.start]);
+    if (!cardsContinuousScroll) return;
+    if (cardsPendingJumpPageRef.current !== null) {
+      const target = cardsPendingJumpPageRef.current;
+      const el = cardsListRef.current?.querySelector<HTMLElement>(`[data-cards-page="${target}"]`);
+      if (el) {
+        cardsPendingJumpPageRef.current = null;
+        el.scrollIntoView({ behavior: 'auto', block: 'start' });
+      }
+      return;
+    }
+    if (cardsPrependHeightRef.current !== null) {
+      const delta = document.documentElement.scrollHeight - cardsPrependHeightRef.current;
+      cardsPrependHeightRef.current = null;
+      if (delta > 0) window.scrollBy(0, delta);
+    }
+  }, [cardsContinuousScroll, cardsPageWindow.start, cardsPageWindow.end, mushafJumpToken]);
 
   useEffect(() => {
     if (viewMode !== 'cards' || !cardsContinuousScroll || sectionCompareOn) return;
@@ -358,6 +515,7 @@ export function QuranBrowserView({
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries[0]?.isIntersecting) return;
+        if (Date.now() < cardsAutoAdvanceLockUntilRef.current) return;
         setCardsPageWindow((prev) => {
           if (prev.start <= 1) return prev;
           cardsPrependHeightRef.current = document.documentElement.scrollHeight;
@@ -386,6 +544,43 @@ export function QuranBrowserView({
     observer.observe(el);
     return () => observer.disconnect();
   }, [viewMode, cardsContinuousScroll, sectionCompareOn, cardsPageWindow.end]);
+
+  // Live scroll tracker for Cards Continuous Scroll: keeps Header dropdowns & Focus Mode label synced while scrolling!
+  useEffect(() => {
+    if (viewMode !== 'cards' || !cardsContinuousScroll || sectionCompareOn || !activeDataset) return;
+    const root = cardsListRef.current;
+    if (!root) return;
+    const nodes = Array.from(root.querySelectorAll<HTMLElement>('[data-cards-page]'));
+    if (nodes.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (Date.now() < cardsAutoAdvanceLockUntilRef.current) return;
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort(
+            (a, b) =>
+              Math.abs(a.boundingClientRect.top - 120) - Math.abs(b.boundingClientRect.top - 120),
+          );
+        if (visible.length === 0) return;
+        const el = visible[0].target as HTMLElement;
+        const p = Number(el.dataset.cardsPage);
+        const s = Number(el.dataset.cardsSurah);
+        const j = Number(el.dataset.cardsJuz);
+        const h = Number(el.dataset.cardsHizb);
+        const q = Number(el.dataset.cardsQuarter);
+        if (!Number.isInteger(p) || !Number.isInteger(s)) return;
+        setLiveScrollInfo({ page: p, surah: s, juz: j, hizb: h, hizbQuarter: q || 1 });
+        setSelectedPage(p);
+        setSelectedSurah(s);
+        setSelectedJuz(j);
+        setSelectedHizb(h);
+      },
+      { rootMargin: '-12% 0px -65% 0px', threshold: 0.01 },
+    );
+    for (const n of nodes) observer.observe(n);
+    return () => observer.disconnect();
+  }, [viewMode, cardsContinuousScroll, sectionCompareOn, cardsPageWindow.start, cardsPageWindow.end, activeDataset]);
 
   // Verses matching either the active continuous Cards window OR the selected single unit
   const sectionVerses = useMemo(() => {
@@ -501,7 +696,13 @@ export function QuranBrowserView({
     setMarkingVerseId(null);
     setMushafSelectedVerse(null);
     setMushafJumpToken((n) => n + 1);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const activeIsContinuous =
+      (viewMode === 'mushaf_page' && pageContinuousScroll) ||
+      (viewMode === 'continuous' && flowContinuousScroll) ||
+      (viewMode === 'cards' && cardsContinuousScroll && !sectionCompareOn);
+    if (!activeIsContinuous) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const syncPageFromFirstVerse = (predicate: (v: QuranVerse) => boolean) => {
@@ -512,6 +713,13 @@ export function QuranBrowserView({
       setSelectedSurah(match.surah);
       setSelectedJuz(match.juz);
       setSelectedHizb(match.hizb);
+      setLiveScrollInfo({
+        page: match.page,
+        surah: match.surah,
+        juz: match.juz,
+        hizb: match.hizb,
+        hizbQuarter: match.hizbQuarter,
+      });
     }
   };
 
@@ -690,6 +898,7 @@ export function QuranBrowserView({
   const isCurrentlyHiding = hifzState.rule !== 'none' || hifzState.hiddenOverrides.size > 0;
 
   const activePageDisplay = liveScrollInfo?.page ?? selectedPage;
+  activePageForVoiceRef.current = activePageDisplay;
   const activeSurahMeta = surahMap.get(liveScrollInfo?.surah ?? selectedSurah);
   const focusLocationLabel = isMushafMode
     ? `${formatTemplate(t.verse.page, { page: formatNumber(activePageDisplay, lang) })}${
@@ -1343,7 +1552,7 @@ export function QuranBrowserView({
         )
       ) : (
         /* === MODE B: Normal Scrollable Quran Section (with optional bidirectional Continuous Scroll) === */
-        <div className="results-list">
+        <div className="results-list" ref={cardsListRef}>
           {cardsContinuousScroll && cardsPageWindow.start > 1 && (
             <div ref={cardsTopSentinelRef} className="mushaf-scroll-sentinel" />
           )}
@@ -1368,7 +1577,14 @@ export function QuranBrowserView({
             }`;
 
             return (
-              <div key={v.id}>
+              <div
+                key={v.id}
+                data-cards-page={v.page}
+                data-cards-surah={v.surah}
+                data-cards-juz={v.juz}
+                data-cards-hizb={v.hizb}
+                data-cards-quarter={quarterKey}
+              >
                 {showSurahDivider && sm && (
                   <div className="browse-inline-surah-divider">
                     <strong>
@@ -1627,6 +1843,7 @@ export function QuranBrowserView({
                   lastDebug: voiceReveal.lastDebug,
                   debugEnabled: voiceRevealDebug,
                   errorCode: voiceReveal.errorCode,
+                  foundVerseLabel: voiceFoundLabel,
                   onToggle: voiceReveal.toggle,
                   onDismissError: voiceReveal.clearError,
                 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -8,11 +8,14 @@ import {
   Flame,
   GraduationCap,
   Languages,
+  Mic,
+  MicOff,
   RotateCcw,
   Save,
   Shuffle,
   SlidersHorizontal,
   Trash2,
+  X,
   XCircle,
 } from 'lucide-react';
 import type {
@@ -27,14 +30,19 @@ import type {
 import type { TranslationDict } from '../i18n/en';
 import { formatNumber, formatTemplate, toArabicDigits } from '../i18n';
 import { getCategoryDisplayName } from '../notebook/notebookLogic';
-import { isSearchableToken, tokenizeVerse } from '../search/arabicNormalize';
+import { tokenizeVerse } from '../search/arabicNormalize';
 import {
   buildHafsSpanLookup,
   resolveSavedEntryInDataset,
 } from '../search/riwayaAlign';
+import {
+  evaluateQuizVoiceRecitation,
+  tokenizeSpokenArabic,
+  useVoiceReveal,
+} from '../services/voiceReveal';
 
 type QuizSource = 'notebook' | 'quran';
-type QuizType = 'guess_surah' | 'guess_verse' | 'next_verse' | 'prev_verse' | 'fill_ending';
+type QuizType = 'guess_verse' | 'next_verse' | 'prev_verse' | 'guess_surah';
 type StarterHintMode = 'none' | 'one' | 'two' | 'three';
 
 interface QuizCandidate {
@@ -110,7 +118,7 @@ export function QuizView({
   const [source, setSource] = useState<QuizSource>(() =>
     entries.length > 0 ? 'notebook' : 'quran',
   );
-  const [quizType, setQuizType] = useState<QuizType>('guess_surah');
+  const [quizType, setQuizType] = useState<QuizType>('guess_verse');
   const [selectedCatId, setSelectedCatId] = useState<string>('ALL');
 
   const [juzFrom, setJuzFrom] = useState<number | null>(null);
@@ -136,6 +144,67 @@ export function QuizView({
   const [streak, setStreak] = useState(0);
   const [sessionItems, setSessionItems] = useState<QuizSessionItem[]>([]);
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
+  const [voiceFeedback, setVoiceFeedback] = useState<'none' | 'matched' | 'not-close'>('none');
+
+  // Target verse for voice verification in guess_verse, next_verse, and prev_verse
+  const activeVoiceTargetVerse = useMemo<QuranVerse | null>(() => {
+    if (!currentCard) return null;
+    if (quizType === 'guess_verse') return currentCard.verse;
+    if (quizType === 'next_verse') {
+      return activeVerseLookup.get(`${currentCard.surah}:${currentCard.ayah + 1}`) ?? null;
+    }
+    if (quizType === 'prev_verse') {
+      return activeVerseLookup.get(`${currentCard.surah}:${currentCard.ayah - 1}`) ?? null;
+    }
+    return null;
+  }, [currentCard, quizType, activeVerseLookup]);
+
+  const quizStarterSkipCount =
+    quizType === 'guess_verse'
+      ? starterHint === 'one'
+        ? 1
+        : starterHint === 'two'
+          ? 2
+          : starterHint === 'three'
+            ? 3
+            : 0
+      : 0;
+
+  const voiceQuizAllowed =
+    Boolean(activeVoiceTargetVerse) &&
+    (quizType === 'guess_verse' || quizType === 'next_verse' || quizType === 'prev_verse') &&
+    !revealed.has('answer');
+
+  const quizVoiceTargetRef = useRef<QuranVerse | null>(activeVoiceTargetVerse);
+  quizVoiceTargetRef.current = activeVoiceTargetVerse;
+  const quizStarterSkipRef = useRef<number>(quizStarterSkipCount);
+  quizStarterSkipRef.current = quizStarterSkipCount;
+  const quizVoiceStopRef = useRef<() => void>(() => {});
+
+  const quizVoice = useVoiceReveal({
+    enabled: voiceQuizAllowed,
+    transcriptMode: 'full',
+    onSessionStart: () => {
+      setVoiceFeedback('none');
+    },
+    onTranscript: (text, isFinal) => {
+      const target = quizVoiceTargetRef.current;
+      if (!target) return;
+      const evalRes = evaluateQuizVoiceRecitation(text, target, quizStarterSkipRef.current);
+      if (evalRes.matched) {
+        setRevealed((prev) => {
+          const next = new Set(prev);
+          next.add('answer');
+          return next;
+        });
+        setVoiceFeedback('matched');
+        quizVoiceStopRef.current();
+      } else if (isFinal && tokenizeSpokenArabic(text).length >= 2) {
+        setVoiceFeedback('not-close');
+      }
+    },
+  });
+  quizVoiceStopRef.current = quizVoice.stop;
 
   const surahMap = useMemo(
     () => new Map((activeDataset?.surahs ?? []).map((s) => [s.number, s])),
@@ -208,8 +277,6 @@ export function QuizView({
       raw = raw.filter((c) => activeVerseLookup.has(`${c.surah}:${c.ayah + 1}`));
     } else if (quizType === 'prev_verse') {
       raw = raw.filter((c) => activeVerseLookup.has(`${c.surah}:${c.ayah - 1}`));
-    } else if (quizType === 'fill_ending') {
-      raw = raw.filter((c) => tokenizeVerse(c.verse.text).filter(isSearchableToken).length >= 4);
     }
 
     return raw;
@@ -234,6 +301,8 @@ export function QuizView({
 
   const drawNextCard = useCallback(
     (avoidKey?: string) => {
+      quizVoiceStopRef.current();
+      setVoiceFeedback('none');
       setRevealed(new Set());
       setShowPrevHint(false);
       setExtraAfterCount(0);
@@ -279,6 +348,10 @@ export function QuizView({
   ]);
 
   const toggleReveal = (key: string) => {
+    if (key === 'answer') {
+      quizVoiceStopRef.current();
+      setVoiceFeedback('none');
+    }
     setRevealed((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
@@ -461,6 +534,66 @@ export function QuizView({
 
     const canShowPrevHint = Boolean(prevVerse) && quizType !== 'prev_verse';
 
+    const renderQuizVoiceBar = () => {
+      if (quizType === 'guess_surah') return null;
+      const errMsg = quizVoice.errorCode
+        ? quizVoice.errorCode === 'not-supported'
+          ? t.voiceReveal.errorNotSupported
+          : quizVoice.errorCode === 'permission-denied'
+            ? t.voiceReveal.errorPermissionDenied
+            : quizVoice.errorCode === 'no-mic'
+              ? t.voiceReveal.errorNoMic
+              : quizVoice.errorCode === 'network'
+                ? t.voiceReveal.errorNetwork
+                : t.voiceReveal.errorUnknown
+        : null;
+
+      return (
+        <div className="quiz-voice-row">
+          {!revealed.has('answer') && (
+            <button
+              type="button"
+              className={`icon-btn ${quizVoice.isActive ? 'primary' : ''}`}
+              onClick={quizVoice.toggle}
+              aria-pressed={quizVoice.isActive}
+            >
+              {quizVoice.isActive ? <MicOff size={15} /> : <Mic size={15} />}
+              <span>{quizVoice.isActive ? t.quiz.voiceStopBtn : t.quiz.voiceCheckBtn}</span>
+            </button>
+          )}
+
+          {quizVoice.isActive && (
+            <span className="voice-inline-badge">
+              <span className="voice-live-dot" />
+              <span>{t.quiz.voiceListening}</span>
+            </span>
+          )}
+
+          {voiceFeedback === 'matched' && revealed.has('answer') && (
+            <span className="status-chip ok">{t.quiz.voiceMatched}</span>
+          )}
+
+          {voiceFeedback === 'not-close' && !revealed.has('answer') && (
+            <span className="meta-pill">{t.quiz.voiceNotClose}</span>
+          )}
+
+          {errMsg && (
+            <span className="voice-inline-badge is-error">
+              <span>{errMsg}</span>
+              <button
+                type="button"
+                className="tiny-icon-btn"
+                onClick={quizVoice.clearError}
+                aria-label={t.notebook.close}
+              >
+                <X size={12} />
+              </button>
+            </span>
+          )}
+        </div>
+      );
+    };
+
     return (
       <div className="quiz-card">
         <div className="quiz-card-prompt-row">
@@ -470,7 +603,6 @@ export function QuizView({
               (hideSurahAyah ? t.quiz.promptGuessVerseHiddenRef : t.quiz.promptGuessVerse)}
             {quizType === 'next_verse' && t.quiz.promptNextVerse}
             {quizType === 'prev_verse' && t.quiz.promptPrevVerse}
-            {quizType === 'fill_ending' && t.quiz.promptFillEnding}
           </span>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
@@ -601,6 +733,8 @@ export function QuizView({
               </div>
             )}
 
+            {renderQuizVoiceBar()}
+
             {revealed.has('answer') ? (
               <div className="quiz-answer-reveal-box">
                 <div className="quran-text" dir="rtl" lang="ar">
@@ -644,6 +778,8 @@ export function QuizView({
               <span className="ayah-end-ornament">﴿{toArabicDigits(v.ayah)}﴾</span>
             </div>
 
+            {renderQuizVoiceBar()}
+
             {revealed.has('answer') ? (
               <div className="quiz-answer-reveal-box">
                 <div className="field-label">
@@ -680,6 +816,7 @@ export function QuizView({
 
         {quizType === 'prev_verse' && prevVerse && (
           <>
+            {renderQuizVoiceBar()}
             {revealed.has('answer') ? (
               <div className="quiz-answer-reveal-box" style={{ marginBottom: '0.85rem' }}>
                 <div className="field-label">
@@ -720,41 +857,6 @@ export function QuizView({
             </div>
             <div className="quran-text quiz-verse-display" dir="rtl" lang="ar">
               {v.text}
-              <span className="ayah-end-ornament">﴿{toArabicDigits(v.ayah)}﴾</span>
-            </div>
-            {revealed.has('answer') && renderExtraContinuation(v.surah, v.ayah)}
-          </>
-        )}
-
-        {quizType === 'fill_ending' && (
-          <>
-            <div className="quiz-ref-hero">
-              <span className="surah-ref-badge">
-                {surahTitle} · {formatNumber(v.surah, lang)}:{formatNumber(v.ayah, lang)}
-              </span>
-              <span className="meta-pill gold">{pageLabel}</span>
-            </div>
-            <div className="quran-text quiz-verse-display" dir="rtl" lang="ar">
-              {tokens.slice(0, Math.max(1, tokens.length - 3)).join(' ')}{' '}
-              {revealed.has('answer') ? (
-                <span
-                  role="button"
-                  tabIndex={0}
-                  className="quran-token quran-token-hit study-revealed-word"
-                  onClick={() => toggleReveal('answer')}
-                  title={t.quiz.hideAnswer}
-                >
-                  {tokens.slice(-3).join(' ')}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="study-word-pill"
-                  onClick={() => toggleReveal('answer')}
-                >
-                  ••• ••• •••
-                </button>
-              )}
               <span className="ayah-end-ornament">﴿{toArabicDigits(v.ayah)}﴾</span>
             </div>
             {revealed.has('answer') && renderExtraContinuation(v.surah, v.ayah)}
@@ -874,7 +976,7 @@ export function QuizView({
           <div className="control-group">
             <span className="group-label">{t.quiz.typeLabel}</span>
             {(
-              ['guess_surah', 'guess_verse', 'next_verse', 'prev_verse', 'fill_ending'] as QuizType[]
+              ['guess_verse', 'next_verse', 'prev_verse', 'guess_surah'] as QuizType[]
             ).map((qt) => (
               <button
                 key={qt}

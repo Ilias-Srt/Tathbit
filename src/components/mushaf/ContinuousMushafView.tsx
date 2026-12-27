@@ -141,7 +141,7 @@ export function ContinuousMushafView({
     const safeStart = Math.min(604, Math.max(1, anchorPage));
     prependHeightBeforeRef.current = null;
     if (continuousScroll) {
-      pendingJumpTargetPageRef.current = safeStart > 1 ? safeStart : null;
+      pendingJumpTargetPageRef.current = safeStart;
       autoAdvanceLockUntilRef.current = Date.now() + 900;
       setPageWindow({
         start: Math.max(1, safeStart - 3),
@@ -173,7 +173,7 @@ export function ContinuousMushafView({
         window.scrollBy(0, delta);
       }
     }
-  }, [pageWindow.start, pageWindow.end]);
+  }, [jumpToken, pageWindow.start, pageWindow.end]);
 
   // Seamless upward infinite scroll via top sentinel (automatically loads previous pages all the way to Page 1!)
   useEffect(() => {
@@ -516,9 +516,15 @@ export function ContinuousMushafView({
 
       let hiddenKeySet = buildHiddenSet(pageEntries, currentHifz);
 
-      // If the active page is already completely revealed (e.g. finished manually or previously),
-      // immediately transition to the next page and match there!
+      // Never randomly advance pages when hiding is turned OFF (Recite-to-Find handles that in QuranBrowserView)
+      if (currentHifz.rule === 'none' && currentHifz.hiddenOverrides.size === 0) {
+        return;
+      }
+
+      // If hiding IS active and the active page is already completely revealed (e.g. finished manually),
+      // transition to the next page ONLY if it is not locked and actually has hidden words.
       if (hiddenKeySet.size === 0) {
+        if (Date.now() < autoAdvanceLockUntilRef.current) return;
         const nextEntries = advanceVoiceToNextPage(activeVisiblePageRef.current, currentHifz);
         if (!nextEntries) return;
         pageEntries = nextEntries;

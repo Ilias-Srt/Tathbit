@@ -80,6 +80,11 @@ export class WebSpeechEngine implements VoiceRevealEngineAdapter {
   private callbacks: VoiceRevealEngineCallbacks | null = null;
   private lastResultIdx = -1;
   private lastSentLength = 0;
+  private transcriptMode: 'delta' | 'full';
+
+  constructor(options?: { transcriptMode?: 'delta' | 'full' }) {
+    this.transcriptMode = options?.transcriptMode ?? 'delta';
+  }
 
   async start(callbacks: VoiceRevealEngineCallbacks): Promise<void> {
     this.stop();
@@ -147,6 +152,22 @@ export class WebSpeechEngine implements VoiceRevealEngineAdapter {
       this.pulseTimer = window.setTimeout(() => {
         if (this.active) cb.onLevel(this.speechDetected ? 0.45 : 0.14);
       }, 280);
+
+      if (this.transcriptMode === 'full') {
+        const parts: string[] = [];
+        let allFinal = true;
+        for (let i = 0; i < ev.results.length; i++) {
+          const res = ev.results[i];
+          const text = res?.[0]?.transcript?.trim() ?? '';
+          if (text) parts.push(text);
+          if (!res?.isFinal) allFinal = false;
+        }
+        const joined = parts.join(' ').trim();
+        if (joined) {
+          cb.onTranscript({ text: joined, isFinal: allFinal, timestamp: Date.now() });
+        }
+        return;
+      }
 
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const res = ev.results[i];
