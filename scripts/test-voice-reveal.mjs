@@ -271,10 +271,10 @@ const page2Words = hafs.verses
   assert.equal(`${baq3.verse.surah}:${baq3.verse.ayah}`, '2:3');
 
   // Multi-match "Did you mean...?" across entire 6,236-verse Quran:
-  // 1) Repeated verse in Surah Ar-Rahman
-  const multi = findTopRecitedVersesInDataset('فباي الاء ربكما تكذبان', searchIndex, undefined, 6);
-  assert.equal(multi.length, 6, 'Repeated Mutashabihat phrase returns multiple top verse candidates');
-  assert.ok(multi.every((m) => m.verse.surah === 55 && m.matchedPhrase.length > 0));
+  // 1) Repeated verse in Surah Ar-Rahman (unlimited maxResults = 0 MUST return all 31 verses!)
+  const multiAll = findTopRecitedVersesInDataset('فباي الاء ربكما تكذبان', searchIndex, undefined, 0);
+  assert.equal(multiAll.length, 31, `Repeated Ar-Rahman verse must return all 31 occurrences when unlimited (got ${multiAll.length})`);
+  assert.ok(multiAll.every((m) => m.verse.surah === 55 && m.matchedPhrase.length > 0));
 
   // 2) Short exact verse ALSO contained in longer verses ("الحمد لله رب العالمين") -> MUST return > 1 match!
   const hamdMulti = findTopRecitedVersesInDataset('الحمد لله رب العالمين', searchIndex, undefined, 8);

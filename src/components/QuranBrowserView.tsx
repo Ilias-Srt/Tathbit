@@ -11,10 +11,11 @@ import {
   FileText,
   FolderPlus,
   Highlighter,
-  Info,
   Languages,
   LayoutList,
   Loader2,
+  Mic,
+  MicOff,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
@@ -150,7 +151,6 @@ export function QuranBrowserView({
   const [markScope, setMarkScope] = useState<'word' | 'verse'>('word');
   const [hifzScope, setHifzScope] = useState<'word' | 'verse'>('word');
   const [hifzState, setHifzState] = useState<PersistentHifzState>(() => createInitialHifzState());
-  const [hifzTipOpen, setHifzTipOpen] = useState<boolean>(false);
   const [hifzActionCmd, setHifzActionCmd] = useState<{
     seq: number;
     kind: 'next-opening' | 'next-word' | 'next-verse';
@@ -277,9 +277,10 @@ export function QuranBrowserView({
   const voiceRevealEnabled = voiceRevealSupportedHere && toolMode === 'hifz';
   const isCurrentlyHidingForVoice = hifzState.rule !== 'none' || hifzState.hiddenOverrides.size > 0;
   const voiceRevealStopRef = useRef<() => void>(() => {});
+  const voiceJumpStopRef = useRef<() => void>(() => {});
 
   const resolveReciteToFind = useCallback(
-    (fullSpokenText: string, forceStopOnEmpty: boolean) => {
+    (fullSpokenText: string, forceStopOnEmpty: boolean, stopFn: () => void) => {
       if (voiceFindSettleTimerRef.current !== null) {
         window.clearTimeout(voiceFindSettleTimerRef.current);
         voiceFindSettleTimerRef.current = null;
@@ -296,43 +297,82 @@ export function QuranBrowserView({
         };
       }
 
-      // Scan ALL ~6,236 verses equally (no nearest-page bias!) so multiple matches ALWAYS trigger "Did you mean...?"
+      // Scan ALL ~6,236 verses equally with NO result cap (maxResults = 0) so EVERY matching verse is shown!
       const matches = findTopRecitedVersesInDataset(
         trimmed,
         voiceFindIndexRef.current.index,
         undefined,
-        8,
+        0,
       );
 
       if (matches.length === 0) {
         if (forceStopOnEmpty) {
           voiceFindLatestTextRef.current = '';
-          voiceRevealStopRef.current();
+          stopFn();
         }
         return;
       }
 
       voiceFindLatestTextRef.current = '';
       if (matches.length > 1 && voiceDidYouMeanRef.current) {
-        // Multiple verses match across the Quran -> NEVER jump blindly to one; let user pick!
+        // Multiple verses match across the Quran -> NEVER jump blindly to one; show ALL choices!
         setVoiceCandidates(matches);
-        voiceRevealStopRef.current();
+        stopFn();
         return;
       }
 
       // Exactly 1 unique match (or "Did you mean...?" disabled in Settings) -> jump straight there!
       setVoiceCandidates([]);
       jumpToLocatedVerse(matches[0].verse);
-      voiceRevealStopRef.current();
+      stopFn();
     },
     [jumpToLocatedVerse],
   );
 
+  // Dedicated "Voice Jump to Verse" controller — available EVERYWHERE in the Quran tab (Mushaf, Flow & Cards)!
+  const voiceJump = useVoiceReveal({
+    enabled: true,
+    transcriptMode: 'full',
+    onSessionStart: () => {
+      voiceRevealStopRef.current();
+      setVoiceCandidates([]);
+      setVoiceFoundLabel(null);
+      voiceFindLatestTextRef.current = '';
+      if (voiceFindSettleTimerRef.current !== null) {
+        window.clearTimeout(voiceFindSettleTimerRef.current);
+        voiceFindSettleTimerRef.current = null;
+      }
+    },
+    onTranscript: (text, isFinal) => {
+      const clean = text.trim();
+      if (!clean) return;
+      voiceFindLatestTextRef.current = clean;
+      if (voiceFindSettleTimerRef.current !== null) {
+        window.clearTimeout(voiceFindSettleTimerRef.current);
+        voiceFindSettleTimerRef.current = null;
+      }
+      if (isFinal) {
+        resolveReciteToFind(clean, true, () => voiceJumpStopRef.current());
+        return;
+      }
+      const wordCount = clean.split(/\s+/).filter(Boolean).length;
+      if (wordCount >= 2) {
+        voiceFindSettleTimerRef.current = window.setTimeout(() => {
+          resolveReciteToFind(voiceFindLatestTextRef.current, false, () =>
+            voiceJumpStopRef.current(),
+          );
+        }, 1150);
+      }
+    },
+  });
+  voiceJumpStopRef.current = voiceJump.stop;
+
   const voiceReveal = useVoiceReveal({
     enabled: voiceRevealEnabled,
-    // Full clean session transcript when nothing is hidden (Recite-to-Find), delta chunks when revealing hidden words!
+    // Full clean session transcript when nothing is hidden (fallback Recite-to-Find), delta chunks when revealing hidden words!
     transcriptMode: isCurrentlyHidingForVoice ? 'delta' : 'full',
     onSessionStart: () => {
+      voiceJumpStopRef.current();
       setVoiceSessionSeq((s) => s + 1);
       setVoiceCandidates([]);
       voiceFindLatestTextRef.current = '';
@@ -353,15 +393,15 @@ export function QuranBrowserView({
           voiceFindSettleTimerRef.current = null;
         }
         if (isFinal) {
-          resolveReciteToFind(clean, true);
+          resolveReciteToFind(clean, true, () => voiceRevealStopRef.current());
           return;
         }
-        // Wait 1.15s of pause after the latest interim phrase so the full recited phrase is heard cleanly
-        // (prevents premature jumps AND prevents Chrome continuous-mode silence from dropping results!)
         const wordCount = clean.split(/\s+/).filter(Boolean).length;
         if (wordCount >= 2) {
           voiceFindSettleTimerRef.current = window.setTimeout(() => {
-            resolveReciteToFind(voiceFindLatestTextRef.current, false);
+            resolveReciteToFind(voiceFindLatestTextRef.current, false, () =>
+              voiceRevealStopRef.current(),
+            );
           }, 1150);
         }
         return;
@@ -381,9 +421,9 @@ export function QuranBrowserView({
   }, []);
 
   useEffect(() => {
-    onVoiceActiveChange?.(voiceReveal.isActive);
+    onVoiceActiveChange?.(voiceReveal.isActive || voiceJump.isActive);
     return () => onVoiceActiveChange?.(false);
-  }, [voiceReveal.isActive, onVoiceActiveChange]);
+  }, [voiceReveal.isActive, voiceJump.isActive, onVoiceActiveChange]);
   // Mutually exclusive browse unit: ONLY ONE is active at a time
   const [browseUnit, setBrowseUnit] = useState<NavigationUnit>(() =>
     preferredFilterUnits.includes('surah') ? 'surah' : preferredFilterUnits[0] ?? 'surah',
@@ -806,7 +846,6 @@ export function QuranBrowserView({
   );
 
   const handleSelectHifzRule = (rule: Exclude<HifzRule, 'none'>) => {
-    setHifzTipOpen(false);
     setHifzState({
       rule,
       lastActiveRule: rule,
@@ -816,7 +855,6 @@ export function QuranBrowserView({
   };
 
   const handleToggleHideShowAll = () => {
-    setHifzTipOpen(false);
     setHifzState((prev) => {
       const isHiding = prev.rule !== 'none' || prev.hiddenOverrides.size > 0;
       if (isHiding) {
@@ -844,17 +882,17 @@ export function QuranBrowserView({
     setToolMode(mode);
     if (mode !== 'read') setMushafSelectedVerse(null);
     if (mode === 'hifz') {
-      // Default to Show All on entering Hifz so Recite-to-Find works immediately,
-      // and show the dismissible quick tip explaining Voice Find vs Hide All!
-      setHifzState((prev) => ({
-        ...prev,
-        rule: 'none',
-        revealedOverrides: new Set(),
-        hiddenOverrides: new Set(),
-      }));
-      setHifzTipOpen(true);
-    } else {
-      setHifzTipOpen(false);
+      // Entering Hifz immediately hides using the last active rule (default: Hide All)
+      setHifzState((prev) =>
+        prev.rule === 'none' && prev.hiddenOverrides.size === 0
+          ? {
+              ...prev,
+              rule: prev.lastActiveRule,
+              revealedOverrides: new Set(),
+              hiddenOverrides: new Set(),
+            }
+          : prev,
+      );
     }
   };
 
@@ -1173,6 +1211,18 @@ export function QuranBrowserView({
                 <LayoutList size={13} />
                 <span>{t.mushaf.modeCards}</span>
               </button>
+
+              {/* Always-available Voice Jump to Verse mic button right next to Cards (Mushaf, Flow & Cards) */}
+              <button
+                type="button"
+                className={`pill-btn compact voice-jump-pill-btn ${voiceJump.isActive ? 'is-listening' : ''}`}
+                aria-pressed={voiceJump.isActive}
+                aria-label={voiceJump.isActive ? t.voiceReveal.stopBtn : t.voiceReveal.findListening}
+                title={voiceJump.isActive ? t.voiceReveal.stopBtn : t.voiceReveal.findListening}
+                onClick={voiceJump.toggle}
+              >
+                {voiceJump.isActive ? <MicOff size={13} /> : <Mic size={13} />}
+              </button>
             </div>
 
             <div className="browse-header-actions">
@@ -1365,39 +1415,63 @@ export function QuranBrowserView({
         </div>
       )}
 
-      {/* Dismissible Hifz Quick Tip shown each time user enters Hifz mode (default = Show All for Recite-to-Find) */}
-      {isMushafMode && toolMode === 'hifz' && hifzTipOpen && (
-        <div className="hifz-tip-banner no-print" role="note">
-          <div className="hifz-tip-content">
-            <Info size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
-            <span>{t.voiceReveal.hifzTipBody}</span>
-          </div>
-          <div className="hifz-tip-actions">
-            <button
-              type="button"
-              className="mini-btn active"
-              onClick={() => handleSelectHifzRule('all')}
-            >
-              <EyeOff size={13} />
-              <span>{t.mushaf.presetHideAll}</span>
-            </button>
-            <button
-              type="button"
-              className="tiny-icon-btn"
-              onClick={() => setHifzTipOpen(false)}
-              aria-label={t.notebook.close}
-            >
-              <X size={14} />
-            </button>
-          </div>
+      {/* Live Voice Jump status / error / located-verse feedback (works across Mushaf, Flow & Cards) */}
+      {(voiceJump.isActive || voiceJump.errorCode || voiceFoundLabel) && (
+        <div
+          className={`voice-inline-strip no-print ${voiceJump.errorCode ? 'is-error' : ''}`}
+          role="status"
+          aria-live="polite"
+        >
+          {voiceJump.errorCode ? (
+            <>
+              <span>
+                {voiceJump.errorCode === 'not-supported'
+                  ? t.voiceReveal.errorNotSupported
+                  : voiceJump.errorCode === 'permission-denied'
+                    ? t.voiceReveal.errorPermissionDenied
+                    : voiceJump.errorCode === 'no-mic'
+                      ? t.voiceReveal.errorNoMic
+                      : voiceJump.errorCode === 'network'
+                        ? t.voiceReveal.errorNetwork
+                        : t.voiceReveal.errorUnknown}
+              </span>
+              <button
+                type="button"
+                className="tiny-icon-btn"
+                onClick={voiceJump.clearError}
+                aria-label={t.notebook.close}
+              >
+                <X size={13} />
+              </button>
+            </>
+          ) : voiceFoundLabel && !voiceJump.isActive ? (
+            <>
+              <span>{formatTemplate(t.voiceReveal.foundVerse, { ref: voiceFoundLabel })}</span>
+              <button
+                type="button"
+                className="tiny-icon-btn"
+                onClick={() => setVoiceFoundLabel(null)}
+                aria-label={t.notebook.close}
+              >
+                <X size={13} />
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="voice-live-dot" />
+              <span>{t.voiceReveal.findListening}</span>
+            </>
+          )}
         </div>
       )}
 
-      {/* Multi-match "Did you mean...?" chooser when Recite-to-Find matches multiple verses across the Quran */}
-      {isMushafMode && toolMode === 'hifz' && voiceCandidates.length > 1 && (
+      {/* Multi-match "Did you mean...?" chooser — shows ALL matching verses across the Quran (Mushaf, Flow & Cards) */}
+      {voiceCandidates.length > 1 && (
         <div className="voice-didyoumean-card no-print" role="region" aria-label={t.voiceReveal.didYouMeanTitle}>
           <div className="voice-didyoumean-head">
-            <strong>{t.voiceReveal.didYouMeanTitle}</strong>
+            <strong>
+              {t.voiceReveal.didYouMeanTitle} ({formatNumber(voiceCandidates.length, lang)})
+            </strong>
             <button
               type="button"
               className="tiny-icon-btn"
@@ -1706,6 +1780,7 @@ export function QuranBrowserView({
             return (
               <div
                 key={v.id}
+                data-verse-key={`${v.surah}:${v.ayah}`}
                 data-cards-page={v.page}
                 data-cards-surah={v.surah}
                 data-cards-juz={v.juz}

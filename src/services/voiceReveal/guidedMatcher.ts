@@ -964,12 +964,11 @@ export function findTopRecitedVersesInDataset(
   });
 
   const topScore = typedCandidates[0].match.score;
-  const closeEnough = typedCandidates
+  const filtered = typedCandidates
     .filter((c) => c.match.score >= topScore - 0.55)
-    .slice(0, maxResults)
     .map((c) => c.match);
 
-  return closeEnough;
+  return maxResults > 0 ? filtered.slice(0, maxResults) : filtered;
 }
 
 /**
@@ -1059,7 +1058,7 @@ export function findApproximateSearchSuggestions(
       if (seen.has(s.clean)) continue;
       seen.add(s.clean);
       out.push(s.clean);
-      if (out.length >= maxResults) break;
+      if (maxResults > 0 && out.length >= maxResults) break;
     }
     return out;
   }
@@ -1105,7 +1104,7 @@ export function findApproximateSearchSuggestions(
     if (c.phrase === cleanRaw || seen.has(c.phrase)) continue;
     seen.add(c.phrase);
     out.push(c.phrase);
-    if (out.length >= maxResults) break;
+    if (maxResults > 0 && out.length >= maxResults) break;
   }
   return out;
 }

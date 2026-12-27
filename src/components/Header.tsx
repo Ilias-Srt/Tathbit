@@ -293,29 +293,30 @@ export function Header({
           </div>
 
           {/* Always-visible top-right Focus Mode, Quran Jump Portal (in Quran view) & Settings Gear */}
-          <button
-            type="button"
-            className={`icon-btn touch-target ${focusMode ? 'active' : ''}`}
-            title={focusMode ? t.mushaf.exitFocusBtn : t.mushaf.focusModeBtn}
-            aria-label={focusMode ? t.mushaf.exitFocusBtn : t.mushaf.focusModeBtn}
-            aria-pressed={focusMode}
-            onClick={onToggleFocusMode}
-          >
-            {focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-          </button>
+          <div className="header-focus-settings-group" data-tour="settings-gear">
+            <button
+              type="button"
+              className={`icon-btn touch-target ${focusMode ? 'active' : ''}`}
+              title={focusMode ? t.mushaf.exitFocusBtn : t.mushaf.focusModeBtn}
+              aria-label={focusMode ? t.mushaf.exitFocusBtn : t.mushaf.focusModeBtn}
+              aria-pressed={focusMode}
+              onClick={onToggleFocusMode}
+            >
+              {focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </button>
 
-          <div id="tathbit-header-quran-nav" className="header-quran-nav-slot" />
+            <div id="tathbit-header-quran-nav" className="header-quran-nav-slot" />
 
-          <button
-            type="button"
-            className="icon-btn touch-target"
-            data-tour="settings-gear"
-            title={t.nav.backupSettings}
-            aria-label={t.nav.backupSettings}
-            onClick={onOpenSettings}
-          >
-            <Settings size={16} />
-          </button>
+            <button
+              type="button"
+              className="icon-btn touch-target"
+              title={t.nav.backupSettings}
+              aria-label={t.nav.backupSettings}
+              onClick={onOpenSettings}
+            >
+              <Settings size={16} />
+            </button>
+          </div>
         </div>
       </div>
     </header>

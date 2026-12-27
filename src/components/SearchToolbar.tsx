@@ -129,7 +129,7 @@ export function SearchToolbar({
         index: buildDatasetVerseSearchIndex(activeDataset.verses),
       };
     }
-    return findApproximateSearchSuggestions(trimmed, verseIndexCacheRef.current.index, 6);
+    return findApproximateSearchSuggestions(trimmed, verseIndexCacheRef.current.index, 0);
   }, [
     voiceDidYouMean,
     dismissedDidYouMean,

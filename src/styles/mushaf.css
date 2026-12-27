@@ -2179,7 +2179,14 @@ body.tathbit-focus-mode .mushaf-floating-bar {
 }
 
 
-/* === Header Quran Jump Portal (between Focus Mode & Settings Gear) === */
+/* === Header Focus Mode + Quran Jump Portal + Settings Gear Group === */
+.header-focus-settings-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
 .header-quran-nav-slot:empty {
   display: none;
 }
@@ -2242,6 +2249,12 @@ body.tathbit-focus-mode .mushaf-floating-bar {
 }
 
 @media (max-width: 767px) {
+  .header-focus-settings-group {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0.36rem;
+  }
+
   .header-quran-nav-slot {
     flex: 1 1 150px;
     max-width: none;
@@ -2441,6 +2454,22 @@ body.tathbit-focus-mode .mushaf-floating-bar {
   display: flex;
   flex-direction: column;
   gap: 0.42rem;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-inline-end: 0.25rem;
+}
+
+.voice-jump-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+}
+
+.voice-jump-pill-btn.is-listening {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
 }
 
 .voice-didyoumean-item {
