@@ -16,7 +16,7 @@ import type { LatinPhraseSuggestion } from '../search/latinTransliteration';
 import {
   buildDatasetVerseSearchIndex,
   cleanSpokenArabicForSearch,
-  findTopRecitedVersesInDataset,
+  findApproximateSearchSuggestions,
   useVoiceReveal,
   type PreparedVerseSearchEntry,
 } from '../services/voiceReveal';
@@ -79,7 +79,6 @@ export function SearchToolbar({
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [latinGuideOpen, setLatinGuideOpen] = useState(false);
   const [surahFilterText, setSurahFilterText] = useState('');
-  const [lastSpokenQuery, setLastSpokenQuery] = useState<string | null>(null);
   const [dismissedDidYouMean, setDismissedDidYouMean] = useState(false);
   const verseIndexCacheRef = useRef<{ id: string; index: PreparedVerseSearchEntry[] } | null>(null);
 
@@ -95,7 +94,6 @@ export function SearchToolbar({
     onTranscript: (text, isFinal) => {
       const cleaned = cleanSpokenArabicForSearch(text);
       if (cleaned) {
-        setLastSpokenQuery(cleaned);
         setDismissedDidYouMean(false);
         onQueryChange(cleaned);
       }
@@ -107,21 +105,20 @@ export function SearchToolbar({
   voiceSearchStopRef.current = voiceSearch.stop;
 
   useEffect(() => {
-    if (!query.trim()) {
-      setLastSpokenQuery(null);
-      setDismissedDidYouMean(false);
-    }
+    setDismissedDidYouMean(false);
   }, [query]);
 
-  // Uncertain Voice Search fallback: ONLY when Voice Search produced 0 exact hits across the Quran
-  // (when hits > 0, all Mutashabihat already appear cleanly in the results list!)
-  const voiceSearchDidYouMean = useMemo(() => {
+  // 0-hit approximate extrapolation for BOTH normal typed Arabic AND Voice Search:
+  // ONLY appears when exact Search returned 0 hits (never shown when real Mutashabihat hits already exist!)
+  const approximateSearchDidYouMean = useMemo(() => {
+    const trimmed = query.trim();
     if (
       !voiceDidYouMean ||
       dismissedDidYouMean ||
-      !lastSpokenQuery ||
       !activeDataset ||
-      query.trim() !== lastSpokenQuery ||
+      isLatinInput ||
+      options.mode === 'exact_tashkeel' ||
+      trimmed.length < 2 ||
       searchHitCount > 0
     ) {
       return [];
@@ -132,27 +129,16 @@ export function SearchToolbar({
         index: buildDatasetVerseSearchIndex(activeDataset.verses),
       };
     }
-    const raw = findTopRecitedVersesInDataset(
-      lastSpokenQuery,
-      verseIndexCacheRef.current.index,
-      undefined,
-      6,
-      { allowRelaxedTwoWord: true },
-    );
-    const seen = new Set<string>();
-    const out: Array<{ phrase: string; ref: string; surah: number; ayah: number }> = [];
-    for (const r of raw) {
-      if (!r.matchedPhrase || seen.has(r.matchedPhrase)) continue;
-      seen.add(r.matchedPhrase);
-      out.push({
-        phrase: r.matchedPhrase,
-        ref: `${r.verse.surah}:${r.verse.ayah}`,
-        surah: r.verse.surah,
-        ayah: r.verse.ayah,
-      });
-    }
-    return out;
-  }, [voiceDidYouMean, dismissedDidYouMean, lastSpokenQuery, activeDataset, query, searchHitCount]);
+    return findApproximateSearchSuggestions(trimmed, verseIndexCacheRef.current.index, 6);
+  }, [
+    voiceDidYouMean,
+    dismissedDidYouMean,
+    activeDataset,
+    isLatinInput,
+    options.mode,
+    query,
+    searchHitCount,
+  ]);
 
   const activeFilterCount = useMemo(() => {
     const s = options.scope;
@@ -336,24 +322,21 @@ export function SearchToolbar({
         </div>
       )}
 
-      {/* Uncertain Voice Search "Did you mean...?" chips (ONLY when Voice Search got 0 exact hits) */}
-      {voiceSearchDidYouMean.length > 0 && (
+      {/* Approximate 0-hit "Did you mean...?" chips (ONLY when Search got 0 exact hits) */}
+      {approximateSearchDidYouMean.length > 0 && (
         <div className="latin-suggestions-bar" role="region" aria-label={t.voiceReveal.didYouMeanTitle}>
           <span className="latin-detected-label">{t.voiceReveal.didYouMeanTitle}</span>
           <div className="latin-chips-list">
-            {voiceSearchDidYouMean.map((item) => (
+            {approximateSearchDidYouMean.map((phrase) => (
               <button
-                key={item.phrase}
+                key={phrase}
                 type="button"
                 dir="rtl"
                 lang="ar"
                 className="latin-suggestion-chip"
-                onClick={() => {
-                  setLastSpokenQuery(null);
-                  onQueryChange(item.phrase);
-                }}
+                onClick={() => onQueryChange(phrase)}
               >
-                {item.phrase}
+                {phrase}
               </button>
             ))}
           </div>

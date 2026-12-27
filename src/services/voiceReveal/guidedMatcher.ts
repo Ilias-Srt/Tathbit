@@ -16,8 +16,9 @@ const VOICE_NORM_CFG: TolerantNormConfig = {
 // Strict Same-Ayah Lookahead: ONLY next 1..2 hidden words INSIDE the current Ayah (offsets 0 and 1)
 const SAME_AYAH_LOOKAHEAD = 2;
 
-// Strip punctuation, Latin letters, numerals, and Quranic stop marks from ASR transcript
-const NON_ARABIC_SEP_RE = /[^\u0621-\u064A\u064B-\u065F\u0670\u0671\u06CC\u06D2\u06E5-\u06E8\s]+/g;
+// Strip punctuation, Latin letters, numerals, and non-Arabic separators from ASR transcript
+// (keep U+06D6..U+06ED Quranic marks out of separator match so U+06E1 sukun never splits a word!)
+const NON_ARABIC_SEP_RE = /[^\u0621-\u064A\u064B-\u065F\u0670\u0671\u06CC\u06D2\u06D6-\u06ED\s]+/g;
 
 // All 29 Surahs that begin with Al-Huruf al-Muqatta'at (disconnected opening letters)
 const MUQATTAAT_SURAH_SET = new Set<number>([
@@ -693,8 +694,11 @@ export function matchSpokenAgainstHidden(
  */
 export function cleanSpokenArabicForSearch(transcript: string): string {
   const cleaned = transcript
+    // Strip tashkeel, tatweel, dagger alif, and Uthmani annotation marks (including U+06E1 sukun)
+    // BEFORE replacing non-Arabic separators so words are never split on Uthmani marks!
+    .replace(/[\u0640\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
+    .replace(/\u0671/g, '\u0627')
     .replace(NON_ARABIC_SEP_RE, ' ')
-    .replace(/[\u064B-\u065F\u0670]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
   return cleaned;
@@ -912,14 +916,13 @@ export function findTopRecitedVersesInDataset(
     const isRelaxedTwoWord =
       Boolean(options?.allowRelaxedTwoWord) &&
       bestLocal.matchedWords >= 2 &&
-      bestLocal.avgSimilarity >= 0.84;
+      bestLocal.avgSimilarity >= 0.8;
 
     if (!isShortFullVerse && !isStrongPhrase && !isRelaxedTwoWord) continue;
 
-    const score =
-      bestLocal.matchedWords * 1.0 +
-      bestLocal.avgSimilarity * 1.2 +
-      (bestLocal.matchedWords === entry.words.length ? 0.35 : 0);
+    // Pure phrase-match score (no large short-verse bias so Mutashabihat in longer verses stay on equal footing!)
+    const score = bestLocal.matchedWords * 1.0 + bestLocal.avgSimilarity * 1.2;
+    const exactFullBonus = bestLocal.matchedWords === entry.words.length ? 1 : 0;
 
     const slice = entry.words.slice(bestLocal.startTargetIdx, bestLocal.endTargetIdx + 1);
     const matchedPhrase = cleanSpokenArabicForSearch(slice.map((w) => w.rawText).join(' '));
@@ -936,25 +939,33 @@ export function findTopRecitedVersesInDataset(
         matchedPhrase,
       },
       dist,
-    });
+      exactFullBonus,
+    } as { match: RecitedVerseMatch; dist: number; exactFullBonus: number });
   }
 
   if (rawCandidates.length === 0) return [];
 
-  rawCandidates.sort((a, b) => {
+  const typedCandidates = rawCandidates as Array<{
+    match: RecitedVerseMatch;
+    dist: number;
+    exactFullBonus: number;
+  }>;
+
+  typedCandidates.sort((a, b) => {
     if (Math.abs(b.match.score - a.match.score) > 0.08) {
       return b.match.score - a.match.score;
     }
-    if (a.dist !== b.dist) return a.dist - b.dist;
+    if (b.exactFullBonus !== a.exactFullBonus) return b.exactFullBonus - a.exactFullBonus;
+    if (preferredPage !== undefined && a.dist !== b.dist) return a.dist - b.dist;
     if (a.match.verse.surah !== b.match.verse.surah) {
       return a.match.verse.surah - b.match.verse.surah;
     }
     return a.match.verse.ayah - b.match.verse.ayah;
   });
 
-  const topScore = rawCandidates[0].match.score;
-  const closeEnough = rawCandidates
-    .filter((c) => c.match.score >= topScore - 0.42)
+  const topScore = typedCandidates[0].match.score;
+  const closeEnough = typedCandidates
+    .filter((c) => c.match.score >= topScore - 0.55)
     .slice(0, maxResults)
     .map((c) => c.match);
 
@@ -971,6 +982,132 @@ export function findRecitedVerseInDataset(
 ): RecitedVerseMatch | null {
   const top = findTopRecitedVersesInDataset(transcript, index, preferredPage, 1);
   return top[0] ?? null;
+}
+
+const vocabCacheByIndex = new WeakMap<
+  readonly PreparedVerseSearchEntry[],
+  Array<{ norm: string; clean: string; freq: number }>
+>();
+
+function getIndexVocabulary(
+  index: readonly PreparedVerseSearchEntry[],
+): Array<{ norm: string; clean: string; freq: number }> {
+  const cached = vocabCacheByIndex.get(index);
+  if (cached) return cached;
+  const map = new Map<string, { norm: string; clean: string; freq: number }>();
+  for (const entry of index) {
+    for (const w of entry.words) {
+      const norm = w.singleVariants[0];
+      if (!norm || norm.length < 2) continue;
+      const clean = cleanSpokenArabicForSearch(w.rawText);
+      if (!clean) continue;
+      const existing = map.get(norm);
+      if (existing) {
+        existing.freq++;
+      } else {
+        map.set(norm, { norm, clean, freq: 1 });
+      }
+    }
+  }
+  const list = [...map.values()];
+  vocabCacheByIndex.set(index, list);
+  return list;
+}
+
+/**
+ * Extrapolates approximate Quranic search suggestions across ALL ~6,236 verses when a normal
+ * or voice Search returns 0 exact hits (handles both 1-word typos and multi-word fuzzy phrases).
+ */
+export function findApproximateSearchSuggestions(
+  rawQuery: string,
+  index: readonly PreparedVerseSearchEntry[],
+  maxResults = 6,
+): string[] {
+  const spoken = tokenizeSpokenArabic(rawQuery);
+  if (spoken.length === 0) return [];
+
+  // Case 1: Single Arabic word with a typo or ASR slip -> fuzzy Levenshtein lookup over Quran vocabulary
+  if (spoken.length === 1) {
+    const queryForms = spoken[0];
+    if (!queryForms || queryForms.length === 0) return [];
+    const qLen = queryForms[0].length;
+    if (qLen < 2) return [];
+    const vocab = getIndexVocabulary(index);
+    const scored: Array<{ clean: string; score: number; freq: number }> = [];
+    const minSim = qLen <= 3 ? 0.66 : 0.7;
+
+    for (const item of vocab) {
+      if (Math.abs(item.norm.length - qLen) > 2) continue;
+      let bestSim = 0;
+      for (const qf of queryForms) {
+        const s = normalizedSimilarity(qf, item.norm);
+        if (s > bestSim) bestSim = s;
+      }
+      if (bestSim >= minSim && bestSim < 1.0) {
+        scored.push({ clean: item.clean, score: bestSim, freq: item.freq });
+      } else if (bestSim === 1.0) {
+        scored.push({ clean: item.clean, score: 1.0, freq: item.freq });
+      }
+    }
+
+    scored.sort((a, b) =>
+      Math.abs(b.score - a.score) > 0.04 ? b.score - a.score : b.freq - a.freq,
+    );
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const s of scored) {
+      if (seen.has(s.clean)) continue;
+      seen.add(s.clean);
+      out.push(s.clean);
+      if (out.length >= maxResults) break;
+    }
+    return out;
+  }
+
+  // Case 2: Multi-word phrase with 0 exact hits -> relaxed approximate scan across ALL 6,236 verses
+  const windowSpoken = spoken.length > 8 ? spoken.slice(0, 8) : spoken;
+  const spokenStems = new Set<string>();
+  for (const forms of windowSpoken) {
+    for (const f of forms) {
+      spokenStems.add(f);
+      if (f.length >= 3) spokenStems.add(f.slice(0, 3));
+    }
+  }
+
+  const phraseCandidates: Array<{ phrase: string; score: number }> = [];
+  const minMatched = Math.max(2, Math.ceil(windowSpoken.length * 0.6));
+
+  for (const entry of index) {
+    let stemHits = 0;
+    for (const st of spokenStems) {
+      if (entry.fastTokenSet.has(st)) {
+        stemHits++;
+        if (stemHits >= 1) break;
+      }
+    }
+    if (stemHits < 1) continue;
+
+    const local = scoreSequentialPhraseInVerse(windowSpoken, entry.words);
+    if (local.matchedWords < minMatched || local.avgSimilarity < 0.72) continue;
+
+    const slice = entry.words.slice(local.startTargetIdx, local.endTargetIdx + 1);
+    const phrase = cleanSpokenArabicForSearch(slice.map((w) => w.rawText).join(' '));
+    if (!phrase) continue;
+    const score = local.matchedWords * 1.0 + local.avgSimilarity * 1.2;
+    phraseCandidates.push({ phrase, score });
+  }
+
+  phraseCandidates.sort((a, b) => b.score - a.score);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const cleanRaw = cleanSpokenArabicForSearch(rawQuery);
+  for (const c of phraseCandidates) {
+    if (c.phrase === cleanRaw || seen.has(c.phrase)) continue;
+    seen.add(c.phrase);
+    out.push(c.phrase);
+    if (out.length >= maxResults) break;
+  }
+  return out;
 }
 
 export interface QuizVoiceEvalResult {

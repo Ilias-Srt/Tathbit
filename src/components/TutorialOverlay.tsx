@@ -17,7 +17,7 @@ interface SpotlightRect {
   height: number;
 }
 
-const MOBILE_DRAWER_TARGETS = new Set(['sidebar-categories', 'sidebar-tools']);
+const MOBILE_DRAWER_TARGETS = new Set(['sidebar-categories']);
 
 function isMobileViewport(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;

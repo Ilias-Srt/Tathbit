@@ -212,11 +212,8 @@ export function QuranBrowserView({
   const voiceFindIndexRef = useRef<{ datasetId: string; index: PreparedVerseSearchEntry[] } | null>(
     null,
   );
-  const voiceFindBufferRef = useRef<{ words: string[]; lastAt: number; lastFoundKey: string | null }>({
-    words: [],
-    lastAt: 0,
-    lastFoundKey: null,
-  });
+  const voiceFindSettleTimerRef = useRef<number | null>(null);
+  const voiceFindLatestTextRef = useRef<string>('');
   const voiceFoundTimerRef = useRef<number | null>(null);
   const registerVoiceTranscriptHandler = useCallback(
     (handler: ((text: string) => void) | null) => {
@@ -278,88 +275,94 @@ export function QuranBrowserView({
     viewMode === 'continuous' ||
     (viewMode === 'mushaf_page' && Boolean(activeEditionObj?.supportsWordInteraction));
   const voiceRevealEnabled = voiceRevealSupportedHere && toolMode === 'hifz';
+  const isCurrentlyHidingForVoice = hifzState.rule !== 'none' || hifzState.hiddenOverrides.size > 0;
   const voiceRevealStopRef = useRef<() => void>(() => {});
+
+  const resolveReciteToFind = useCallback(
+    (fullSpokenText: string, forceStopOnEmpty: boolean) => {
+      if (voiceFindSettleTimerRef.current !== null) {
+        window.clearTimeout(voiceFindSettleTimerRef.current);
+        voiceFindSettleTimerRef.current = null;
+      }
+      const ds = activeDatasetRef.current;
+      if (!ds) return;
+      const trimmed = fullSpokenText.trim();
+      if (!trimmed) return;
+
+      if (!voiceFindIndexRef.current || voiceFindIndexRef.current.datasetId !== ds.meta.id) {
+        voiceFindIndexRef.current = {
+          datasetId: ds.meta.id,
+          index: buildDatasetVerseSearchIndex(ds.verses),
+        };
+      }
+
+      // Scan ALL ~6,236 verses equally (no nearest-page bias!) so multiple matches ALWAYS trigger "Did you mean...?"
+      const matches = findTopRecitedVersesInDataset(
+        trimmed,
+        voiceFindIndexRef.current.index,
+        undefined,
+        8,
+      );
+
+      if (matches.length === 0) {
+        if (forceStopOnEmpty) {
+          voiceFindLatestTextRef.current = '';
+          voiceRevealStopRef.current();
+        }
+        return;
+      }
+
+      voiceFindLatestTextRef.current = '';
+      if (matches.length > 1 && voiceDidYouMeanRef.current) {
+        // Multiple verses match across the Quran -> NEVER jump blindly to one; let user pick!
+        setVoiceCandidates(matches);
+        voiceRevealStopRef.current();
+        return;
+      }
+
+      // Exactly 1 unique match (or "Did you mean...?" disabled in Settings) -> jump straight there!
+      setVoiceCandidates([]);
+      jumpToLocatedVerse(matches[0].verse);
+      voiceRevealStopRef.current();
+    },
+    [jumpToLocatedVerse],
+  );
+
   const voiceReveal = useVoiceReveal({
     enabled: voiceRevealEnabled,
+    // Full clean session transcript when nothing is hidden (Recite-to-Find), delta chunks when revealing hidden words!
+    transcriptMode: isCurrentlyHidingForVoice ? 'delta' : 'full',
     onSessionStart: () => {
       setVoiceSessionSeq((s) => s + 1);
       setVoiceCandidates([]);
-      voiceFindBufferRef.current = { words: [], lastAt: 0, lastFoundKey: null };
+      voiceFindLatestTextRef.current = '';
+      if (voiceFindSettleTimerRef.current !== null) {
+        window.clearTimeout(voiceFindSettleTimerRef.current);
+        voiceFindSettleTimerRef.current = null;
+      }
     },
     onTranscript: (text, isFinal) => {
       const hs = hifzStateRef.current;
       const isNothingHidden = hs.rule === 'none' && hs.hiddenOverrides.size === 0;
       if (isNothingHidden) {
-        // Recite-to-Find mode: parse the entire active Riwaya (all ~6,236 verses).
-        // If one clear winner -> jump immediately & turn mic OFF.
-        // If multiple Mutashabihat match closely (and "Did you mean...?" is enabled) -> offer choices & turn mic OFF!
-        const ds = activeDatasetRef.current;
-        if (!ds) return;
-        const now = Date.now();
-        const buf = voiceFindBufferRef.current;
-        if (now - buf.lastAt > 6000) {
-          buf.words = [];
+        const clean = text.trim();
+        if (!clean) return;
+        voiceFindLatestTextRef.current = clean;
+        if (voiceFindSettleTimerRef.current !== null) {
+          window.clearTimeout(voiceFindSettleTimerRef.current);
+          voiceFindSettleTimerRef.current = null;
         }
-        const incoming = text.trim().split(/\s+/).filter(Boolean);
-        if (incoming.length === 0) return;
-        let overlap = 0;
-        const maxOv = Math.min(buf.words.length, incoming.length, 4);
-        for (let k = maxOv; k >= 1; k--) {
-          let same = true;
-          for (let j = 0; j < k; j++) {
-            if (buf.words[buf.words.length - k + j] !== incoming[j]) {
-              same = false;
-              break;
-            }
-          }
-          if (same) {
-            overlap = k;
-            break;
-          }
+        if (isFinal) {
+          resolveReciteToFind(clean, true);
+          return;
         }
-        buf.words = [...buf.words, ...incoming.slice(overlap)].slice(-14);
-        buf.lastAt = now;
-
-        if (!voiceFindIndexRef.current || voiceFindIndexRef.current.datasetId !== ds.meta.id) {
-          voiceFindIndexRef.current = {
-            datasetId: ds.meta.id,
-            index: buildDatasetVerseSearchIndex(ds.verses),
-          };
-        }
-        const matches = findTopRecitedVersesInDataset(
-          buf.words.join(' '),
-          voiceFindIndexRef.current.index,
-          activePageForVoiceRef.current,
-          6,
-        );
-        if (matches.length > 0) {
-          const hasCloseMultiple =
-            voiceDidYouMeanRef.current &&
-            matches.length > 1 &&
-            matches[0].score - matches[1].score < 0.42;
-
-          if (!hasCloseMultiple) {
-            const winner = matches[0];
-            buf.lastFoundKey = `${winner.verse.surah}:${winner.verse.ayah}`;
-            buf.words = [];
-            setVoiceCandidates([]);
-            jumpToLocatedVerse(winner.verse);
-            voiceRevealStopRef.current();
-            return;
-          }
-
-          // Multiple close verses across the Quran: wait briefly while still speaking (< 6 words),
-          // otherwise stop mic and let the user pick which exact verse they meant!
-          if (isFinal || buf.words.length >= 6) {
-            buf.words = [];
-            setVoiceCandidates(matches);
-            voiceRevealStopRef.current();
-            return;
-          }
-        }
-        if (isFinal && buf.words.length >= 3) {
-          buf.words = [];
-          voiceRevealStopRef.current();
+        // Wait 1.15s of pause after the latest interim phrase so the full recited phrase is heard cleanly
+        // (prevents premature jumps AND prevents Chrome continuous-mode silence from dropping results!)
+        const wordCount = clean.split(/\s+/).filter(Boolean).length;
+        if (wordCount >= 2) {
+          voiceFindSettleTimerRef.current = window.setTimeout(() => {
+            resolveReciteToFind(voiceFindLatestTextRef.current, false);
+          }, 1150);
         }
         return;
       }
@@ -371,6 +374,9 @@ export function QuranBrowserView({
   useEffect(() => {
     return () => {
       if (voiceFoundTimerRef.current !== null) window.clearTimeout(voiceFoundTimerRef.current);
+      if (voiceFindSettleTimerRef.current !== null) {
+        window.clearTimeout(voiceFindSettleTimerRef.current);
+      }
     };
   }, []);
 

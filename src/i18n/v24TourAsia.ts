@@ -9,47 +9,42 @@ export const v24TourAsia: Partial<Record<Language, V24TourLocalePatch>> = {
     },
     tour: {
       welcomeDesc:
-        'Baru di sini? Kenali semua fitur unggulan dalam tur singkat: 8 Riwayat, Hifz & cari ayat dengan suara, Perencana Cerdas, Kuis Suara berkelanjutan, dan Buku Mutashabihat.',
+        'Baru di sini? Kenali 8 Riwayat, pengaturan baca, pencarian suara, Perencana, dan Buku Catatan dalam 7 langkah singkat.',
       steps: [
         {
           target: 'riwaya-picker',
-          title: '1. Delapan Riwayat Otentik & Urungkan/Ulangi',
-          body: 'Beralih offline kapan saja antara Hafs, Warsh, Qalun, Syu‘bah, Ad-Duri, As-Susi, Al-Bazzi, dan Qunbul, dengan tombol Undo/Redo tepat di sebelahnya.',
+          title: '1. Delapan Riwayat Otentik Offline',
+          body: 'Beralih offline kapan saja antara Hafs, Warsh, Qalun, Syu‘bah, Ad-Duri, As-Susi, Al-Bazzi, dan Qunbul.',
         },
         {
           target: 'appearance-controls',
-          title: '2. Tema, Mode Kertas & Khat Arab (Aa)',
-          body: 'Pilih 8 tema nyaman dan Mode Kertas (nuansa mushaf hangat meski di mode gelap). Di Aa atur ukuran teks dan khat, termasuk Mushaf Al-Muhammadi (Maghribi).',
+          title: '2. Tema, Mode Kertas & Khat (Aa)',
+          body: 'Pilih 8 tema dan Mode Kertas lewat palet; atur ukuran teks dan khat (termasuk Mushaf Al-Muhammadi) lewat Aa.',
         },
         {
-          target: 'focus-settings',
-          title: '3. Mode Fokus (⤢) & Pengaturan Baca (⚙)',
-          body: 'Ketuk ⤢ untuk menyembunyikan semua bilah saat membaca atau kuis. Di ⚙ Pengaturan pilih edisi Mushaf (Klasik/Tajwid), gulir terus-menerus (Mushaf/Alir/Kartu), dan unit lompat (Surah/Halaman/Juz/Hizb).',
-        },
-        {
-          target: 'sidebar-nav',
-          title: '4. Mushaf · Alir · Kartu, Penanda & Suara Hifz',
-          body: 'Baca dalam Mushaf 15 baris, Alir, atau Kartu. Di mode Hifz ayat mulai terlihat: ketuk Suara untuk membacakan ayat dan langsung melompat ke sana, atau ketuk Sembunyikan Semua untuk membuka kata demi kata dengan suara.',
+          target: 'settings-gear',
+          title: '3. Pengaturan (⚙) & Mode Fokus',
+          body: 'Di ⚙ pilih edisi Mushaf (Klasik/Tajwid), gulir terus-menerus (Mushaf/Alir/Kartu), unit lompat, dan cadangan JSON. Di sebelahnya ⤢ mengaktifkan Mode Fokus.',
         },
         {
           target: 'search-box',
-          title: '5. Pencarian Tanpa Harakat, Latin/Arabizi & Suara',
-          body: 'Cari ayat tanpa harakat dalam bahasa Arab, keyboard layar, huruf Latin (“ghafur rahim”, “3alim 7akim”), atau tombol Suara pada mode tanpa harakat, lalu bandingkan antar Riwayat.',
+          title: '4. Pencarian Arab, Latin & Suara',
+          body: 'Cari tanpa harakat dalam bahasa Arab, keyboard layar, Latin/Arabizi (“ghafur rahim”, “3alim 7akim”), atau tombol Suara.',
+        },
+        {
+          target: 'sidebar-nav',
+          title: '5. Al-Qur’an, Perencana & Kuis Suara',
+          body: 'Pindah antar tab Al-Qur’an (Mushaf, Alir, Kartu, Penanda & Suara Hifz), Perencana (rencana paralel & kejar ketertinggalan), dan Kuis (cek suara terus-menerus).',
         },
         {
           target: 'sidebar-categories',
-          title: '6. Buku Mutashabihat, Bandingkan & Mode Belajar',
-          body: 'Kelompokkan ayat mirip ke kategori berwarna (selalu berurutan sesuai Al-Qur’an), tulis catatan hafalan, bandingkan 2–5 ayat kata demi kata, dan cetak lembar PDF.',
-        },
-        {
-          target: 'sidebar-tools',
-          title: '7. Perencana Cerdas, Kuis Suara Berkelanjutan & Sync',
-          body: 'Jalankan rencana Tilawah/Hifz/Murajaah paralel dengan pemulihan cerdas. Di Kuis mikrofon tetap aktif antar soal dan hanya membuka kata yang dibaca tepat. Sinkronisasi Google opsional di Ruang Pribadi atau cadangan JSON.',
+          title: '6. Buku Mutashabihat',
+          body: 'Susun ayat mirip ke kategori berwarna sesuai urutan Al-Qur’an, simpan catatan, bandingkan kata demi kata, dan latih di Mode Belajar.',
         },
         {
           target: 'help-replay',
-          title: '8. Ulangi Tur & Panduan Kapan Saja',
-          body: 'Anda dapat membuka panduan lengkap dan mengulang tur interaktif ini kapan saja dari ikon bantuan (?) di bilah atas (atau menu ☰ di ponsel).',
+          title: '7. Ulangi Tur & Panduan Kapan Saja',
+          body: 'Sinkronisasi Google opsional ada di Ruang Pribadi. Buka panduan lengkap dan ulangi tur ini kapan saja lewat ? di PC atau menu ☰ di ponsel.',
         },
       ],
     },
@@ -61,7 +56,7 @@ export const v24TourAsia: Partial<Record<Language, V24TourLocalePatch>> = {
         },
         {
           title: '2. Mode Hifz & Suara: Cari Ayat + Buka Kata demi Kata',
-          body: 'Di Hifz ayat mulai terlihat: ketuk Suara untuk membacakan dan melompat ke ayat (mikrofon mati otomatis setelah ketemu), atau ketuk Sembunyikan Semua untuk setoran halaman ini.',
+          body: 'Di Hifz ayat mulai terlihat: ketuk Suara untuk membacakan dan melompat ke ayat (atau pilih dari beberapa hasil), atau ketuk Sembunyikan Semua untuk setoran halaman ini.',
         },
         {
           title: '3. Pencarian Arab, Keyboard, Latin & Suara',
@@ -93,47 +88,42 @@ export const v24TourAsia: Partial<Record<Language, V24TourLocalePatch>> = {
     },
     tour: {
       welcomeDesc:
-        'Baru di sini? Terokai semua ciri hebat dalam lawatan ringkas: 8 Riwayat, Hifz & cari ayat dengan suara, Perancang Pintar, Kuiz Suara berterusan dan Buku Mutashabihat.',
+        'Baru di sini? Kenali 8 Riwayat, tetapan bacaan, carian suara, Perancang dan Buku Nota dalam 7 langkah ringkas.',
       steps: [
         {
           target: 'riwaya-picker',
-          title: '1. Lapan Riwayat Sahih & Buat Asal/Semula',
-          body: 'Tukar luar talian bila-bila masa antara Hafs, Warsh, Qalun, Syu‘bah, Ad-Duri, As-Susi, Al-Bazzi dan Qunbul dengan butang Undo/Redo di sebelahnya.',
+          title: '1. Lapan Riwayat Sahih Luar Talian',
+          body: 'Tukar luar talian bila-bila masa antara Hafs, Warsh, Qalun, Syu‘bah, Ad-Duri, As-Susi, Al-Bazzi dan Qunbul.',
         },
         {
           target: 'appearance-controls',
-          title: '2. Tema, Mod Kertas & Tulisan Arab (Aa)',
-          body: 'Pilih 8 tema selesa dan Mod Kertas (halaman hangat walaupun dalam mod gelap). Di Aa laraskan saiz dan fon termasuk Mushaf Al-Muhammadi Maghribi.',
+          title: '2. Tema, Mod Kertas & Fon (Aa)',
+          body: 'Pilih 8 tema dan Mod Kertas melalui palet; laraskan saiz teks dan tulisan (termasuk Mushaf Al-Muhammadi) melalui Aa.',
         },
         {
-          target: 'focus-settings',
-          title: '3. Mod Fokus (⤢) & Tetapan Bacaan (⚙)',
-          body: 'Ketik ⤢ untuk menyembunyikan semua bar semasa membaca atau kuiz. Dalam ⚙ Tetapan pilih edisi Mushaf (Klasik/Tajwid), tatal berterusan (Mushaf/Alir/Kad) dan unit lompatan (Surah/Halaman/Juz/Hizb).',
-        },
-        {
-          target: 'sidebar-nav',
-          title: '4. Mushaf · Alir · Kad, Penanda & Suara Hifz',
-          body: 'Baca dalam Mushaf 15 baris, Alir atau Kad. Dalam mod Hifz ayat bermula kelihatan: ketik Suara untuk membaca ayat dan terus pergi ke sana, atau Sembunyi Semua untuk membuka perkataan demi perkataan dengan suara.',
+          target: 'settings-gear',
+          title: '3. Tetapan (⚙) & Mod Fokus',
+          body: 'Dalam ⚙ pilih edisi Mushaf (Klasik/Tajwid), tatal berterusan (Mushaf/Alir/Kad), unit lompatan dan sandaran JSON. Di sebelahnya ⤢ membuka Mod Fokus.',
         },
         {
           target: 'search-box',
-          title: '5. Carian Tanpa Baris, Rumi/Arabizi & Carian Suara',
-          body: 'Cari tanpa baris dalam Arab, papan kekunci skrin, huruf Rumi (“ghafur rahim”, “3alim 7akim”) atau butang Suara dalam mod tanpa tashkeel, dan bandingkan Riwayat.',
+          title: '4. Carian Arab, Rumi & Suara',
+          body: 'Cari tanpa baris dalam Arab, papan kekunci skrin, Rumi/Arabizi (“ghafur rahim”, “3alim 7akim”) atau butang Suara.',
+        },
+        {
+          target: 'sidebar-nav',
+          title: '5. Al-Quran, Perancang & Kuiz Suara',
+          body: 'Tukar tab untuk Al-Quran (Mushaf, Alir, Kad, Penanda & Suara Hifz), Perancang (pelan selari & kejar semula) dan Kuiz (semakan suara berterusan).',
         },
         {
           target: 'sidebar-categories',
-          title: '6. Buku Mutashabihat, Banding & Mod Belajar',
-          body: 'Susun ayat serupa dalam kategori berwarna (sentiasa mengikut urutan Al-Quran), tambah nota, bandingkan 2–5 ayat perkataan demi perkataan dan cetak PDF.',
-        },
-        {
-          target: 'sidebar-tools',
-          title: '7. Perancang Pintar, Kuiz Suara Berterusan & Segerak',
-          body: 'Urus pelan Bacaan/Hifz/Ulangkaji selari dengan cadangan kejar semula. Dalam Kuiz mikrofon kekal aktif merentas soalan dan hanya membuka perkataan yang dibaca tepat. Segerak Google pilihan di Ruang Peribadi atau sandaran JSON.',
+          title: '6. Buku Mutashabihat',
+          body: 'Susun ayat serupa dalam kategori berwarna mengikut urutan Al-Quran, tambah nota, bandingkan perkataan demi perkataan dan latih dalam Mod Belajar.',
         },
         {
           target: 'help-replay',
-          title: '8. Ulang Lawatan & Panduan Bila-bila Masa',
-          body: 'Anda boleh membuka panduan penuh dan mengulang lawatan interaktif ini bila-bila masa melalui ikon bantuan (?) di bar atas (atau menu ☰ di telefon).',
+          title: '7. Ulang Lawatan & Panduan Bila-bila Masa',
+          body: 'Segerak Google pilihan berada di Ruang Peribadi. Buka panduan penuh dan ulang lawatan ini bila-bila masa melalui ? di PC atau menu ☰ di telefon.',
         },
       ],
     },
@@ -145,7 +135,7 @@ export const v24TourAsia: Partial<Record<Language, V24TourLocalePatch>> = {
         },
         {
           title: '2. Mod Hifz & Suara: Cari Ayat + Dedah Kata demi Kata',
-          body: 'Dalam Hifz ayat bermula kelihatan: ketik Suara untuk mencari ayat melalui bacaan (mikrofon padam automatik), atau Sembunyi Semua untuk menghafaz halaman ini.',
+          body: 'Dalam Hifz ayat bermula kelihatan: ketik Suara untuk mencari ayat melalui bacaan (atau pilih jika ada beberapa padanan), atau Sembunyi Semua untuk menghafaz halaman ini.',
         },
         {
           title: '3. Carian Arab, Papan Kekunci, Rumi & Suara',
@@ -177,47 +167,42 @@ export const v24TourAsia: Partial<Record<Language, V24TourLocalePatch>> = {
     },
     tour: {
       welcomeDesc:
-        '初次使用？一分钟了解所有亮点功能：8种传述、背诵与语音定位经文、智能计划、连续语音测验与相似经文笔记。',
+        '初次使用？7个简明步骤带您认识8种传述、阅读设置、语音搜索、计划与笔记本。',
       steps: [
         {
           target: 'riwaya-picker',
-          title: '1. 八种权威传述与撤销/重做',
-          body: '随时离线切换 Hafs、Warsh、Qalun、Shu‘bah、Al-Duri、As-Susi、Al-Bazzi 和 Qunbul，右侧箭头支持安全撤销与重做。',
+          title: '1. 八种权威传述离线切换',
+          body: '随时离线切换 Hafs、Warsh、Qalun、Shu‘bah、Al-Duri、As-Susi、Al-Bazzi 和 Qunbul。',
         },
         {
           target: 'appearance-controls',
-          title: '2. 主题配色、纸张模式与经文字体 (Aa)',
-          body: '调色盘提供8种护眼主题与纸张模式（夜间也能呈现柔和纸面）；Aa 可调节字号、行距并切换字体（含摩洛哥 Mushaf Al-Muhammadi 字体）。',
+          title: '2. 主题、纸张模式与字体 (Aa)',
+          body: '调色盘提供8种主题和纸张模式；Aa 可缩放字号并切换阿拉伯语字体（含摩洛哥 Mushaf Al-Muhammadi）。',
         },
         {
-          target: 'focus-settings',
-          title: '3. 专注模式 (⤢) 与阅读设置 (⚙)',
-          body: '点击 ⤢ 一键隐藏所有工具栏专注阅读或测验。在 ⚙ 设置中可切换穆斯哈夫版本（经典/泰吉威德）、分别为穆斯哈夫/流式/卡片开启连续滚动，并自定义顶部跳转单位（章/页/卷/分）。',
-        },
-        {
-          target: 'sidebar-nav',
-          title: '4. 穆斯哈夫 · 流式 · 卡片、标记与背诵语音',
-          body: '在15行标准穆斯哈夫、流式和卡片间切换。进入背诵模式时经文先保持可见：点“语音”诵读任意经文即可直接定位，或点“全部隐藏”开启逐词语音揭示。',
+          target: 'settings-gear',
+          title: '3. 阅读设置 (⚙) 与专注模式',
+          body: '在 ⚙ 中选择穆斯哈夫版本（经典/泰吉威德）、连续滚动（穆斯哈夫/流式/卡片）、顶部跳转单位与 JSON 备份；旁边的 ⤢ 开启专注模式。',
         },
         {
           target: 'search-box',
-          title: '5. 无音符精确搜索、拉丁转写与语音搜索',
-          body: '支持无音符阿拉伯语搜索、屏幕键盘、拉丁/马格里布转写（如 ghafur rahim、3alim 7akim），以及无音符模式下的语音搜索，并可并排对比不同传述。',
+          title: '4. 阿拉伯语、拉丁与语音搜索',
+          body: '支持无音符阿拉伯语、屏幕键盘、拉丁转写（如 ghafur rahim、3alim 7akim）以及语音搜索按钮。',
+        },
+        {
+          target: 'sidebar-nav',
+          title: '5. 古兰经、计划与语音测验',
+          body: '在古兰经（穆斯哈夫/流式/卡片、标记与背诵语音）、智能计划（并行计划与补课）和测验（连续语音核对）之间切换。',
         },
         {
           target: 'sidebar-categories',
-          title: '6. 相似经文笔记本、逐词对比与学习模式',
-          body: '将相似经文归类到彩色分类与子组（始终按古兰经原顺序排列），记录记忆笔记，逐词对比2–5节经文，并打印清晰 PDF 学习单。',
-        },
-        {
-          target: 'sidebar-tools',
-          title: '7. 智能计划、连续语音测验与云同步',
-          body: '并行管理诵读/背诵/复习计划并获得智能补课建议。在测验中麦克风可跨题保持开启，仅揭示准确诵读的词语。可在个人空间可选开启 Google 同步或导出 JSON 备份。',
+          title: '6. 相似经文笔记本',
+          body: '按古兰经顺序将相似经文归入彩色分类，添加笔记、逐词对比差异并使用学习模式复习。',
         },
         {
           target: 'help-replay',
-          title: '8. 随时重播导览与查看完整指南',
-          body: '随时可以点击顶部栏的 ? 帮助图标（手机端在 ☰ 菜单内）重新打开完整指南并再次播放此交互导览。',
+          title: '7. 随时重播导览与查看指南',
+          body: '个人空间提供可选 Google 同步。随时可通过电脑顶部 ? 图标或手机 ☰ 菜单重播此导览并打开完整指南。',
         },
       ],
     },
@@ -229,7 +214,7 @@ export const v24TourAsia: Partial<Record<Language, V24TourLocalePatch>> = {
         },
         {
           title: '2. 背诵与语音：诵读定位 + 逐词自动揭示',
-          body: '进入背诵时经文默认可见：点“语音”诵读即可直达目标经文（找到后自动关闭麦克风）；点“全部隐藏”则在本页逐词语音背诵。',
+          body: '进入背诵时经文默认可见：点“语音”诵读即可直达目标经文（多匹配时供您选择）；点“全部隐藏”则在本页逐词语音背诵。',
         },
         {
           title: '3. 阿拉伯语、屏幕键盘、拉丁转写与语音搜索',
@@ -261,47 +246,42 @@ export const v24TourAsia: Partial<Record<Language, V24TourLocalePatch>> = {
     },
     tour: {
       welcomeDesc:
-        'یہاں نئے ہیں؟ مختصر رہنمائی میں تمام خصوصیات جانیں: ۸ روایات، حفظ اور آواز سے آیت تلاش، اسمارٹ پلانر، مسلسل صوتی کوئز اور متشابہات نوٹ بک۔',
+        'یہاں نئے ہیں؟ ۷ مختصر مراحل میں ۸ روایات، قراءت کی ترتیبات، صوتی تلاش، پلانر اور نوٹ بک جانیں۔',
       steps: [
         {
           target: 'riwaya-picker',
-          title: '۱۔ آٹھ مستند روایات اور اَن ڈو/ری ڈو',
-          body: 'حفص، ورش، قالون، شعبہ، الدوری، السوسی، البزی اور قنبل کے درمیان آف لائن تبدیل کریں، اور ساتھ موجود تیروں سے تبدیلیاں واپس لائیں۔',
+          title: '۱۔ آٹھ مستند روایات آف لائن',
+          body: 'حفص، ورش، قالون، شعبہ، الدوری، السوسی، البزی اور قنبل کے درمیان کسی بھی وقت آف لائن تبدیل کریں۔',
         },
         {
           target: 'appearance-controls',
-          title: '۲۔ تھیمز، پیپر موڈ اور قرآنی خطوط (Aa)',
-          body: 'پیلٹ سے ۸ آرام دہ تھیمز اور پیپر موڈ منتخب کریں۔ Aa سے فونٹ سائز اور خط تبدیل کریں، بشمول مراکشی مصحف المحمدی۔',
+          title: '۲۔ تھیمز، پیپر موڈ اور خطوط (Aa)',
+          body: 'پیلٹ سے ۸ تھیمز اور پیپر موڈ چنیں؛ Aa سے فونٹ سائز اور خط (بشمول مراکشی مصحف المحمدی) تبدیل کریں۔',
         },
         {
-          target: 'focus-settings',
-          title: '۳۔ فوکس موڈ (⤢) اور قراءت کی ترتیبات (⚙)',
-          body: 'تلاوت یا کوئز کے دوران تمام پٹیاں چھپانے کے لیے ⤢ دبائیں۔ ⚙ ترتیبات میں مصحف ایڈیشن، مسلسل اسکرول (مصحف/فلو/کارڈز) اور اوپری نیویگیشن اکائیاں (سورت/صفحہ/پارہ/حزب) منتخب کریں۔',
-        },
-        {
-          target: 'sidebar-nav',
-          title: '۴۔ مصحف · فلو · کارڈز، نشان زد اور حفظ آواز',
-          body: '۱۵ سطری مصحف، فلو یا کارڈز میں پڑھیں۔ حفظ میں آیات شروع میں ظاہر ہوتی ہیں: کسی آیت پر سیدھے جانے کے لیے آواز دبائیں، یا لفظ بہ لفظ صوتی حفظ کے لیے سب چھپائیں دبائیں۔',
+          target: 'settings-gear',
+          title: '۳۔ ترتیبات (⚙) اور فوکس موڈ',
+          body: '⚙ میں مصحف ایڈیشن، مسلسل اسکرول (مصحف/فلو/کارڈز)، اوپری اکائیاں اور JSON بیک اپ منتخب کریں۔ ساتھ موجود ⤢ فوکس موڈ کھولتا ہے۔',
         },
         {
           target: 'search-box',
-          title: '۵۔ اعراب کے بغیر تلاش، لاطینی اور صوتی تلاش',
-          body: 'بغیر اعراب عربی، آن اسکرین کی بورڈ، لاطینی حروف (ghafur rahim، 3alim 7akim) یا بغیر اعراب موڈ میں آواز بٹن سے تلاش کریں اور روایات کا موازنہ کریں۔',
+          title: '۴۔ عربی، لاطینی اور صوتی تلاش',
+          body: 'بغیر اعراب عربی، کی بورڈ، لاطینی حروف (ghafur rahim، 3alim 7akim) یا آواز بٹن سے تلاش کریں۔',
+        },
+        {
+          target: 'sidebar-nav',
+          title: '۵۔ قرآن، پلانر اور صوتی کوئز',
+          body: 'قرآن (مصحف، فلو، کارڈز، نشان زد اور حفظ آواز)، اسمارٹ پلانر اور مسلسل صوتی کوئز کے درمیان منتقل ہوں۔',
         },
         {
           target: 'sidebar-categories',
-          title: '۶۔ متشابہات نوٹ بک، موازنہ اور مطالعہ موڈ',
-          body: 'ملتی جلتی آیات کو رنگین زمروں میں محفوظ کریں (ہمیشہ قرآنی ترتیب میں)، نوٹس لکھیں، ۲ تا ۵ آیات کا لفظ بہ لفظ موازنہ کریں اور PDF پرنٹ کریں۔',
-        },
-        {
-          target: 'sidebar-tools',
-          title: '۷۔ اسمارٹ پلانر، مسلسل صوتی کوئز اور کلاؤڈ سنک',
-          body: 'متوازی تلاوت/حفظ/دہرائی منصوبے چلائیں۔ کوئز میں مائیکروفون سوالات کے دوران کھلا رہتا ہے اور صرف درست تلاوت کیے گئے الفاظ ظاہر کرتا ہے۔ ذاتی جگہ میں اختیاری Google سنک یا JSON بیک اپ۔',
+          title: '۶۔ متشابہات نوٹ بک',
+          body: 'ملتی جلتی آیات کو قرآنی ترتیب میں رنگین زمروں میں محفوظ کریں، نوٹس لکھیں اور موازنہ و مطالعہ کریں۔',
         },
         {
           target: 'help-replay',
-          title: '۸۔ یہ رہنمائی کسی بھی وقت دوبارہ دیکھیں',
-          body: 'آپ مکمل رہنما اور اس انٹرایکٹو ٹور کو کسی بھی وقت اوپر موجود ? آئیکن (یا موبائل پر ☰ مینو) سے دوبارہ شروع کر سکتے ہیں۔',
+          title: '۷۔ ٹور اور رہنما کسی بھی وقت دوبارہ دیکھیں',
+          body: 'اختیاری Google سنک ذاتی جگہ میں ہے۔ مکمل رہنما اور یہ ٹور کسی بھی وقت کمپیوٹر پر ? یا موبائل پر ☰ مینو سے کھولیں۔',
         },
       ],
     },
@@ -313,7 +293,7 @@ export const v24TourAsia: Partial<Record<Language, V24TourLocalePatch>> = {
         },
         {
           title: '۲۔ حفظ اور آواز: آیت تلاش + لفظ بہ لفظ ظہور',
-          body: 'حفظ میں آیات ظاہر رہتی ہیں: تلاوت سے کسی آیت پر جائیں (ملتے ہی مائیک خود بند ہو جاتا ہے)، یا سب چھپائیں دبا کر صفحے کا حفظ کریں۔',
+          body: 'حفظ میں آیات ظاہر رہتی ہیں: تلاوت سے کسی آیت پر جائیں (یا متعدد نتائج میں سے چنیں)، یا سب چھپائیں دبا کر صفحے کا حفظ کریں۔',
         },
         {
           title: '۳۔ عربی، کی بورڈ، لاطینی اور صوتی تلاش',
@@ -345,47 +325,42 @@ export const v24TourAsia: Partial<Record<Language, V24TourLocalePatch>> = {
     },
     tour: {
       welcomeDesc:
-        'নতুন এসেছেন? সংক্ষিপ্ত ট্যুরে সব বৈশিষ্ট্য জানুন: ৮টি রিওয়ায়াত, হিফজ ও ভয়েস আয়াত খোঁজা, স্মার্ট প্ল্যানার, নিরবচ্ছিন্ন ভয়েস কুইজ এবং মুতাশাবিহাত নোটবুক।',
+        'নতুন এসেছেন? ৭টি সংক্ষিপ্ত ধাপে ৮টি রিওয়ায়াত, পড়ার সেটিংস, ভয়েস সার্চ, প্ল্যানার ও নোটবুক জানুন।',
       steps: [
         {
           target: 'riwaya-picker',
-          title: '১. আটটি প্রামাণিক রিওয়ায়াত ও আনডু/রিডু',
-          body: 'হাফস, ওয়ার্শ, কালুন, শু‘বাহ, আদ-দুরি, আস-সুসি, আল-বাযযি ও কুনবুলের মধ্যে অফলাইনে বদলান এবং পাশের তীর দিয়ে পরিবর্তন ফিরিয়ে আনুন।',
+          title: '১. আটটি প্রামাণিক রিওয়ায়াত অফলাইনে',
+          body: 'হাফস, ওয়ার্শ, কালুন, শু‘বাহ, আদ-দুরি, আস-সুসি, আল-বাযযি ও কুনবুলের মধ্যে যেকোনো সময় অফলাইনে বদলান।',
         },
         {
           target: 'appearance-controls',
-          title: '২. থিম, পেপার মোড ও আরবি ফন্ট (Aa)',
-          body: 'প্যালেট থেকে ৮টি আরামদায়ক থিম ও পেপার মোড বেছে নিন। Aa থেকে ফন্ট সাইজ ও স্ক্রিপ্ট (মরক্কান মুসহাফ আল-মুহাম্মাদি সহ) পরিবর্তন করুন।',
+          title: '২. থিম, পেপার মোড ও ফন্ট (Aa)',
+          body: 'প্যালেট থেকে ৮টি থিম ও পেপার মোড বাছুন; Aa থেকে ফন্ট সাইজ ও স্ক্রিপ্ট (মরক্কান মুসহাফ আল-মুহাম্মাদি সহ) বদলান।',
         },
         {
-          target: 'focus-settings',
-          title: '৩. ফোকাস মোড (⤢) ও পড়ার সেটিংস (⚙)',
-          body: 'পড়া বা কুইজের সময় সব বার লুকাতে ⤢ চাপুন। ⚙ সেটিংসে মুসহাফ সংস্করণ, ধারাবাহিক স্ক্রল (মুসহাফ/ফ্লো/কার্ড) ও উপরের জাম্প ইউনিট (সূরা/পৃষ্ঠা/পারা/হিযব) ঠিক করুন।',
-        },
-        {
-          target: 'sidebar-nav',
-          title: '৪. মুসহাফ · ফ্লো · কার্ড, মার্ক ও হিফজ ভয়েস',
-          body: '১৫-লাইনের মুসহাফ, ফ্লো বা কার্ডে পড়ুন। হিফজ মোডে আয়াত শুরুতে দৃশ্যমান থাকে: ভয়েস চেপে যেকোনো আয়াত তিলাওয়াত করে সরাসরি যান, অথবা সব লুকান চেপে শব্দে-শব্দে ভয়েস দিয়ে খুলুন।',
+          target: 'settings-gear',
+          title: '৩. সেটিংস (⚙) ও ফোকাস মোড',
+          body: '⚙-এ মুসহাফ সংস্করণ, ধারাবাহিক স্ক্রল (মুসহাফ/ফ্লো/কার্ড), জাম্প ইউনিট ও JSON ব্যাকআপ সেট করুন। পাশে ⤢ ফোকাস মোড চালু করে।',
         },
         {
           target: 'search-box',
-          title: '৫. হারাকাত ছাড়া অনুসন্ধান, ল্যাটিন ও ভয়েস সার্চ',
-          body: 'আরবিতে হারাকাত ছাড়া, স্ক্রিন কীবোর্ড, ল্যাটিন (ghafur rahim, 3alim 7akim) অথবা হারাকাতবিহীন মোডে ভয়েস বাটন দিয়ে খুঁজুন এবং রিওয়ায়াত তুলনা করুন।',
+          title: '৪. আরবি, ল্যাটিন ও ভয়েস অনুসন্ধান',
+          body: 'হারাকাত ছাড়া আরবি, স্ক্রিন কীবোর্ড, ল্যাটিন (ghafur rahim, 3alim 7akim) অথবা ভয়েস বাটন দিয়ে খুঁজুন।',
+        },
+        {
+          target: 'sidebar-nav',
+          title: '৫. কুরআন, প্ল্যানার ও ভয়েস কুইজ',
+          body: 'কুরআন (মুসহাফ, ফ্লো, কার্ড, মার্ক ও হিফজ ভয়েস), স্মার্ট প্ল্যানার এবং নিরবচ্ছিন্ন ভয়েস কুইজ ট্যাবে যান।',
         },
         {
           target: 'sidebar-categories',
-          title: '৬. মুতাশাবিহাত নোটবুক, তুলনা ও স্টাডি মোড',
-          body: 'সদৃশ আয়াত রঙিন ক্যাটাগরিতে সাজান (সর্বদা কুরআনের ক্রমানুসারে), নোট লিখুন, ২–৫টি আয়াত শব্দে-শব্দে তুলনা করুন এবং PDF প্রিন্ট করুন।',
-        },
-        {
-          target: 'sidebar-tools',
-          title: '৭. স্মার্ট প্ল্যানার, নিরবচ্ছিন্ন ভয়েস কুইজ ও সিঙ্ক',
-          body: 'সমান্তরাল তিলাওয়াত/হিফজ/রিভিশন পরিকল্পনা চালান। কুইজে মাইক্রোফোন প্রশ্নজুড়ে চালু থাকে এবং কেবল সঠিকভাবে তিলাওয়াত করা শব্দগুলোই খোলে। ব্যক্তিগত স্থানে ঐচ্ছিক Google সিঙ্ক বা JSON ব্যাকআপ।',
+          title: '৬. মুতাশাবিহাত নোটবুক',
+          body: 'সদৃশ আয়াত কুরআনের ক্রমানুসারে রঙিন ক্যাটাগরিতে রাখুন, নোট লিখুন, তুলনা করুন এবং স্টাডি মোডে অনুশীলন করুন।',
         },
         {
           target: 'help-replay',
-          title: '৮. যেকোনো সময় এই ট্যুর আবার দেখুন',
-          body: 'আপনি যেকোনো সময় উপরের ? সাহায্য আইকন (অথবা মোবাইলে ☰ মেনু) থেকে সম্পূর্ণ গাইড ও এই ইন্টারেক্টিভ ট্যুর আবার চালু করতে পারবেন।',
+          title: '৭. যেকোনো সময় ট্যুর ও গাইড আবার দেখুন',
+          body: 'ঐচ্ছিক Google সিঙ্ক ব্যক্তিগত স্থানে রয়েছে। সম্পূর্ণ গাইড ও এই ট্যুর যেকোনো সময় পিসিতে ? বা মোবাইলে ☰ মেনু থেকে আবার চালু করুন।',
         },
       ],
     },
@@ -397,7 +372,7 @@ export const v24TourAsia: Partial<Record<Language, V24TourLocalePatch>> = {
         },
         {
           title: '২. হিফজ ও ভয়েস: আয়াত খোঁজা + শব্দে-শব্দে খোলা',
-          body: 'হিফজে আয়াত দৃশ্যমান থাকে: ভয়েস দিয়ে তিলাওয়াত করে সরাসরি আয়াতে যান (পাওয়ার পর মাইক বন্ধ হয়), অথবা সব লুকান চেপে পৃষ্ঠা মুখস্থ করুন।',
+          body: 'হিফজে আয়াত দৃশ্যমান থাকে: ভয়েস দিয়ে তিলাওয়াত করে সরাসরি আয়াতে যান (একাধিক মিল থাকলে বেছে নিন), অথবা সব লুকান চেপে পৃষ্ঠা মুখস্থ করুন।',
         },
         {
           title: '৩. আরবি, কীবোর্ড, ল্যাটিন ও ভয়েস অনুসন্ধান',
@@ -429,47 +404,42 @@ export const v24TourAsia: Partial<Record<Language, V24TourLocalePatch>> = {
     },
     tour: {
       welcomeDesc:
-        'تازه وارد شده‌اید؟ در یک تور کوتاه همه قابلیت‌ها را بشناسید: ۸ روایت، حفظ و یافتن آیه با صوت، برنامه‌ریز هوشمند، آزمون صوتی پیوسته و دفتر متشابهات.',
+        'تازه وارد شده‌اید؟ در ۷ گام کوتاه ۸ روایت، تنظیمات قرائت، جستجوی صوتی، برنامه‌ریز و دفتر را بشناسید.',
       steps: [
         {
           target: 'riwaya-picker',
-          title: '۱. هشت روایت معتبر و بازگشت/تکرار',
-          body: 'به‌صورت آفلاین بین حفص، ورش، قالون، شعبه، دوری، سوسی، بزی و قنبل جابه‌جا شوید و با فلش‌های کنار آن تغییرات را برگردانید.',
+          title: '۱. هشت روایت معتبر آفلاین',
+          body: 'در هر زمان به‌صورت آفلاین بین حفص، ورش، قالون، شعبه، دوری، سوسی، بزی و قنبل جابه‌جا شوید.',
         },
         {
           target: 'appearance-controls',
-          title: '۲. پوسته، حالت کاغذ و خطوط قرآنی (Aa)',
-          body: 'از پالت رنگ، ۸ پوسته آرامش‌بخش و حالت کاغذ را انتخاب کنید. در Aa اندازه و قلم را تغییر دهید، از جمله خط مغربی مصحف محمدی.',
+          title: '۲. پوسته، حالت کاغذ و خطوط (Aa)',
+          body: 'از پالت رنگ ۸ پوسته و حالت کاغذ را انتخاب کنید؛ از Aa اندازه و قلم (از جمله خط مغربی مصحف محمدی) را تنظیم کنید.',
         },
         {
-          target: 'focus-settings',
-          title: '۳. حالت تمرکز (⤢) و تنظیمات قرائت (⚙)',
-          body: 'با ⤢ هنگام تلاوت یا آزمون همه نوارها را پنهان کنید. در ⚙ تنظیمات، نسخه مصحف، اسکرول پیوسته (مصحف/پیوسته/کارت‌ها) و واحدهای پرش بالا (سوره/صفحه/جزء/حزب) را تعیین کنید.',
-        },
-        {
-          target: 'sidebar-nav',
-          title: '۴. مصحف · پیوسته · کارت‌ها، نشانه‌گذاری و حفظ صوتی',
-          body: 'در مصحف ۱۵ سطری، پیوسته یا کارت‌ها بخوانید. در حالت حفظ آیات ابتدا نمایانند: «صوت» را بزنید تا با تلاوت مستقیم به هر آیه بروید یا «پنهان کردن همه» را بزنید تا کلمه‌به‌کلمه با صوت آشکار شوند.',
+          target: 'settings-gear',
+          title: '۳. تنظیمات (⚙) و حالت تمرکز',
+          body: 'در ⚙ نسخه مصحف، اسکرول پیوسته (مصحف/پیوسته/کارت‌ها)، واحدهای پرش و پشتیبان JSON را تنظیم کنید. کنار آن ⤢ حالت تمرکز را فعال می‌کند.',
         },
         {
           target: 'search-box',
-          title: '۵. جستجوی بدون اعراب، لاتین و جستجوی صوتی',
-          body: 'بدون اعراب به عربی، با صفحه‌کلید، حروف لاتین (ghafur rahim، 3alim 7akim) یا دکمه صوت در حالت‌های بدون اعراب جستجو کنید و روایات را مقایسه نمایید.',
+          title: '۴. جستجوی عربی، لاتین و صوتی',
+          body: 'بدون اعراب به عربی، با صفحه‌کلید، حروف لاتین (ghafur rahim، 3alim 7akim) یا دکمه صوت جستجو کنید.',
+        },
+        {
+          target: 'sidebar-nav',
+          title: '۵. قرآن، برنامه‌ریز و آزمون صوتی',
+          body: 'بین قرآن (مصحف، پیوسته، کارت‌ها، نشانه‌گذاری و حفظ صوتی)، برنامه‌ریز هوشمند و آزمون صوتی پیوسته جابه‌جا شوید.',
         },
         {
           target: 'sidebar-categories',
-          title: '۶. دفتر متشابهات، مقایسه و حالت مرور',
-          body: 'آیات مشابه را در دسته‌های رنگی (همیشه به ترتیب قرآن) ذخیره کنید، یادداشت بنویسید، ۲ تا ۵ آیه را کلمه‌به‌کلمه مقایسه کنید و PDF چاپ نمایید.',
-        },
-        {
-          target: 'sidebar-tools',
-          title: '۷. برنامه‌ریز هوشمند، آزمون صوتی پیوسته و همگام‌سازی',
-          body: 'برنامه‌های موازی تلاوت/حفظ/مرور را با جبران هوشمند مدیریت کنید. در آزمون میکروفون میان پرسش‌ها روشن می‌ماند و فقط کلمات دقیق تلاوت‌شده را آشکار می‌کند. همگام‌سازی اختیاری Google در فضای شخصی یا پشتیبان JSON.',
+          title: '۶. دفتر متشابهات',
+          body: 'آیات مشابه را به ترتیب قرآن در دسته‌های رنگی ذخیره کنید، یادداشت بنویسید، مقایسه کنید و در حالت مرور تمرین نمایید.',
         },
         {
           target: 'help-replay',
-          title: '۸. مشاهده مجدد تور و راهنما در هر زمان',
-          body: 'هر زمان خواستید می‌توانید راهنمای کامل و این تور تعاملی را از آیکون راهنما (?) در نوار بالا (یا منوی ☰ در موبایل) دوباره اجرا کنید.',
+          title: '۷. مشاهده مجدد تور و راهنما در هر زمان',
+          body: 'همگام‌سازی اختیاری Google در فضای شخصی قرار دارد. راهنمای کامل و این تور همیشه از ? در رایانه یا منوی ☰ در موبایل در دسترس است.',
         },
       ],
     },
@@ -481,7 +451,7 @@ export const v24TourAsia: Partial<Record<Language, V24TourLocalePatch>> = {
         },
         {
           title: '۲. حالت حفظ و صوت: یافتن آیه + آشکارسازی کلمه‌به‌کلمه',
-          body: 'در حفظ آیات ابتدا نمایانند: با صوت مستقیم به آیه بروید (میکروفون پس از یافتن خاموش می‌شود) یا «پنهان کردن همه» را برای تمرین صفحه بزنید.',
+          body: 'در حفظ آیات ابتدا نمایانند: با صوت مستقیم به آیه بروید (یا در صورت چند تطابق انتخاب کنید)، یا «پنهان کردن همه» را برای تمرین صفحه بزنید.',
         },
         {
           title: '۳. جستجوی عربی، صفحه‌کلید، لاتین و صوتی',

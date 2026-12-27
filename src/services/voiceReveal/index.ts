@@ -19,6 +19,7 @@ export {
   buildDatasetVerseSearchIndex,
   findTopRecitedVersesInDataset,
   findRecitedVerseInDataset,
+  findApproximateSearchSuggestions,
   evaluateQuizVoiceRecitation,
   type PreparedTargetWord,
   type PageGuidedMatchOptions,

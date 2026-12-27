@@ -296,7 +296,6 @@ export function Header({
           <button
             type="button"
             className={`icon-btn touch-target ${focusMode ? 'active' : ''}`}
-            data-tour="focus-settings"
             title={focusMode ? t.mushaf.exitFocusBtn : t.mushaf.focusModeBtn}
             aria-label={focusMode ? t.mushaf.exitFocusBtn : t.mushaf.focusModeBtn}
             aria-pressed={focusMode}
@@ -310,6 +309,7 @@ export function Header({
           <button
             type="button"
             className="icon-btn touch-target"
+            data-tour="settings-gear"
             title={t.nav.backupSettings}
             aria-label={t.nav.backupSettings}
             onClick={onOpenSettings}

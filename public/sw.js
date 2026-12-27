@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tathbit-shell-v23';
+const CACHE_NAME = 'tathbit-shell-v24';
 const DATA_CACHE_NAME = 'tathbit-static-data-v1';
 const PRESERVED_CACHES = new Set([CACHE_NAME, DATA_CACHE_NAME, 'tathbit-mushaf-assets-v1']);
 

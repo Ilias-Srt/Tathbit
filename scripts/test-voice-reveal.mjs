@@ -5,6 +5,7 @@ import {
   buildDatasetVerseSearchIndex,
   cleanSpokenArabicForSearch,
   evaluateQuizVoiceRecitation,
+  findApproximateSearchSuggestions,
   findRecitedVerseInDataset,
   findTopRecitedVersesInDataset,
   levenshteinDistance,
@@ -269,10 +270,21 @@ const page2Words = hafs.verses
   assert.ok(baq3, 'Should locate 2:3 with Imla\'i spelling');
   assert.equal(`${baq3.verse.surah}:${baq3.verse.ayah}`, '2:3');
 
-  // Multi-match "Did you mean...?" across entire 6,236-verse Quran (e.g. Surah Ar-Rahman repeated verse)
-  const multi = findTopRecitedVersesInDataset('فباي الاء ربكما تكذبان', searchIndex, 1, 6);
+  // Multi-match "Did you mean...?" across entire 6,236-verse Quran:
+  // 1) Repeated verse in Surah Ar-Rahman
+  const multi = findTopRecitedVersesInDataset('فباي الاء ربكما تكذبان', searchIndex, undefined, 6);
   assert.equal(multi.length, 6, 'Repeated Mutashabihat phrase returns multiple top verse candidates');
   assert.ok(multi.every((m) => m.verse.surah === 55 && m.matchedPhrase.length > 0));
+
+  // 2) Short exact verse ALSO contained in longer verses ("الحمد لله رب العالمين") -> MUST return > 1 match!
+  const hamdMulti = findTopRecitedVersesInDataset('الحمد لله رب العالمين', searchIndex, undefined, 8);
+  assert.ok(hamdMulti.length >= 4, `Expected >=4 matches for الحمد لله رب العالمين, got ${hamdMulti.length}`);
+
+  // 3) Approximate 0-hit Search extrapolation (1-word typo AND multi-word typo)
+  const typoWord = findApproximateSearchSuggestions('الرحمنن', searchIndex, 5);
+  assert.ok(typoWord.length > 0, '1-word typo should extrapolate Quranic word suggestions');
+  const typoPhrase = findApproximateSearchSuggestions('الحمد لله رب العالمنن', searchIndex, 5);
+  assert.ok(typoPhrase.length > 0, 'Multi-word typo should extrapolate Quranic phrase suggestions');
 
   // Single noisy word MUST NOT trigger any random jump!
   const noise = findRecitedVerseInDataset('الله', searchIndex, 1);
@@ -306,10 +318,20 @@ const page2Words = hafs.verses
   assert.equal(qFromHint.matched, true, 'Continuing right after 2-word starter hint must match');
   assert.equal(qFromHint.revealedTokenIndices.length, 7);
 
-  // Voice Search cleaner
+  // Voice Search cleaner (including Uthmani sukun U+06E1 and Alif Wasla U+0671 — never splits words!)
   assert.equal(
     cleanSpokenArabicForSearch('  الْحَمْدُ لِلَّهِ، رَبِّ 123 ! '),
     'الحمد لله رب',
+  );
+  assert.equal(
+    cleanSpokenArabicForSearch('ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ'),
+    'الرحمن الرحيم',
+    'Uthmani sukun U+06E1 must be stripped without splitting words into two tokens',
+  );
+  const typoSingleChip = findApproximateSearchSuggestions('الرحمنن', searchIndex, 5);
+  assert.ok(
+    typoSingleChip.includes('الرحمن'),
+    `1-word typo "الرحمنن" must suggest clean "الرحمن" (got: ${JSON.stringify(typoSingleChip)})`,
   );
 
   console.log('  ✓ Recite-to-Find (6,236 Hafs verses), Quiz Voice Check (strict closeness), & Voice Search cleaner verified');
