@@ -100,8 +100,8 @@ export function MushafToolbar({
 
       {/* Contextual Preset Row ONLY in HIFZ Mode */}
       {toolMode === 'hifz' && (
-        <div className="mushaf-subbar">
-          <div className="mushaf-inline-group">
+        <div className="mushaf-subbar mushaf-hifz-subbar">
+          <div className="mushaf-inline-group mushaf-hifz-presets-row">
             <span className="group-label">{t.mushaf.presetsLabel}</span>
             <button
               type="button"
@@ -138,7 +138,7 @@ export function MushafToolbar({
           </div>
 
           {supportsWordInteraction && (
-            <div className="mushaf-inline-group">
+            <div className="mushaf-inline-group mushaf-hifz-tap-row">
               <span className="group-label">{t.mushaf.tapLabel}</span>
               <button
                 type="button"

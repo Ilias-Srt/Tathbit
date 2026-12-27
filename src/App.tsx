@@ -2233,6 +2233,7 @@ export function App() {
           ) : activeView === 'planner' ? (
             <PlannerView
               tracks={plannerTracks}
+              hydrated={notebookHydrated}
               activeDataset={activeDataset}
               lang={settings.language}
               t={t}
@@ -2425,6 +2426,8 @@ export function App() {
           lastSyncedAt={syncMeta.lastSyncedAt}
           syncBusy={syncBusy}
           pendingOfflinePush={syncMeta.pendingPush}
+          updateInfo={updateInfo}
+          onCheckUpdates={handleManualUpdateCheck}
           stats={{
             versesSaved: savedEntries.length,
             categoriesCount: categories.length,
@@ -2459,6 +2462,8 @@ export function App() {
             setPersonalSpaceOpen(false);
             setBackupOpen(true);
           }}
+          onOpenSupport={() => setSupportModalOpen(true)}
+          onOpenLegal={(tab) => setLegalTab(tab)}
           onClose={() => setPersonalSpaceOpen(false)}
         />
       )}

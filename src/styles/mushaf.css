@@ -2117,7 +2117,51 @@ body.tathbit-focus-mode .mushaf-floating-bar {
   flex-direction: column;
   gap: 0.45rem;
   padding-top: 0.45rem;
-  border-top: 1px dashed var(--border);
+  border-top: 1px solid var(--border);
+}
+
+.mushaf-toolbar-inline > .mushaf-subbar {
+  border-top: none;
+  padding-top: 0;
+}
+
+.mushaf-hifz-subbar {
+  justify-content: flex-start;
+  gap: 0.4rem 0.75rem;
+}
+
+.mushaf-hifz-presets-row {
+  flex-wrap: nowrap;
+  gap: 0.28rem;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mushaf-hifz-presets-row::-webkit-scrollbar {
+  display: none;
+}
+
+.mushaf-hifz-presets-row .pill-btn.compact {
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 0.22rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .mushaf-hifz-presets-row {
+    gap: 0.22rem;
+  }
+
+  .mushaf-hifz-presets-row > .group-label {
+    display: none;
+  }
+
+  .mushaf-hifz-presets-row .pill-btn.compact {
+    padding: 0.2rem 0.42rem;
+    font-size: 0.71rem;
+  }
 }
 
 .mushaf-edition-drawer-row {

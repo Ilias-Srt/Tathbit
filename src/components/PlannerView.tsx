@@ -47,6 +47,7 @@ import {
 
 interface PlannerViewProps {
   tracks: PlannerTrack[];
+  hydrated?: boolean;
   activeDataset: RiwayaDataset | null;
   lang: Language;
   t: TranslationDict;
@@ -96,6 +97,7 @@ function formatDateShort(dateKey: string, lang: Language): string {
 
 export function PlannerView({
   tracks,
+  hydrated = true,
   activeDataset,
   lang,
   t,
@@ -599,8 +601,8 @@ export function PlannerView({
         )}
       </div>
 
-      {/* Empty State + Quick-Start Templates */}
-      {tracks.length === 0 ? (
+      {/* Empty State + Quick-Start Templates (strictly ONLY when zero plans exist — never when active or completed plans exist) */}
+      {hydrated && tracks.length === 0 ? (
         <div className="planner-empty-card">
           <h3>{t.planner.emptyTitle}</h3>
           <p>{t.planner.emptyDesc}</p>
@@ -645,7 +647,7 @@ export function PlannerView({
             </button>
           </div>
         </div>
-      ) : (
+      ) : tracks.length > 0 ? (
         <div className="planner-tracks-list">
           {/* === UNIFIED SMART CATCH-UP HUB (Across all Khatmah / Hifz / Revision tracks!) === */}
           {unifiedCatchUp.length > 0 && (
@@ -1236,7 +1238,7 @@ export function PlannerView({
             );
           })}
         </div>
-      )}
+      ) : null}
 
       {/* === PLAN CREATOR / EDITOR MODAL (with Live Smart Pace Calculator) === */}
       {editorOpen && (

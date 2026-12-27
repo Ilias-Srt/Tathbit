@@ -1,10 +1,24 @@
 import { useState } from 'react';
-import { Download, Flame, UserCircle2, X } from 'lucide-react';
+import {
+  Download,
+  FileText,
+  Flame,
+  Heart,
+  RefreshCw,
+  ShieldCheck,
+  UserCircle2,
+  X,
+} from 'lucide-react';
 import type { Language } from '../types/quran';
 import type { TranslationDict } from '../i18n/en';
-import { formatNumber } from '../i18n';
+import { formatNumber, formatTemplate } from '../i18n';
 import type { CloudUserProfile } from '../sync/supabaseSync';
 import { CloudSyncPanel } from './CloudSyncPanel';
+import {
+  APP_VERSION,
+  applyAppUpdate,
+  type UpdateCheckResult,
+} from '../utils/updateChecker';
 
 interface PersonalSpaceModalProps {
   displayName: string;
@@ -12,6 +26,8 @@ interface PersonalSpaceModalProps {
   lastSyncedAt?: number;
   syncBusy: boolean;
   pendingOfflinePush: boolean;
+  updateInfo: UpdateCheckResult | null;
+  onCheckUpdates: () => Promise<UpdateCheckResult | null>;
   stats: {
     versesSaved: number;
     categoriesCount: number;
@@ -26,6 +42,8 @@ interface PersonalSpaceModalProps {
   onSignOutCloud: () => Promise<void>;
   onDeleteCloudAccount: () => Promise<void>;
   onOpenBackup: () => void;
+  onOpenSupport: () => void;
+  onOpenLegal: (tab: 'imprint' | 'privacy') => void;
   onClose: () => void;
 }
 
@@ -35,6 +53,8 @@ export function PersonalSpaceModal({
   lastSyncedAt,
   syncBusy,
   pendingOfflinePush,
+  updateInfo,
+  onCheckUpdates,
   stats,
   lang,
   t,
@@ -44,10 +64,14 @@ export function PersonalSpaceModal({
   onSignOutCloud,
   onDeleteCloudAccount,
   onOpenBackup,
+  onOpenSupport,
+  onOpenLegal,
   onClose,
 }: PersonalSpaceModalProps) {
   const [nameDraft, setNameDraft] = useState(displayName);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [checkedUpToDate, setCheckedUpToDate] = useState(false);
 
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
@@ -161,6 +185,105 @@ export function PersonalSpaceModal({
               <Download size={15} />
               <span>{t.personalSpace.openBackupBtn}</span>
             </button>
+          </div>
+
+          {/* App Version & Update Check */}
+          <div className="backup-box">
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+                flexWrap: 'wrap',
+              }}
+            >
+              <h3 style={{ margin: 0 }}>{t.updates.sectionTitle}</h3>
+              <span className="meta-pill">v{APP_VERSION}</span>
+            </div>
+            <p style={{ marginTop: '0.35rem' }}>
+              {updateInfo?.hasUpdate
+                ? formatTemplate(t.updates.availableDesc, {
+                    version: `v${updateInfo.latestVersion}`,
+                  })
+                : checkedUpToDate
+                  ? formatTemplate(t.updates.upToDateDesc, { version: `v${APP_VERSION}` })
+                  : t.updates.sectionDesc}
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={checkingUpdate}
+                onClick={async () => {
+                  setCheckingUpdate(true);
+                  setCheckedUpToDate(false);
+                  try {
+                    const res = await onCheckUpdates();
+                    if (res && !res.hasUpdate) setCheckedUpToDate(true);
+                  } finally {
+                    setCheckingUpdate(false);
+                  }
+                }}
+              >
+                <RefreshCw
+                  size={14}
+                  style={checkingUpdate ? { animation: 'spin 1s linear infinite' } : undefined}
+                />
+                <span>{t.updates.checkBtn}</span>
+              </button>
+              {updateInfo?.hasUpdate && (
+                <button
+                  type="button"
+                  className="icon-btn primary"
+                  onClick={() => void applyAppUpdate()}
+                >
+                  <RefreshCw size={14} />
+                  <span>{t.updates.reloadBtn}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Feedback / Support & Legal (Imprint & Privacy Policy) */}
+          <div className="backup-box">
+            <h3 style={{ margin: 0 }}>{t.support.settingsTitle}</h3>
+            <p style={{ marginTop: '0.35rem' }}>{t.support.settingsDesc}</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenSupport();
+                }}
+              >
+                <Heart size={14} style={{ color: 'var(--accent)' }} />
+                <span>{t.support.sidebarBtn}</span>
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenLegal('imprint');
+                }}
+              >
+                <FileText size={14} />
+                <span>{t.legal.imprintBtn}</span>
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenLegal('privacy');
+                }}
+              >
+                <ShieldCheck size={14} />
+                <span>{t.legal.privacyBtn}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

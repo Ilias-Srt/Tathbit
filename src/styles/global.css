@@ -466,6 +466,10 @@ button {
   flex-shrink: 0;
 }
 
+.icon-btn.mobile-brand-personal-btn {
+  display: none;
+}
+
 .mobile-menu-btn {
   display: none;
   align-items: center;
@@ -2437,6 +2441,21 @@ html[lang='ar'] .group-label {
 
   .mobile-menu-btn {
     display: inline-flex;
+  }
+
+  .icon-btn.mobile-brand-personal-btn {
+    display: inline-flex;
+    margin-inline-start: auto;
+    padding: 0.34rem 0.62rem;
+    min-height: 36px;
+    font-size: 0.78rem;
+    max-width: 44vw;
+  }
+
+  .mobile-brand-personal-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .brand-icon,

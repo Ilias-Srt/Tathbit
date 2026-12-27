@@ -112,6 +112,20 @@ export function Header({
               <span>{t.app.offlineReady}</span>
             </div>
           </div>
+
+          {/* Mobile-only Personal Space shortcut top-right on the same row as Tathbit */}
+          <button
+            type="button"
+            className="icon-btn personal-space-btn mobile-brand-personal-btn touch-target"
+            title={t.personalSpace.title}
+            aria-label={t.personalSpace.title}
+            onClick={onOpenPersonalSpace}
+          >
+            <UserCircle2 size={16} />
+            <span className="mobile-brand-personal-label">
+              {settings.displayName?.trim() || t.personalSpace.btnSignIn}
+            </span>
+          </button>
         </div>
 
         <div className="header-controls" ref={controlsRef}>
