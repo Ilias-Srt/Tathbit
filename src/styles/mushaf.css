@@ -2347,3 +2347,71 @@ body.tathbit-focus-mode .mushaf-floating-bar {
   border-color: var(--danger);
   color: var(--danger);
 }
+
+/* Dismissible Hifz Quick Tip Banner */
+.hifz-tip-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 0.75rem;
+  padding: 0.58rem 0.85rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  box-shadow: var(--shadow-sm);
+}
+
+.hifz-tip-content {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 240px;
+}
+
+.hifz-tip-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+/* Quiz Strict Word-by-Word Voice Partial Reveal */
+.quiz-voice-partial-line {
+  line-height: 2.35;
+}
+
+.quiz-voice-word-hit {
+  color: var(--text-quran);
+  background: var(--bg-accent-soft);
+  border-radius: 5px;
+  padding-inline: 0.14em;
+}
+
+.quiz-voice-word-hidden {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-inline: 0.14em;
+  padding: 0.02em 0.32em;
+  border-radius: 6px;
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-subtle);
+  cursor: pointer;
+  vertical-align: baseline;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.quiz-voice-word-hidden:hover {
+  border-color: var(--accent);
+  background: var(--bg-accent-soft);
+}
+
+.quiz-voice-word-ghost {
+  visibility: hidden;
+  user-select: none;
+  pointer-events: none;
+}

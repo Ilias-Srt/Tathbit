@@ -334,7 +334,7 @@ export const de: TranslationDict = mergeDict(en, {
   tour: {
     startBtn: 'Interaktive Tour starten',
     welcomeTitle: 'Willkommen bei Tathbit · تثبيت',
-    welcomeDesc: 'Neu hier? Entdecke in 30 Sekunden alle 8 Riwayat, Mushaf-Hifz, Notizbuch und den Smart-Planer.',
+    welcomeDesc: 'Neu hier? Entdecke in einer kurzen Tour alle Highlights: 8 Riwayat, Mushaf-Hifz & Vers-Suche per Stimme, Smart-Planer, Dauer-Voice-Quiz & Mutashabihat-Notizbuch.',
     welcomeLater: 'Später',
     stepCounter: 'Schritt {current} von {total}',
     next: 'Weiter',
@@ -344,68 +344,77 @@ export const de: TranslationDict = mergeDict(en, {
     steps: [
       {
         target: 'riwaya-picker',
-        title: '8 authentische Riwayat direkt umschalten',
-        body: 'Wechsle jederzeit zwischen Hafs, Warsh, Qalun, Shuʿbah, Al-Duri, As-Susi, Al-Bazzi und Qunbul — alle komplett offline gespeichert.',
+        title: '1. Acht authentische Riwayat & Rückgängig',
+        body: 'Wechsle jederzeit zwischen Hafs, Warsh, Qalun, Shuʿbah, Al-Duri, As-Susi, Al-Bazzi und Qunbul — komplett offline. Direkt daneben machen die Pfeile (Undo/Redo) Änderungen an Notizbuch oder Einstellungen sicher rückgängig.',
       },
       {
         target: 'appearance-controls',
-        title: 'Farb-Themes, Papier-Modus & Koranschriften',
-        body: 'Über das Farbpaletten-Icon wählst du aus 8 ruhigen Themes und dem globalen Papier-Modus; über Aa passt du Schriftgröße, Zoom und Koranschriften an (KFGQPC, Marokkanisch Al-Muhammadi / Maghribi, Amiri Quran & Scheherazade New).',
+        title: '2. Farb-Themes, Papier-Modus & Koranschriften (Aa)',
+        body: 'Die Palette bietet 8 augenschonende Themes (inkl. Dunkelmodus) und den Papier-Modus (warmes Pergament auch nachts). Über Aa stellst du Schriftgröße, Zeilenabstand und Koranschriften ein — inkl. marokkanischer Mushaf Al-Muhammadi (Maghribi).',
+      },
+      {
+        target: 'focus-settings',
+        title: '3. Fokus-Modus (⤢) & Lese-Einstellungen (⚙)',
+        body: 'Mit ⤢ blendest du beim Lesen oder im Quiz alle Leisten mit einem Klick aus. Unter ⚙ Einstellungen wählst du Mushaf-Ausgaben (Klassisch / Tajweed), aktivierst Endlos-Scrollen getrennt für Mushaf, Flow & Cards und legst fest, ob oben Sure, Seite, Juz oder Hizb angezeigt wird.',
+      },
+      {
+        target: 'sidebar-nav',
+        title: '4. Koran-Ansichten (Mushaf · Flow · Cards), Markieren & Hifz-Stimme',
+        body: 'Wechsle zwischen 15-Zeilen-Mushaf, Fließtext (Flow) und Karten (Cards). Unter Markieren hebst du Wörter/Verse farbig hervor. Im Hifz-Modus sind Verse anfangs sichtbar: tippe auf Stimme, um per Rezitation direkt zu jedem Vers zu springen — oder tippe auf „Alles verdecken“, um Wort für Wort per Stimme aufzudecken.',
       },
       {
         target: 'search-box',
-        title: 'Suche auf Arabisch, Tastatur oder Latein',
-        body: 'Suche ohne Vokale auf Arabisch, öffne die Bildschirm-Tastatur oder tippe lateinisch/maghrebinisch wie „ghafur rahim“, „zukhruf“ oder „3alim 7akim“.',
-      },
-      {
-        target: 'sidebar-nav',
-        title: 'Suche, Mushaf, Notizbuch, Planer & Quiz',
-        body: 'Lies und lerne direkt im Mushaf oder Fließtext, sammle Mutashabihat im Notizbuch, steuere parallele Lese-/Hifz-Pläne mit smartem Nachhol-Korb im Planer und teste dein Wissen im Hifz-Quiz.',
-      },
-      {
-        target: 'sidebar-nav',
-        title: 'Voice Reveal (Lautes Aufsagen)',
-        body: 'Im Fließtext-Modus (Flow) mit aktivem Hifz erscheint das Mikrofon direkt neben + Wort / + Vers: Sage laut auf und verdeckte Wörter decken sich in Echtzeit über die Browser-Spracherkennung (Web Speech API) automatisch auf.',
+        title: '5. Exakte Suche, Latein/Arabizi & Sprachsuche',
+        body: 'Finde garantiert jeden Vers ohne Vokale auf Arabisch, über die Bildschirmtastatur, per Latein/Maghreb-Arabizi (z. B. „ghafur rahim“, „3alim 7akim“) oder per Mikrofon-Button in den Modi ohne Tashkeel. Vergleiche außerdem alle Riwayat direkt nebeneinander.',
       },
       {
         target: 'sidebar-categories',
-        title: 'Farbcodierte Kategorien & Untergruppen',
-        body: 'Strukturiere ähnliche Verse in Kategorien & Themen, vergleiche Verse Wort für Wort und nutze den Lernmodus.',
+        title: '6. Mutashabihat-Notizbuch, Vergleich & Lernmodus',
+        body: 'Sammle ähnliche Verse in farbcodierten Kategorien & Untergruppen (immer in kanonischer Koran-Reihenfolge), schreibe eigene Eselsbrücken, vergleiche 2–5 Verse Wort für Wort, übe im Lernmodus oder drucke saubere PDF-Lernblätter.',
       },
       {
         target: 'sidebar-tools',
-        title: 'Riwayat, Cloud-Sync & Backup',
-        body: 'Verwalte Offline-Lesarten, synchronisiere optional per Google-Login zwischen PC und Handy, exportiere JSON-Backups oder öffne Impressum & Datenschutz.',
+        title: '7. Smart-Planer, Dauer-Voice-Quiz & Cloud-Sync',
+        body: 'Führe im Planer parallele Lese-, Hifz- und Wiederholungspläne mit cleverem Nachhol-Assistenten. Im Quiz bleibt das Mikrofon beim Weiterklicken aktiv und deckt nur exakt erkannte Wörter auf. Optional synchronisiert dein Google-Konto im persönlichen Bereich (oder per JSON-Backup).',
+      },
+      {
+        target: 'help-replay',
+        title: '8. Tour & Anleitung jederzeit erneut öffnen',
+        body: 'Möchtest du später noch einmal nachschauen? Du kannst diese interaktive Tour und die komplette Anleitung jederzeit über das ?-Hilfesymbol oben (bzw. am Handy über das ☰-Menü) erneut starten.',
       },
     ],
   },
   help: {
     title: 'Hilfe & Kurzanleitung',
-    subtitle: 'Alles, was du zum Sammeln, Vergleichen und Auswendiglernen von Mutashabihat brauchst.',
+    subtitle: 'Alle Lese-, Hifz-, Sprach-, Planer- und Mutashabihat-Funktionen von Tathbit auf einen Blick.',
     sections: [
       {
-        title: '1. Suche auf Arabisch, Tastatur oder Latein',
-        body: 'Tippe Arabisch ohne Vokalzeichen (moderne Schreibweisen wie الصلاة oder السماوات finden automatisch die klassische Uthmani-Schrift). Keine arabische Tastatur installiert? Nutze die Bildschirm-Tastatur oder tippe lateinisch/maghrebinisch wie „ghafur rahim“, „zukhruf“, „3alim 7akim“ oder „9ul huwa“.',
+        title: '1. Koran-Ansichten, Fokus-Modus (⤢) & Lese-Einstellungen (⚙)',
+        body: 'Lies im exakten 15-Zeilen-Mushaf, im Endlos-Fließtext (Flow) oder in Karten (Cards). Springe oben direkt nach Sure, Seite, Juz oder Hizb und schalte mit ⤢ in den ablenkungsfreien Fokus-Modus. Unter ⚙ Einstellungen findest du Mushaf-Ausgaben (Klassisch / Tajweed), Endlos-Scrollen getrennt für Mushaf, Flow & Cards, Papier-Modus und bevorzugte Sprung-Einheiten.',
       },
       {
-        title: '2. Acht authentische Riwayat & Marokkanische Schrift',
-        body: 'Wechsle oben jederzeit zwischen Hafs, Warsh, Qalun, Shuʿbah, Al-Duri, As-Susi, Al-Bazzi und Qunbul. Im Aa-Menü kannst du die marokkanische Mushaf-Al-Muhammadi-Schrift (Maghribi) oder die passende KFGQPC-Schrift wählen. Über „Riwayat“ vergleichst du jede Stelle direkt über mehrere Lesarten.',
+        title: '2. Hifz-Modus & Stimme: Vers finden + Wort-für-Wort aufdecken',
+        body: 'Beim Tippen auf Hifz (Flow & wortgenauer Hafs-Mushaf) starten alle Verse sichtbar: tippe auf Stimme und rezitiere einige Wörter eines beliebigen Verses, um direkt dorthin zu springen (das Mikrofon schaltet sich nach dem Fund automatisch ab). Tippe auf „Alles verdecken“ oder ein Preset, um auf der Seite auswendig zu rezitieren — erkannte Wörter decken sich automatisch auf.',
       },
       {
-        title: '3. Mutashabihat-Notizbuch strukturieren',
-        body: 'Wähle mehrere Treffer aus und ordne sie mit einem Klick einer Kategorie oder Untergruppe zu. Alle Verse bleiben im Notizbuch streng in Koran-Reihenfolge und deine Notizen werden automatisch lokal gespeichert.',
+        title: '3. Suche: Arabisch, Tastatur, Latein/Arabizi & Sprachsuche',
+        body: 'Suche ohne Vokale auf Arabisch (moderne Schreibweise wie الصلاة oder السماوات findet automatisch klassisches Uthmani), nutze die Bildschirmtastatur, schreibe in Latein/Maghreb-Arabizi („ghafur rahim“, „3alim 7akim“, „9ul huwa“) oder nutze den Sprach-Button in den Modi ohne Tashkeel.',
       },
       {
-        title: '4. Lernmodus, Vergleich & Hifz-Quiz',
-        body: 'Vergleiche 2–5 ähnliche Verse innerhalb einer Kategorie Wort für Wort (oder ganze Suren/Seiten in „Koran durchblättern“). Im Lernmodus deckst du Sure, Seite/Juz/Hizb oder den Vers bis auf das 1. Wort ab. Im Hifz-Quiz trainierst du zufällige Verse samt gespeicherten Sessions und Streaks.',
+        title: '4. Acht authentische Riwayat, Marokkanische Schrift & Vergleich',
+        body: 'Wechsle oben jederzeit zwischen Hafs, Warsh, Qalun, Shuʿbah, Al-Duri, As-Susi, Al-Bazzi und Qunbul (komplett offline). Über Aa wählst du u. a. die marokkanische Schrift des Mushaf Al-Muhammadi (Maghribi) und vergleichst Lesarten oder Qari-Paare direkt nebeneinander.',
       },
       {
-        title: '5. Offline-Nutzung, Cloud-Sync & Handy',
-        body: 'Alles läuft zu 100 % offline ohne Konto. Optional kannst du dich mit Google anmelden, um Notizbuch, Highlights und Planer über Supabase geräteübergreifend zu synchronisieren, oder jederzeit eine JSON-Backup-Datei exportieren.',
+        title: '5. Mutashabihat-Notizbuch, Vergleich & Lernmodus',
+        body: 'Ordne Verse den 7 Standard-Kategorien oder eigenen Kategorien & Untergruppen zu — immer in strenger Koran-Reihenfolge. Speichere Merknotizen, vergleiche 2–5 ähnliche Verse Wort für Wort (Diff), übe im Lernmodus oder exportiere PDF-Lernblätter.',
       },
       {
-        title: '6. Voice Reveal (Lautes Auswendigsagen im Flow-Modus)',
-        body: 'Exklusiv im Fließtext-Modus (Flow) bei aktivem Hifz verfügbar: Tippe auf das Mikrofon-Symbol direkt neben „+ Wort“ und „+ Vers“, rezitiere laut und sieh zu, wie sich die verdeckten Wörter in Echtzeit über die Browser-Spracherkennung (Web Speech API) aufdecken. Am PC ist dafür Internet nötig; auf Android/iOS klappt es oft auch offline, wenn das arabische Offline-Sprachpaket am Gerät installiert ist.',
+        title: '6. Smart-Planer & Quiz mit kontinuierlicher Sprachprüfung',
+        body: 'Verwalte parallele Lese-, Hifz-, Wiederholungs- und Nachholpläne mit realistischen Aufhol-Strategien. Im Quiz (Ab Versanfang, Nächster Vers, Vorheriger Vers, Sure/Seite raten) kannst du das Mikrofon dauerhaft aktiviert lassen: nur wirklich nah rezitierte Wörter werden aufgedeckt, und nach „Gewusst“ rezitierst du direkt beim nächsten Vers weiter.',
+      },
+      {
+        title: '7. 100 % Offline, Persönlicher Bereich & Tour wiederholen',
+        body: 'Alles funktioniert komplett offline ohne Anmeldung. Im Persönlichen Bereich (am Handy & PC oben rechts) kannst du dich optional per Google synchronisieren sowie App-Version, Feedback und Impressum/Datenschutz aufrufen. JSON-Backups liegen unter ⚙ Einstellungen — und diese Tour lässt sich jederzeit über das ?-Symbol (am Handy im ☰-Menü) erneut starten.',
       },
     ],
   },
@@ -775,6 +784,7 @@ export const de: TranslationDict = mergeDict(en, {
     statusProcessing: 'Gleiche Rezitation ab…',
     findListening: 'Vers rezitieren, um direkt dorthin zu springen…',
     foundVerse: 'Gefunden: {ref}',
+    hifzTipBody: 'Hinweis: Verse starten sichtbar — tippe auf „Stimme“, um eine beliebige Ayah per Rezitation zu finden, oder auf „Alles verdecken“, um direkt auf dieser Seite zu üben.',
     settingsTitle: 'Voice Reveal (Spracherkennung)',
     settingsDesc:
       'Erscheint im Fließtext-Modus (Flow) sowie bei wortgenauen Hafs-Mushaf-Seiten bei aktivem Hifz neben „+ Wort“ / „+ Vers“ und deckt verdeckte Wörter beim lauten Aufsagen automatisch auf.',

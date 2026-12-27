@@ -932,27 +932,49 @@ export interface QuizVoiceEvalResult {
   totalWords: number;
   coverage: number;
   avgSimilarity: number;
+  /** Exact token indices in `tokenizeVerse(targetVerse.text)` that were strictly recognized */
+  revealedTokenIndices: number[];
+}
+
+function isStrictQuizWordMatch(score: number, maxLen: number, isLookahead: boolean): boolean {
+  if (isLookahead) {
+    if (maxLen <= 2) return false;
+    if (maxLen === 3) return score >= 0.9;
+    return score >= 0.85;
+  }
+  if (maxLen <= 2) return score >= 1.0;
+  if (maxLen === 3) return score >= 0.85;
+  return score >= 0.8;
 }
 
 function evaluateQuizAgainstSlice(
   spokenTokens: readonly string[][],
-  targetWords: readonly PreparedTargetWord[],
+  targetEntries: ReadonlyArray<{ prepared: PreparedTargetWord; rawTokenIdx: number }>,
 ): QuizVoiceEvalResult {
-  const total = targetWords.length;
+  const total = targetEntries.length;
   if (total === 0 || spokenTokens.length === 0) {
-    return { matched: false, matchedWords: 0, totalWords: total, coverage: 0, avgSimilarity: 0 };
+    return {
+      matched: false,
+      matchedWords: 0,
+      totalWords: total,
+      coverage: 0,
+      avgSimilarity: 0,
+      revealedTokenIndices: [],
+    };
   }
 
-  // Ordered alignment with bounded lookahead (tolerant to minor ASR glitches, strict on overall coverage!)
+  // Strict ordered word-by-word alignment (max 1-word lookahead with high bar)
+  // Reveals ONLY words that actually sound very close to the target word!
   let sIdx = 0;
   let tIdx = 0;
   let matchedWords = 0;
   let simSum = 0;
   let lastMatchedTargetIdx = -1;
+  const revealedTokenIndices: number[] = [];
 
   while (sIdx < spokenTokens.length && tIdx < total) {
     const sp = spokenTokens[sIdx];
-    const tw = targetWords[tIdx];
+    const { prepared: tw, rawTokenIdx } = targetEntries[tIdx];
 
     // 0. Muqatta'at sequence check (e.g. الم -> ألف لام ميم)
     if (tw.muqattaatSequence) {
@@ -961,24 +983,26 @@ function evaluateQuizAgainstSlice(
         matchedWords++;
         simSum += 0.95;
         lastMatchedTargetIdx = tIdx;
+        revealedTokenIndices.push(rawTokenIdx);
         sIdx += muq;
         tIdx++;
         continue;
       }
     }
 
-    // 1. Direct 1-to-1 match at tIdx
+    // 1. Direct 1-to-1 strict match at tIdx
     const direct = bestVariantPairScore(sp, tw.singleVariants);
-    if (isAcceptableWordMatch(direct.score, direct.maxLen, 0)) {
+    if (isStrictQuizWordMatch(direct.score, direct.maxLen, false)) {
       matchedWords++;
       simSum += direct.score;
       lastMatchedTargetIdx = tIdx;
+      revealedTokenIndices.push(rawTokenIdx);
       sIdx++;
       tIdx++;
       continue;
     }
 
-    // 2. 2 spoken -> 1 Uthmani contraction
+    // 2. 2 spoken -> 1 Uthmani contraction (e.g. يا ايها -> يأيها)
     if (
       sIdx + 1 < spokenTokens.length &&
       matchesTwoSpokenToOneTarget(sp, spokenTokens[sIdx + 1], tw, 0)
@@ -986,40 +1010,40 @@ function evaluateQuizAgainstSlice(
       matchedWords++;
       simSum += 0.9;
       lastMatchedTargetIdx = tIdx;
+      revealedTokenIndices.push(rawTokenIdx);
       sIdx += 2;
       tIdx++;
       continue;
     }
 
-    // 3. 1 spoken -> 2 adjacent targets (e.g. يا ايها -> يايها)
+    // 3. 1 spoken -> 2 adjacent targets (e.g. يايها -> يا ايها)
     if (
       tIdx + 1 < total &&
-      matchesOneSpokenToTwoTargets(sp, tw, targetWords[tIdx + 1], 0)
+      matchesOneSpokenToTwoTargets(sp, tw, targetEntries[tIdx + 1].prepared, 0)
     ) {
       matchedWords += 2;
       simSum += 1.8;
       lastMatchedTargetIdx = tIdx + 1;
+      revealedTokenIndices.push(rawTokenIdx, targetEntries[tIdx + 1].rawTokenIdx);
       sIdx++;
       tIdx += 2;
       continue;
     }
 
-    // 4. Small lookahead (skip up to 2 target words if ASR missed a short particle/word)
-    let foundLookahead = false;
-    for (let skip = 1; skip <= 2 && tIdx + skip < total; skip++) {
-      const cand = targetWords[tIdx + skip];
-      const la = bestVariantPairScore(sp, cand.singleVariants);
-      if (isAcceptableWordMatch(la.score, la.maxLen, 1)) {
+    // 4. Strict 1-word lookahead (allows skipping a single missed word WITHOUT revealing the skipped word!)
+    if (tIdx + 1 < total) {
+      const nextEntry = targetEntries[tIdx + 1];
+      const la = bestVariantPairScore(sp, nextEntry.prepared.singleVariants);
+      if (isStrictQuizWordMatch(la.score, la.maxLen, true)) {
         matchedWords++;
         simSum += la.score;
-        lastMatchedTargetIdx = tIdx + skip;
+        lastMatchedTargetIdx = tIdx + 1;
+        revealedTokenIndices.push(nextEntry.rawTokenIdx);
         sIdx++;
-        tIdx = tIdx + skip + 1;
-        foundLookahead = true;
-        break;
+        tIdx += 2;
+        continue;
       }
     }
-    if (foundLookahead) continue;
 
     // Otherwise skip this noisy spoken token
     sIdx++;
@@ -1027,19 +1051,13 @@ function evaluateQuizAgainstSlice(
 
   const coverage = matchedWords / total;
   const avgSimilarity = matchedWords > 0 ? simSum / matchedWords : 0;
-  const reachedEnding =
-    total < 5 || lastMatchedTargetIdx >= Math.floor(total * 0.65);
+  const reachedEnding = total < 4 || lastMatchedTargetIdx >= total - 2;
 
-  let matched = false;
-  if (total <= 2) {
-    matched = matchedWords === total && avgSimilarity >= 0.8;
-  } else if (total === 3) {
-    matched = matchedWords === 3 && avgSimilarity >= 0.78;
-  } else if (total === 4) {
-    matched = matchedWords >= 3 && avgSimilarity >= 0.78;
-  } else {
-    matched = coverage >= 0.75 && avgSimilarity >= 0.75 && reachedEnding;
-  }
+  // Strict full-verse completion check: every word (or >= 90% on long 10+ word verses) must be recognized!
+  const matched =
+    total < 10
+      ? matchedWords === total && avgSimilarity >= 0.82
+      : coverage >= 0.9 && avgSimilarity >= 0.8 && reachedEnding;
 
   return {
     matched,
@@ -1047,12 +1065,14 @@ function evaluateQuizAgainstSlice(
     totalWords: total,
     coverage,
     avgSimilarity,
+    revealedTokenIndices,
   };
 }
 
 /**
- * Verifies a spoken Quiz recitation against the expected target verse.
- * ONLY marks `matched: true` when the recitation is very close to the target verse!
+ * Verifies a spoken Quiz recitation word-by-word against the expected target verse.
+ * Strictly reveals ONLY words closely matching the recitation, leaving missed/mispronounced
+ * words covered so the learner sees exact gaps before deciding "Got it" vs "Practice Again".
  */
 export function evaluateQuizVoiceRecitation(
   transcript: string,
@@ -1062,28 +1082,35 @@ export function evaluateQuizVoiceRecitation(
   const spoken = tokenizeSpokenArabic(transcript);
   const rawToks = tokenizeVerse(targetVerse.text);
   const vk = `${targetVerse.surah}:${targetVerse.ayah}`;
-  const targetWords: PreparedTargetWord[] = [];
+  const targetEntries: Array<{ prepared: PreparedTargetWord; rawTokenIdx: number }> = [];
   let order = 0;
   for (let i = 0; i < rawToks.length; i++) {
     if (!isSearchableToken(rawToks[i])) continue;
-    targetWords.push(
-      prepareTargetWord({
+    targetEntries.push({
+      rawTokenIdx: i,
+      prepared: prepareTargetWord({
         key: `${vk}:${order}`,
         verseKey: vk,
         rawText: rawToks[i],
       }),
-    );
+    });
     order++;
   }
 
-  const fullRes = evaluateQuizAgainstSlice(spoken, targetWords);
+  const fullRes = evaluateQuizAgainstSlice(spoken, targetEntries);
   if (fullRes.matched) return fullRes;
 
   // In "From Start" mode when a starter hint is shown, the user may continue right after the hint words
-  if (starterSkipCount > 0 && targetWords.length - starterSkipCount >= 2) {
-    const tailRes = evaluateQuizAgainstSlice(spoken, targetWords.slice(starterSkipCount));
-    if (tailRes.matched || tailRes.coverage > fullRes.coverage) {
-      return tailRes;
+  if (starterSkipCount > 0 && targetEntries.length - starterSkipCount >= 2) {
+    const starterIndices = targetEntries.slice(0, starterSkipCount).map((e) => e.rawTokenIdx);
+    const tailRes = evaluateQuizAgainstSlice(spoken, targetEntries.slice(starterSkipCount));
+    if (tailRes.matched || tailRes.matchedWords > fullRes.matchedWords) {
+      return {
+        ...tailRes,
+        revealedTokenIndices: Array.from(
+          new Set([...starterIndices, ...tailRes.revealedTokenIndices]),
+        ).sort((a, b) => a - b),
+      };
     }
   }
 

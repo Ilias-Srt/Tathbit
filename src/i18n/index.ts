@@ -14,6 +14,8 @@ import { v20LocalesEurope } from './v20LocalesEurope';
 import { v20LocalesAsia } from './v20LocalesAsia';
 import { v22Locales } from './v22Locales';
 import { v23VoiceLocales } from './v23VoiceLocales';
+import { v24TourEurope } from './v24TourEurope';
+import { v24TourAsia } from './v24TourAsia';
 import type { Language } from '../types/quran';
 
 function withV14(code: Language, base: TranslationDict): TranslationDict {
@@ -21,15 +23,8 @@ function withV14(code: Language, base: TranslationDict): TranslationDict {
   let out = patch ? mergeDict(base, patch) : base;
   const vr = voiceRevealLocaleExtensions[code];
   if (vr) {
-    // Insert the Voice Reveal tour step right after the navigation/Mushaf step and append the Help section
-    const steps = [...out.tour.steps];
-    const insertIdx = Math.min(4, steps.length);
-    steps.splice(insertIdx, 0, vr.tourStep);
-    const sections = [...out.help.sections, vr.helpSection];
     out = mergeDict(out, {
       voiceReveal: vr.voiceReveal,
-      tour: { steps },
-      help: { sections },
     });
   }
   const v20 = v20LocalesEurope[code] ?? v20LocalesAsia[code];
@@ -43,6 +38,19 @@ function withV14(code: Language, base: TranslationDict): TranslationDict {
   const v23 = v23VoiceLocales[code];
   if (v23) {
     out = mergeDict(out, v23);
+  }
+  const v24 = v24TourEurope[code] ?? v24TourAsia[code];
+  if (v24) {
+    out = mergeDict(out, {
+      voiceReveal: v24.voiceReveal,
+      tour: {
+        welcomeDesc: v24.tour.welcomeDesc,
+        steps: v24.tour.steps,
+      },
+      help: {
+        sections: v24.help.sections,
+      },
+    });
   }
   return out;
 }

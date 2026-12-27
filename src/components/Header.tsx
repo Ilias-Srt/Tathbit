@@ -98,6 +98,7 @@ export function Header({
           <button
             type="button"
             className="mobile-menu-btn"
+            data-tour-mobile="help-replay"
             onClick={onOpenMobileSidebar}
             aria-label={t.nav.categoriesMenu}
           >
@@ -255,6 +256,7 @@ export function Header({
           <button
             type="button"
             className="icon-btn touch-target hide-on-mobile"
+            data-tour="help-replay"
             title={t.header.helpBtn}
             onClick={onOpenHelp}
             aria-label={t.header.helpBtn}
@@ -294,6 +296,7 @@ export function Header({
           <button
             type="button"
             className={`icon-btn touch-target ${focusMode ? 'active' : ''}`}
+            data-tour="focus-settings"
             title={focusMode ? t.mushaf.exitFocusBtn : t.mushaf.focusModeBtn}
             aria-label={focusMode ? t.mushaf.exitFocusBtn : t.mushaf.focusModeBtn}
             aria-pressed={focusMode}

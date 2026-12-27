@@ -44,4 +44,5 @@ export interface VoiceRevealEngineAdapter {
   readonly id: VoiceRevealEngineId;
   start(callbacks: VoiceRevealEngineCallbacks): Promise<void>;
   stop(): void;
+  resetTranscript?(): void;
 }

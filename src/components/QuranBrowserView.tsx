@@ -11,10 +11,12 @@ import {
   FileText,
   FolderPlus,
   Highlighter,
+  Info,
   Languages,
   LayoutList,
   Loader2,
   SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import type {
   Language,
@@ -147,6 +149,7 @@ export function QuranBrowserView({
   const [markScope, setMarkScope] = useState<'word' | 'verse'>('word');
   const [hifzScope, setHifzScope] = useState<'word' | 'verse'>('word');
   const [hifzState, setHifzState] = useState<PersistentHifzState>(() => createInitialHifzState());
+  const [hifzTipOpen, setHifzTipOpen] = useState<boolean>(false);
   const [hifzActionCmd, setHifzActionCmd] = useState<{
     seq: number;
     kind: 'next-opening' | 'next-word' | 'next-verse';
@@ -271,17 +274,19 @@ export function QuranBrowserView({
     viewMode === 'continuous' ||
     (viewMode === 'mushaf_page' && Boolean(activeEditionObj?.supportsWordInteraction));
   const voiceRevealEnabled = voiceRevealSupportedHere && toolMode === 'hifz';
+  const voiceRevealStopRef = useRef<() => void>(() => {});
   const voiceReveal = useVoiceReveal({
     enabled: voiceRevealEnabled,
     onSessionStart: () => {
       setVoiceSessionSeq((s) => s + 1);
       voiceFindBufferRef.current = { words: [], lastAt: 0, lastFoundKey: null };
     },
-    onTranscript: (text) => {
+    onTranscript: (text, isFinal) => {
       const hs = hifzStateRef.current;
       const isNothingHidden = hs.rule === 'none' && hs.hiddenOverrides.size === 0;
       if (isNothingHidden) {
-        // Recite-to-Find mode: search the entire active Riwaya and jump cleanly to the recited verse!
+        // Recite-to-Find mode: search the entire active Riwaya, jump cleanly to the recited verse,
+        // and immediately turn OFF the microphone (just like Voice Search) so trailing words never trigger a second jump!
         const ds = activeDatasetRef.current;
         if (!ds) return;
         const now = Date.now();
@@ -322,18 +327,22 @@ export function QuranBrowserView({
           activePageForVoiceRef.current,
         );
         if (match) {
-          const vk = `${match.verse.surah}:${match.verse.ayah}`;
-          if (buf.lastFoundKey !== vk) {
-            buf.lastFoundKey = vk;
-            buf.words = [];
-            jumpToLocatedVerse(match.verse);
-          }
+          buf.lastFoundKey = `${match.verse.surah}:${match.verse.ayah}`;
+          buf.words = [];
+          jumpToLocatedVerse(match.verse);
+          voiceRevealStopRef.current();
+          return;
+        }
+        if (isFinal && buf.words.length >= 3) {
+          buf.words = [];
+          voiceRevealStopRef.current();
         }
         return;
       }
       voiceTranscriptHandlerRef.current?.(text);
     },
   });
+  voiceRevealStopRef.current = voiceReveal.stop;
 
   useEffect(() => {
     return () => {
@@ -767,6 +776,7 @@ export function QuranBrowserView({
   );
 
   const handleSelectHifzRule = (rule: Exclude<HifzRule, 'none'>) => {
+    setHifzTipOpen(false);
     setHifzState({
       rule,
       lastActiveRule: rule,
@@ -776,6 +786,7 @@ export function QuranBrowserView({
   };
 
   const handleToggleHideShowAll = () => {
+    setHifzTipOpen(false);
     setHifzState((prev) => {
       const isHiding = prev.rule !== 'none' || prev.hiddenOverrides.size > 0;
       if (isHiding) {
@@ -803,17 +814,17 @@ export function QuranBrowserView({
     setToolMode(mode);
     if (mode !== 'read') setMushafSelectedVerse(null);
     if (mode === 'hifz') {
-      // Immediately activate the last chosen Hifz rule when entering Hifz mode if nothing is hidden yet
-      setHifzState((prev) =>
-        prev.rule === 'none' && prev.hiddenOverrides.size === 0
-          ? {
-              ...prev,
-              rule: prev.lastActiveRule,
-              revealedOverrides: new Set(),
-              hiddenOverrides: new Set(),
-            }
-          : prev,
-      );
+      // Default to Show All on entering Hifz so Recite-to-Find works immediately,
+      // and show the dismissible quick tip explaining Voice Find vs Hide All!
+      setHifzState((prev) => ({
+        ...prev,
+        rule: 'none',
+        revealedOverrides: new Set(),
+        hiddenOverrides: new Set(),
+      }));
+      setHifzTipOpen(true);
+    } else {
+      setHifzTipOpen(false);
     }
   };
 
@@ -900,13 +911,20 @@ export function QuranBrowserView({
   const activePageDisplay = liveScrollInfo?.page ?? selectedPage;
   activePageForVoiceRef.current = activePageDisplay;
   const activeSurahMeta = surahMap.get(liveScrollInfo?.surah ?? selectedSurah);
-  const focusLocationLabel = isMushafMode
-    ? `${formatTemplate(t.verse.page, { page: formatNumber(activePageDisplay, lang) })}${
-        activeSurahMeta
-          ? ` · ${lang === 'ar' ? activeSurahMeta.nameAr : activeSurahMeta.nameEn}`
-          : ''
-      }`
-    : sectionHeading;
+  const activeSurahShort = activeSurahMeta
+    ? lang === 'ar'
+      ? activeSurahMeta.nameAr
+      : activeSurahMeta.nameEn
+    : '';
+  // Always reflect the user's chosen navigation unit (Surah, Page, Juz, or Hizb) in Focus Mode across all 3 views!
+  const focusLocationLabel =
+    browseUnit === 'surah'
+      ? sectionHeading
+      : browseUnit === 'page'
+        ? `${formatTemplate(t.verse.page, { page: formatNumber(activePageDisplay, lang) })}${
+            activeSurahShort ? ` · ${activeSurahShort}` : ''
+          }`
+        : `${sectionHeading}${activeSurahShort ? ` · ${activeSurahShort}` : ''}`;
 
   const headerJumpControl = !focusMode ? (
     <div className="header-quran-jump-inline">
@@ -1091,7 +1109,6 @@ export function QuranBrowserView({
                 onClick={() => {
                   setSectionCompareOn(false);
                   setViewMode('mushaf_page');
-                  setBrowseUnit('page');
                 }}
               >
                 <FileText size={13} />
@@ -1315,6 +1332,34 @@ export function QuranBrowserView({
             </div>
           </div>
         )}
+        </div>
+      )}
+
+      {/* Dismissible Hifz Quick Tip shown each time user enters Hifz mode (default = Show All for Recite-to-Find) */}
+      {isMushafMode && toolMode === 'hifz' && hifzTipOpen && (
+        <div className="hifz-tip-banner no-print" role="note">
+          <div className="hifz-tip-content">
+            <Info size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+            <span>{t.voiceReveal.hifzTipBody}</span>
+          </div>
+          <div className="hifz-tip-actions">
+            <button
+              type="button"
+              className="mini-btn active"
+              onClick={() => handleSelectHifzRule('all')}
+            >
+              <EyeOff size={13} />
+              <span>{t.mushaf.presetHideAll}</span>
+            </button>
+            <button
+              type="button"
+              className="tiny-icon-btn"
+              onClick={() => setHifzTipOpen(false)}
+              aria-label={t.notebook.close}
+            >
+              <X size={14} />
+            </button>
+          </div>
         </div>
       )}
 

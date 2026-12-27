@@ -29,6 +29,7 @@ export interface UseVoiceRevealReturn {
   start: () => Promise<void>;
   stop: () => void;
   toggle: () => void;
+  resetSession: () => void;
   clearError: () => void;
 }
 
@@ -110,6 +111,12 @@ export function useVoiceReveal({
     }
   }, [status, start, stop]);
 
+  const resetSession = useCallback(() => {
+    if (adapterRef.current?.resetTranscript) {
+      adapterRef.current.resetTranscript();
+    }
+  }, []);
+
   useEffect(() => {
     if (!enabled) {
       stop();
@@ -141,6 +148,7 @@ export function useVoiceReveal({
     start,
     stop,
     toggle,
+    resetSession,
     clearError,
   };
 }

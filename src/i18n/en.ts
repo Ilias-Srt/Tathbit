@@ -348,7 +348,7 @@ export const en = {
   tour: {
     startBtn: 'Start Interactive Tour',
     welcomeTitle: 'Welcome to Tathbit · تثبيت',
-    welcomeDesc: 'New here? Take a 30-second interactive tour to discover the 8 Riwayat, Mushaf Hifz, Notebook & Smart Planner.',
+    welcomeDesc: 'New here? Take a quick tour to discover all hidden gems: 8 Riwayat, Mushaf Hifz & Voice Find, Smart Planner, Continuous Voice Quiz & Mutashabihat Notebook.',
     welcomeLater: 'Maybe Later',
     stepCounter: 'Step {current} of {total}',
     next: 'Next',
@@ -358,68 +358,77 @@ export const en = {
     steps: [
       {
         target: 'riwaya-picker',
-        title: 'Choose Among 8 Authentic Riwayat',
-        body: 'Switch anytime between Hafs, Warsh, Qalun, Shu\'bah, Al-Duri, As-Susi, Al-Bazzi, and Qunbul — all stored locally for instant offline access.',
+        title: '1. Eight Authentic Riwayat & Undo/Redo',
+        body: 'Switch anytime between Hafs, Warsh, Qalun, Shu\'bah, Al-Duri, As-Susi, Al-Bazzi, and Qunbul — all stored locally for instant offline reading. Right next to it, the Undo/Redo arrows let you reverse any edit or setting change safely.',
       },
       {
         target: 'appearance-controls',
-        title: 'Themes, Paper Mode & Arabic Scripts',
-        body: 'Click the palette icon for 8 eye-friendly themes and global Paper Mode, or Aa to adjust text size, zoom, and switch between Arabic Quran fonts (KFGQPC Official, Moroccan Mushaf Al-Muhammadi / Maghribi, Amiri Quran & Scheherazade New).',
+        title: '2. Themes, Paper Mode & Arabic Scripts (Aa)',
+        body: 'Tap the palette for 8 eye-friendly themes (including Dark Mode) and Paper Mode (warm parchment pages even at night). Tap Aa to zoom text, change line spacing, and switch Arabic scripts — including the official Moroccan Mushaf Al-Muhammadi (Maghribi) font.',
+      },
+      {
+        target: 'focus-settings',
+        title: '3. Focus Mode (⤢) & Reading Settings (⚙)',
+        body: 'Tap ⤢ for 1-click Focus Mode to hide all bars while reading or quizzing. Under ⚙ Settings you can choose Mushaf editions (Classic / Tajweed), toggle Continuous Scroll separately for Mushaf, Flow & Cards, and pick which jump units (Surah, Page, Juz, Hizb) appear in the top bar.',
+      },
+      {
+        target: 'sidebar-nav',
+        title: '4. Quran Views (Mushaf · Flow · Cards), Mark & Hifz Voice',
+        body: 'Switch seamlessly between 15-line Mushaf, Flow, and Cards. In Mark mode, color-highlight words or verses. In Hifz mode, verses start visible so you can tap Voice to recite any verse and jump straight there (Recite-to-Find) — or tap Hide All / Show Openings to reveal hidden words automatically by voice.',
       },
       {
         target: 'search-box',
-        title: 'Search in Arabic, Keyboard, or Latin Letters',
-        body: 'Search without vowels in Arabic, open the on-screen Arabic keyboard, or simply type Latin/Maghreb letters like "ghafur rahim", "zukhruf", or "3alim 7akim".',
-      },
-      {
-        target: 'sidebar-nav',
-        title: 'Search, Mushaf, Notebook, Planner & Quiz',
-        body: 'Read & memorize in Mushaf or Flow view, organize Mutashabihat in My Notebook, schedule parallel reading/Hifz/revision plans with smart Catch-Up in Planner, and test your memory in Hifz Quiz.',
-      },
-      {
-        target: 'sidebar-nav',
-        title: 'Voice Reveal (Hands-Free Hifz)',
-        body: 'In Flow mode with Hifz active, tap the Microphone button next to + Word / + Verse to recite aloud and reveal hidden words automatically in real time via your browser’s speech recognition (Web Speech API).',
+        title: '5. Deterministic Search, Latin/Arabizi & Voice Search',
+        body: 'Find every single verse without vowel marks in Arabic, with the on-screen Arabic keyboard, with Latin/Maghreb Arabizi (e.g. "ghafur rahim", "3alim 7akim"), or by tapping Voice in no-tashkeel modes to search aloud. Compare Riwayat side-by-side on any verse!',
       },
       {
         target: 'sidebar-categories',
-        title: 'Color-Coded Categories & Subgroups',
-        body: 'Organize similar verses into the 7 default categories or create your own categories & topics. Inside each category you can compare verses, compare Qari pairs, and use Study Mode.',
+        title: '6. Mutashabihat Notebook, Diff & Study Mode',
+        body: 'Collect similar verses into color-coded categories & subgroups (always kept in canonical Quran order), add personal mnemonic notes, compare 2–5 verses word-by-word, drill in Study Mode, or print clean PDF study sheets.',
       },
       {
         target: 'sidebar-tools',
-        title: 'Offline Riwayat, Cloud Sync & Backup',
-        body: 'Manage offline readings, optionally sign in with Google to sync across PC and phone, export JSON backups, or open Imprint & Privacy anytime.',
+        title: '7. Smart Planner, Continuous Voice Quiz & Cloud Sync',
+        body: 'Run parallel Reading, Hifz, and Revision plans with smart Catch-Up suggestions in Planner. In Quiz, turn on Voice to recite continuously across questions — only strictly recognized words unlock so you spot exact gaps. Optionally sign in with Google in Personal Space to sync devices, or export JSON backups anytime.',
+      },
+      {
+        target: 'help-replay',
+        title: '8. Replay This Tour & Full Guide Anytime',
+        body: 'Want to check a feature again later? You can reopen the full Help Guide and replay this interactive tour anytime via the ? Help button in the top bar (or inside the ☰ menu on mobile).',
       },
     ],
   },
   help: {
     title: 'Help & Quick Guide',
-    subtitle: 'Everything you need to collect, compare, and memorize Mutashabihat.',
+    subtitle: 'Discover every reading, Hifz, Voice, Planner, and Mutashabihat feature in Tathbit.',
     sections: [
       {
-        title: '1. Search in Arabic, On-Screen Keyboard, or Latin Letters',
-        body: 'Type Arabic without vowel marks (modern spelling like الصلاة or السماوات automatically finds classical Uthmani script). No Arabic keyboard installed? Click the Keyboard icon or simply type in Latin/Maghreb letters like "ghafur rahim", "ar-rahman", "3alim 7akim", or "9ul huwa".',
+        title: '1. Quran Reader: Mushaf, Flow, Cards, Focus Mode & Settings (⚙)',
+        body: 'Read in exact 15-line Madani Mushaf, continuous Flow, or Cards. Jump by Surah, Page, Juz, or Hizb right from the top bar, and tap ⤢ Focus Mode for distraction-free reading. Under ⚙ Settings you can choose Mushaf editions (Classic / Tajweed), toggle Continuous Scroll individually for Mushaf, Flow, and Cards, enable Paper Mode, and choose your preferred navigation units.',
       },
       {
-        title: '2. Eight Authentic Riwayat & Moroccan Muhammadi Script',
-        body: 'Switch readings anytime in the top dropdown (Hafs, Warsh, Qalun, Shu\'bah, Al-Duri, As-Susi, Al-Bazzi, Qunbul). In the Aa menu you can choose the official Moroccan Mushaf Al-Muhammadi (Maghribi) script or each reading\'s matching KFGQPC font. Click "Riwayat" on any verse to compare readings side-by-side.',
+        title: '2. Hifz Mode & Voice: Recite-to-Find + Word-by-Word Auto-Reveal',
+        body: 'When you tap Hifz in Flow or word-level Hafs Mushaf, verses start visible (Show All): tap Voice and recite a few words of any verse to jump straight there (the mic turns off automatically once found). Tap Hide All, Show Openings, Hide Endings, or Hide Marked to memorize on the active page — reciting aloud then reveals hidden words automatically in real time (requires Chrome, Edge, or Safari; works offline on phones with an Arabic offline speech pack).',
       },
       {
-        title: '3. Organize Your Mutashabihat Notebook',
-        body: 'Check multiple search hits and assign them in one click to any of the 7 color-coded categories or your own custom categories & subgroups. Inside the Notebook, verses stay neatly ordered by Quran sequence, and your notes auto-save privately in your browser.',
+        title: '3. Deterministic Search: Arabic, Keyboard, Latin/Arabizi & Voice Search',
+        body: 'Type Arabic without vowel marks (modern spelling like الصلاة or السماوات matches classical Uthmani script across all 8 Riwayat), open the on-screen Arabic keyboard, type Latin/Maghreb letters ("ghafur rahim", "3alim 7akim", "9ul huwa"), or tap the Voice button in no-tashkeel modes to search by speaking.',
       },
       {
-        title: '4. Study Mode, Compare & Hifz Quiz',
-        body: 'Inside any category, use Compare to highlight exact word or vowel differences between 2–5 similar verses. Turn on Study Mode to cover Surah names, pages, verse endings, or entire verses — tap any item to reveal or hide it again. Use Hifz Quiz for random drills from your notebook or the whole Quran.',
+        title: '4. Eight Authentic Riwayat, Moroccan Muhammadi Script & Compare',
+        body: 'Switch readings anytime in the top bar (Hafs, Warsh, Qalun, Shu\'bah, Al-Duri, As-Susi, Al-Bazzi, Qunbul) — all stored offline. Under Aa choose the official Moroccan Mushaf Al-Muhammadi (Maghribi) font or each Riwaya’s KFGQPC font, and compare readings or Qari pairs side-by-side.',
       },
       {
-        title: '5. Offline Use, Backup & Phone Setup',
-        body: 'Everything runs 100% offline. Use Backup & Reset to save a JSON backup file (a simple portable file with all your categories and notes) to transfer between PC and phone. On a phone, open the app URL in Chrome/Safari and choose "Add to Home Screen" so it works like an installed app.',
+        title: '5. Mutashabihat Notebook, Diff & Study Mode',
+        body: 'Assign search hits or browsed verses into 7 color-coded default categories or your own custom categories & subgroups. Verses always stay in canonical Quran order. Add mnemonic notes, highlight exact word differences across 2–5 verses with Compare, drill in Study Mode, or print PDF study sheets.',
       },
       {
-        title: '6. Voice Reveal (Hands-Free Hifz Recitation)',
-        body: 'Available exclusively in Flow mode when Hifz is active — tap the Microphone button right next to "+ Word" and "+ Verse" to recite aloud and reveal hidden words automatically in real time using your browser’s built-in speech recognition (Web Speech API, requires Chrome/Edge/Safari and an internet connection on desktop; Android/iOS can also work offline when the device’s Arabic offline speech pack is installed).',
+        title: '6. Smart Quran Planner & Continuous Voice Hifz Quiz',
+        body: 'In Planner, run parallel Reading, Hifz, Revision, and Catch-Up tracks with humane recovery strategies whenever you fall behind. In Hifz Quiz, drill from your Notebook or Whole Quran (Continue from Start, Next Verse, Previous Verse, or Guess Surah/Page). Turn on Recite (Voice) for hands-free checking — the mic stays active across questions and unlocks only words you recited closely!',
+      },
+      {
+        title: '7. 100% Offline PWA, Personal Space Sync & Replaying This Tour',
+        body: 'Everything runs offline with zero login required. In Personal Space (top-right on mobile & desktop) you can optionally sign in with Google to sync across devices, check the app version, or open Imprint & Privacy. You can also export/import JSON backups under ⚙ Settings, and replay the interactive tour anytime from this Help dialog (? icon or ☰ menu on mobile).',
       },
     ],
   },
@@ -802,6 +811,7 @@ export const en = {
     statusProcessing: 'Matching recitation…',
     findListening: 'Recite any verse to jump straight there…',
     foundVerse: 'Found: {ref}',
+    hifzTipBody: 'Tip: Verses start visible — tap Voice to recite any verse and jump straight there, or tap Hide All to start memorizing right on this page.',
     settingsTitle: 'Voice Reveal (Speech Recognition)',
     settingsDesc:
       'Used in Flow mode and in word-level Hafs Mushaf Page editions when Hifz is active (microphone button next to + Word / + Verse) to reveal hidden words automatically on the active page.',

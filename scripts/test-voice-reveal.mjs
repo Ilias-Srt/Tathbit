@@ -285,12 +285,20 @@ const page2Words = hafs.verses
 
   const qPartialLong = evaluateQuizVoiceRecitation('ذلك الكتاب', vBaq2);
   assert.equal(qPartialLong.matched, false, 'Only 2 words of a 7-word verse must NOT reveal');
+  assert.equal(qPartialLong.revealedTokenIndices.length, 2, 'Strict partial reveal unlocks ONLY the 2 spoken words');
+
+  // Skipping one word in the middle reveals the recognized words around it while keeping matched === false!
+  const qSkippedMiddle = evaluateQuizVoiceRecitation('ذلك الكتاب لا فيه هدى للمتقين', vBaq2);
+  assert.equal(qSkippedMiddle.matched, false, 'Missing a word in a 7-word verse must NOT mark full match');
+  assert.ok(qSkippedMiddle.revealedTokenIndices.length >= 5 && qSkippedMiddle.revealedTokenIndices.length < 7);
 
   const qFullLong = evaluateQuizVoiceRecitation('ذلك الكتاب لا ريب فيه هدى للمتقين', vBaq2);
   assert.equal(qFullLong.matched, true, 'Full recitation of 2:2 must match');
+  assert.equal(qFullLong.revealedTokenIndices.length, 7);
 
   const qFromHint = evaluateQuizVoiceRecitation('لا ريب فيه هدى للمتقين', vBaq2, 2);
   assert.equal(qFromHint.matched, true, 'Continuing right after 2-word starter hint must match');
+  assert.equal(qFromHint.revealedTokenIndices.length, 7);
 
   // Voice Search cleaner
   assert.equal(

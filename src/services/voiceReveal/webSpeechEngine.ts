@@ -240,6 +240,28 @@ export class WebSpeechEngine implements VoiceRevealEngineAdapter {
     }
   }
 
+  /**
+   * Clears accumulated browser recognition results (e.g. when advancing to the next Quiz card)
+   * while keeping the microphone continuously listening without requiring a manual restart.
+   */
+  resetTranscript(): void {
+    if (!this.active) return;
+    this.lastResultIdx = -1;
+    this.lastSentLength = 0;
+    if (this.restartTimer !== null) {
+      window.clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
+    this.cleanupRecognitionOnly();
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) return;
+    this.restartTimer = window.setTimeout(() => {
+      if (this.active) {
+        this.spawnSession(Ctor);
+      }
+    }, 90);
+  }
+
   private cleanupRecognitionOnly() {
     if (this.restartTimer !== null) {
       window.clearTimeout(this.restartTimer);

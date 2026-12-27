@@ -30,7 +30,7 @@ import type {
 import type { TranslationDict } from '../i18n/en';
 import { formatNumber, formatTemplate, toArabicDigits } from '../i18n';
 import { getCategoryDisplayName } from '../notebook/notebookLogic';
-import { tokenizeVerse } from '../search/arabicNormalize';
+import { isSearchableToken, tokenizeVerse } from '../search/arabicNormalize';
 import {
   buildHafsSpanLookup,
   resolveSavedEntryInDataset,
@@ -145,6 +145,7 @@ export function QuizView({
   const [sessionItems, setSessionItems] = useState<QuizSessionItem[]>([]);
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
   const [voiceFeedback, setVoiceFeedback] = useState<'none' | 'matched' | 'not-close'>('none');
+  const [voiceRevealedIndices, setVoiceRevealedIndices] = useState<Set<number>>(new Set());
 
   // Target verse for voice verification in guess_verse, next_verse, and prev_verse
   const activeVoiceTargetVerse = useMemo<QuranVerse | null>(() => {
@@ -170,16 +171,19 @@ export function QuizView({
             : 0
       : 0;
 
+  // Keep microphone allowed continuously across cards (including after an answer is revealed)
+  // so pressing "Got it" / "Next" lets the learner immediately recite the next verse hands-free!
   const voiceQuizAllowed =
     Boolean(activeVoiceTargetVerse) &&
-    (quizType === 'guess_verse' || quizType === 'next_verse' || quizType === 'prev_verse') &&
-    !revealed.has('answer');
+    (quizType === 'guess_verse' || quizType === 'next_verse' || quizType === 'prev_verse');
 
   const quizVoiceTargetRef = useRef<QuranVerse | null>(activeVoiceTargetVerse);
   quizVoiceTargetRef.current = activeVoiceTargetVerse;
   const quizStarterSkipRef = useRef<number>(quizStarterSkipCount);
   quizStarterSkipRef.current = quizStarterSkipCount;
-  const quizVoiceStopRef = useRef<() => void>(() => {});
+  const answerRevealedRef = useRef<boolean>(revealed.has('answer'));
+  answerRevealedRef.current = revealed.has('answer');
+  const quizVoiceResetRef = useRef<() => void>(() => {});
 
   const quizVoice = useVoiceReveal({
     enabled: voiceQuizAllowed,
@@ -188,9 +192,28 @@ export function QuizView({
       setVoiceFeedback('none');
     },
     onTranscript: (text, isFinal) => {
+      // Once the current card's answer is fully revealed, ignore stray speech until the user taps Got it / Next
+      if (answerRevealedRef.current) return;
       const target = quizVoiceTargetRef.current;
       if (!target) return;
       const evalRes = evaluateQuizVoiceRecitation(text, target, quizStarterSkipRef.current);
+
+      if (evalRes.revealedTokenIndices.length > 0) {
+        setVoiceRevealedIndices((prev) => {
+          let changed = false;
+          for (const idx of evalRes.revealedTokenIndices) {
+            if (!prev.has(idx)) {
+              changed = true;
+              break;
+            }
+          }
+          if (!changed) return prev;
+          const next = new Set(prev);
+          for (const idx of evalRes.revealedTokenIndices) next.add(idx);
+          return next;
+        });
+      }
+
       if (evalRes.matched) {
         setRevealed((prev) => {
           const next = new Set(prev);
@@ -198,13 +221,13 @@ export function QuizView({
           return next;
         });
         setVoiceFeedback('matched');
-        quizVoiceStopRef.current();
+        // Keep mic continuously ON (do NOT stop!) so user can tap "Got it" and recite the next card right away
       } else if (isFinal && tokenizeSpokenArabic(text).length >= 2) {
         setVoiceFeedback('not-close');
       }
     },
   });
-  quizVoiceStopRef.current = quizVoice.stop;
+  quizVoiceResetRef.current = quizVoice.resetSession;
 
   const surahMap = useMemo(
     () => new Map((activeDataset?.surahs ?? []).map((s) => [s.number, s])),
@@ -301,8 +324,10 @@ export function QuizView({
 
   const drawNextCard = useCallback(
     (avoidKey?: string) => {
-      quizVoiceStopRef.current();
+      // Keep mic ON across questions, just flush previous card's speech transcript buffer!
+      quizVoiceResetRef.current();
       setVoiceFeedback('none');
+      setVoiceRevealedIndices(new Set());
       setRevealed(new Set());
       setShowPrevHint(false);
       setExtraAfterCount(0);
@@ -349,8 +374,8 @@ export function QuizView({
 
   const toggleReveal = (key: string) => {
     if (key === 'answer') {
-      quizVoiceStopRef.current();
       setVoiceFeedback('none');
+      setVoiceRevealedIndices(new Set());
     }
     setRevealed((prev) => {
       const next = new Set(prev);
@@ -550,19 +575,17 @@ export function QuizView({
 
       return (
         <div className="quiz-voice-row">
-          {!revealed.has('answer') && (
-            <button
-              type="button"
-              className={`icon-btn ${quizVoice.isActive ? 'primary' : ''}`}
-              onClick={quizVoice.toggle}
-              aria-pressed={quizVoice.isActive}
-            >
-              {quizVoice.isActive ? <MicOff size={15} /> : <Mic size={15} />}
-              <span>{quizVoice.isActive ? t.quiz.voiceStopBtn : t.quiz.voiceCheckBtn}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            className={`icon-btn ${quizVoice.isActive ? 'primary' : ''}`}
+            onClick={quizVoice.toggle}
+            aria-pressed={quizVoice.isActive}
+          >
+            {quizVoice.isActive ? <MicOff size={15} /> : <Mic size={15} />}
+            <span>{quizVoice.isActive ? t.quiz.voiceStopBtn : t.quiz.voiceCheckBtn}</span>
+          </button>
 
-          {quizVoice.isActive && (
+          {quizVoice.isActive && !revealed.has('answer') && (
             <span className="voice-inline-badge">
               <span className="voice-live-dot" />
               <span>{t.quiz.voiceListening}</span>
@@ -590,6 +613,77 @@ export function QuizView({
               </button>
             </span>
           )}
+        </div>
+      );
+    };
+
+    const renderPartialVoiceOrCover = (targetVerse: QuranVerse, extraMarginBottom?: string) => {
+      const showWordByWord = quizVoice.isActive || voiceRevealedIndices.size > 0;
+      if (!showWordByWord) {
+        return (
+          <button
+            type="button"
+            className="study-full-verse-cover"
+            style={extraMarginBottom ? { marginBottom: extraMarginBottom } : undefined}
+            onClick={() => toggleReveal('answer')}
+          >
+            <Eye size={18} />
+            <span>{t.quiz.revealAnswer}</span>
+          </button>
+        );
+      }
+
+      const targetTokens = tokenizeVerse(targetVerse.text);
+      return (
+        <div
+          className="quiz-answer-reveal-box"
+          style={extraMarginBottom ? { marginBottom: extraMarginBottom } : undefined}
+        >
+          <div className="quran-text quiz-voice-partial-line" dir="rtl" lang="ar">
+            {targetTokens.map((tok, idx) => {
+              const searchable = isSearchableToken(tok);
+              const isRevealedWord = !searchable || voiceRevealedIndices.has(idx);
+              if (isRevealedWord) {
+                return (
+                  <span
+                    key={idx}
+                    className={searchable ? 'quiz-voice-word-hit' : undefined}
+                  >
+                    {tok}{' '}
+                  </span>
+                );
+              }
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  className="quiz-voice-word-hidden"
+                  onClick={() =>
+                    setVoiceRevealedIndices((prev) => {
+                      const next = new Set(prev);
+                      next.add(idx);
+                      return next;
+                    })
+                  }
+                  aria-label={t.quiz.revealAnswer}
+                >
+                  <span className="quiz-voice-word-ghost" aria-hidden="true">
+                    {tok}
+                  </span>
+                </button>
+              );
+            })}
+            <span className="ayah-end-ornament">﴿{toArabicDigits(targetVerse.ayah)}﴾</span>
+          </div>
+          <button
+            type="button"
+            className="mini-btn"
+            style={{ marginTop: '0.65rem' }}
+            onClick={() => toggleReveal('answer')}
+          >
+            <Eye size={13} />
+            <span>{t.quiz.revealAnswer}</span>
+          </button>
         </div>
       );
     };
@@ -753,14 +847,7 @@ export function QuizView({
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                className="study-full-verse-cover"
-                onClick={() => toggleReveal('answer')}
-              >
-                <Eye size={18} />
-                <span>{t.quiz.revealAnswer}</span>
-              </button>
+              renderPartialVoiceOrCover(v)
             )}
           </>
         )}
@@ -802,14 +889,7 @@ export function QuizView({
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                className="study-full-verse-cover"
-                onClick={() => toggleReveal('answer')}
-              >
-                <Eye size={18} />
-                <span>{t.quiz.revealAnswer}</span>
-              </button>
+              renderPartialVoiceOrCover(nextVerse)
             )}
           </>
         )}
@@ -838,15 +918,7 @@ export function QuizView({
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                className="study-full-verse-cover"
-                style={{ marginBottom: '0.85rem' }}
-                onClick={() => toggleReveal('answer')}
-              >
-                <Eye size={18} />
-                <span>{t.quiz.revealAnswer}</span>
-              </button>
+              renderPartialVoiceOrCover(prevVerse, '0.85rem')
             )}
 
             <div className="quiz-ref-hero">
