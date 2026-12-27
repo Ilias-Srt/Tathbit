@@ -183,6 +183,7 @@ export interface UserSettings {
   cardsContinuousScroll?: boolean;
   voiceRevealEngine?: VoiceRevealEngineId;
   voiceRevealDebug?: boolean;
+  voiceDidYouMean?: boolean;
 }
 
 // === Phase 2 & 3: Categories, Subgroups & Saved Verses Notebook ===

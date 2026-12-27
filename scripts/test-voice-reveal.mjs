@@ -6,6 +6,7 @@ import {
   cleanSpokenArabicForSearch,
   evaluateQuizVoiceRecitation,
   findRecitedVerseInDataset,
+  findTopRecitedVersesInDataset,
   levenshteinDistance,
   matchSpokenAgainstHidden,
   matchSpokenOnActivePage,
@@ -267,6 +268,11 @@ const page2Words = hafs.verses
   const baq3 = findRecitedVerseInDataset('الذين يؤمنون بالغيب ويقيمون الصلاة', searchIndex, 1);
   assert.ok(baq3, 'Should locate 2:3 with Imla\'i spelling');
   assert.equal(`${baq3.verse.surah}:${baq3.verse.ayah}`, '2:3');
+
+  // Multi-match "Did you mean...?" across entire 6,236-verse Quran (e.g. Surah Ar-Rahman repeated verse)
+  const multi = findTopRecitedVersesInDataset('فباي الاء ربكما تكذبان', searchIndex, 1, 6);
+  assert.equal(multi.length, 6, 'Repeated Mutashabihat phrase returns multiple top verse candidates');
+  assert.ok(multi.every((m) => m.verse.surah === 55 && m.matchedPhrase.length > 0));
 
   // Single noisy word MUST NOT trigger any random jump!
   const noise = findRecitedVerseInDataset('الله', searchIndex, 1);

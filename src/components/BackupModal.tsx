@@ -394,8 +394,10 @@ export function BackupModal({
           {/* Voice Reveal Speech Recognition Info & Debug Toggle */}
           <VoiceRevealSettingsBox
             debugEnabled={voiceRevealDebug}
+            didYouMeanEnabled={settings.voiceDidYouMean !== false}
             t={t}
             onToggleDebug={onToggleVoiceRevealDebug}
+            onToggleDidYouMean={(enabled) => onUpdateSettings({ voiceDidYouMean: enabled })}
           />
 
           {/* Optional Cloud Sync via Supabase (Google Sign-In) */}

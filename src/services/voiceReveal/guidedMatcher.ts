@@ -713,6 +713,8 @@ export interface RecitedVerseMatch {
   spokenLength: number;
   avgSimilarity: number;
   score: number;
+  /** Clean no-tashkeel matched phrase from the verse (ideal for Voice Search "Did you mean...?" chips) */
+  matchedPhrase: string;
 }
 
 /**
@@ -760,23 +762,31 @@ export function buildDatasetVerseSearchIndex(
 function scoreSequentialPhraseInVerse(
   spokenTokens: readonly string[][],
   targetWords: readonly PreparedTargetWord[],
-): { matchedWords: number; avgSimilarity: number; spanCoverage: number } {
+): {
+  matchedWords: number;
+  avgSimilarity: number;
+  spanCoverage: number;
+  startTargetIdx: number;
+  endTargetIdx: number;
+} {
   if (spokenTokens.length === 0 || targetWords.length === 0) {
-    return { matchedWords: 0, avgSimilarity: 0, spanCoverage: 0 };
+    return { matchedWords: 0, avgSimilarity: 0, spanCoverage: 0, startTargetIdx: 0, endTargetIdx: 0 };
   }
 
   let bestMatched = 0;
   let bestAvgSim = 0;
   let bestSpanCov = 0;
+  let bestStartT = 0;
+  let bestEndT = 0;
 
   // Slide starting position across target verse words to allow starting mid-verse OR at verse start
   for (let startT = 0; startT < targetWords.length; startT++) {
-    // Try aligning the tail or full spoken phrase from startT
     let sIdx = 0;
     let tIdx = startT;
     let matched = 0;
     let simSum = 0;
     let consecutiveMisses = 0;
+    let lastT = startT;
 
     while (sIdx < spokenTokens.length && tIdx < targetWords.length) {
       const sp = spokenTokens[sIdx];
@@ -785,6 +795,7 @@ function scoreSequentialPhraseInVerse(
       if (isAcceptableWordMatch(single.score, single.maxLen, 0)) {
         matched++;
         simSum += single.score;
+        lastT = tIdx;
         sIdx++;
         tIdx++;
         consecutiveMisses = 0;
@@ -797,6 +808,7 @@ function scoreSequentialPhraseInVerse(
       ) {
         matched++;
         simSum += 0.9;
+        lastT = tIdx;
         sIdx += 2;
         tIdx++;
         consecutiveMisses = 0;
@@ -808,6 +820,7 @@ function scoreSequentialPhraseInVerse(
         if (isAcceptableWordMatch(nextSingle.score, nextSingle.maxLen, 1)) {
           matched++;
           simSum += nextSingle.score;
+          lastT = tIdx + 1;
           sIdx++;
           tIdx += 2;
           consecutiveMisses = 0;
@@ -817,7 +830,6 @@ function scoreSequentialPhraseInVerse(
       // Allow skipping 1 noisy spoken token before locking or between words
       consecutiveMisses++;
       if (matched === 0) {
-        // Don't drift spoken index when testing startT > 0; outer loop tests all startT
         break;
       }
       if (consecutiveMisses > 1) break;
@@ -827,34 +839,40 @@ function scoreSequentialPhraseInVerse(
     if (matched > 0) {
       const avgSim = simSum / matched;
       const spanCov = matched / Math.min(spokenTokens.length, targetWords.length);
-      if (
-        matched > bestMatched ||
-        (matched === bestMatched && avgSim > bestAvgSim)
-      ) {
+      if (matched > bestMatched || (matched === bestMatched && avgSim > bestAvgSim)) {
         bestMatched = matched;
         bestAvgSim = avgSim;
         bestSpanCov = spanCov;
+        bestStartT = startT;
+        bestEndT = lastT;
       }
     }
   }
 
-  return { matchedWords: bestMatched, avgSimilarity: bestAvgSim, spanCoverage: bestSpanCov };
+  return {
+    matchedWords: bestMatched,
+    avgSimilarity: bestAvgSim,
+    spanCoverage: bestSpanCov,
+    startTargetIdx: bestStartT,
+    endTargetIdx: bestEndT,
+  };
 }
 
 /**
- * Finds the best matching Quranic verse anywhere in the active Riwaya from a spoken phrase.
- * Used in Hifz mode when NO words are hidden (Recite-to-Find so the reader can jump straight
- * to the verse they started reciting without knowing which Surah/Page it is on).
+ * Parses ALL ~6,236 verses of the active Riwaya and returns the top close verse matches
+ * for a spoken Arabic phrase — enabling "Did you mean...?" disambiguation when multiple
+ * Mutashabihat verses match (in Hifz Recite-to-Find) or when Voice Search returns 0 exact hits!
  */
-export function findRecitedVerseInDataset(
+export function findTopRecitedVersesInDataset(
   transcript: string,
   index: readonly PreparedVerseSearchEntry[],
   preferredPage?: number,
-): RecitedVerseMatch | null {
+  maxResults = 6,
+  options?: { allowRelaxedTwoWord?: boolean },
+): RecitedVerseMatch[] {
   const spoken = tokenizeSpokenArabic(transcript);
-  if (spoken.length < 2) return null;
+  if (spoken.length < 2) return [];
 
-  // Use the last up to 10 spoken tokens so long recitations stay anchored on the latest verse
   const windowSpoken = spoken.length > 10 ? spoken.slice(-10) : spoken;
   const spokenStems = new Set<string>();
   for (const forms of windowSpoken) {
@@ -864,11 +882,9 @@ export function findRecitedVerseInDataset(
     }
   }
 
-  let best: RecitedVerseMatch | null = null;
-  let bestDistToPreferred = Infinity;
+  const rawCandidates: Array<{ match: RecitedVerseMatch; dist: number }> = [];
 
   for (const entry of index) {
-    // Fast pre-filter: require at least 2 stem overlaps before running fuzzy alignment
     let stemHits = 0;
     for (const st of spokenStems) {
       if (entry.fastTokenSet.has(st)) {
@@ -878,7 +894,6 @@ export function findRecitedVerseInDataset(
     }
     if (stemHits < 2) continue;
 
-    // Try aligning both full windowSpoken and trailing suffixes (in case user started mid-buffer)
     let bestLocal = scoreSequentialPhraseInVerse(windowSpoken, entry.words);
     if (windowSpoken.length >= 5) {
       const tail = windowSpoken.slice(-4);
@@ -893,37 +908,69 @@ export function findRecitedVerseInDataset(
       bestLocal.matchedWords === entry.words.length &&
       bestLocal.avgSimilarity >= 0.88 &&
       windowSpoken.length >= 2;
-    const isStrongPhrase =
-      bestLocal.matchedWords >= 3 &&
-      bestLocal.avgSimilarity >= 0.8;
+    const isStrongPhrase = bestLocal.matchedWords >= 3 && bestLocal.avgSimilarity >= 0.78;
+    const isRelaxedTwoWord =
+      Boolean(options?.allowRelaxedTwoWord) &&
+      bestLocal.matchedWords >= 2 &&
+      bestLocal.avgSimilarity >= 0.84;
 
-    if (!isShortFullVerse && !isStrongPhrase) continue;
+    if (!isShortFullVerse && !isStrongPhrase && !isRelaxedTwoWord) continue;
 
     const score =
       bestLocal.matchedWords * 1.0 +
       bestLocal.avgSimilarity * 1.2 +
       (bestLocal.matchedWords === entry.words.length ? 0.35 : 0);
 
+    const slice = entry.words.slice(bestLocal.startTargetIdx, bestLocal.endTargetIdx + 1);
+    const matchedPhrase = cleanSpokenArabicForSearch(slice.map((w) => w.rawText).join(' '));
     const dist =
       preferredPage !== undefined ? Math.abs(entry.verse.page - preferredPage) : 0;
 
-    if (
-      !best ||
-      score > best.score + 0.08 ||
-      (Math.abs(score - best.score) <= 0.08 && dist < bestDistToPreferred)
-    ) {
-      best = {
+    rawCandidates.push({
+      match: {
         verse: entry.verse,
         matchedWords: bestLocal.matchedWords,
         spokenLength: windowSpoken.length,
         avgSimilarity: bestLocal.avgSimilarity,
         score,
-      };
-      bestDistToPreferred = dist;
-    }
+        matchedPhrase,
+      },
+      dist,
+    });
   }
 
-  return best;
+  if (rawCandidates.length === 0) return [];
+
+  rawCandidates.sort((a, b) => {
+    if (Math.abs(b.match.score - a.match.score) > 0.08) {
+      return b.match.score - a.match.score;
+    }
+    if (a.dist !== b.dist) return a.dist - b.dist;
+    if (a.match.verse.surah !== b.match.verse.surah) {
+      return a.match.verse.surah - b.match.verse.surah;
+    }
+    return a.match.verse.ayah - b.match.verse.ayah;
+  });
+
+  const topScore = rawCandidates[0].match.score;
+  const closeEnough = rawCandidates
+    .filter((c) => c.match.score >= topScore - 0.42)
+    .slice(0, maxResults)
+    .map((c) => c.match);
+
+  return closeEnough;
+}
+
+/**
+ * Finds the single best matching Quranic verse anywhere in the active Riwaya from a spoken phrase.
+ */
+export function findRecitedVerseInDataset(
+  transcript: string,
+  index: readonly PreparedVerseSearchEntry[],
+  preferredPage?: number,
+): RecitedVerseMatch | null {
+  const top = findTopRecitedVersesInDataset(transcript, index, preferredPage, 1);
+  return top[0] ?? null;
 }
 
 export interface QuizVoiceEvalResult {

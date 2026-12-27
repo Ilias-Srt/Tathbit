@@ -48,6 +48,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   cardsContinuousScroll: false,
   voiceRevealEngine: 'web-speech',
   voiceRevealDebug: false,
+  voiceDidYouMean: true,
 };
 
 let dbPromise: Promise<IDBDatabase> | null = null;

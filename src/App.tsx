@@ -231,7 +231,11 @@ export function App() {
   const [backupOpen, setBackupOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [personalSpaceOpen, setPersonalSpaceOpen] = useState(false);
-  const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
+  const [legalTab, setLegalTab] = useState<LegalTab | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const p = new URLSearchParams(window.location.search).get('legal');
+    return p === 'privacy' || p === 'imprint' ? p : null;
+  });
   const [supportModalOpen, setSupportModalOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
@@ -2056,6 +2060,9 @@ export function App() {
                 options={searchOptions}
                 preferredFilterUnits={settings.preferredFilterUnits}
                 surahs={activeDataset?.surahs ?? []}
+                activeDataset={activeDataset}
+                searchHitCount={searchResult?.totalVerses ?? 0}
+                voiceDidYouMean={settings.voiceDidYouMean !== false}
                 lang={settings.language}
                 t={t}
                 onQueryChange={setQuery}

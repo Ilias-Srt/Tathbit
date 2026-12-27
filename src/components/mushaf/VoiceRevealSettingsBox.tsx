@@ -4,14 +4,18 @@ import { isWebSpeechSupported } from '../../services/voiceReveal';
 
 interface VoiceRevealSettingsBoxProps {
   debugEnabled: boolean;
+  didYouMeanEnabled: boolean;
   t: TranslationDict;
   onToggleDebug: (enabled: boolean) => void;
+  onToggleDidYouMean: (enabled: boolean) => void;
 }
 
 export function VoiceRevealSettingsBox({
   debugEnabled,
+  didYouMeanEnabled,
   t,
   onToggleDebug,
+  onToggleDidYouMean,
 }: VoiceRevealSettingsBoxProps) {
   const webSpeechOk = isWebSpeechSupported();
 
@@ -46,15 +50,27 @@ export function VoiceRevealSettingsBox({
         </div>
       </div>
 
-      {/* Optional Raw Transcript Debug Log Toggle */}
-      <label className="toggle-chip" style={{ marginTop: '0.65rem' }}>
-        <input
-          type="checkbox"
-          checked={debugEnabled}
-          onChange={(e) => onToggleDebug(e.target.checked)}
-        />
-        <span>{t.voiceReveal.debugToggleLabel}</span>
-      </label>
+      {/* Optional "Did you mean...?" Multi-Match Voice Suggestions Toggle */}
+      <div className="settings-checkbox-grid" style={{ marginTop: '0.65rem' }}>
+        <label className="toggle-chip">
+          <input
+            type="checkbox"
+            checked={didYouMeanEnabled}
+            onChange={(e) => onToggleDidYouMean(e.target.checked)}
+          />
+          <span>{t.voiceReveal.didYouMeanToggleLabel}</span>
+        </label>
+
+        {/* Optional Raw Transcript Debug Log Toggle */}
+        <label className="toggle-chip">
+          <input
+            type="checkbox"
+            checked={debugEnabled}
+            onChange={(e) => onToggleDebug(e.target.checked)}
+          />
+          <span>{t.voiceReveal.debugToggleLabel}</span>
+        </label>
+      </div>
     </div>
   );
 }

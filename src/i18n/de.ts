@@ -330,6 +330,8 @@ export const de: TranslationDict = mergeDict(en, {
     voiceListening: 'Hört zu… rezitiere den gesuchten Vers',
     voiceMatched: 'Rezitation erkannt ✓',
     voiceNotClose: 'Noch nicht nah genug — weiter rezitieren oder aufdecken',
+    hintFirstWord: 'Erstes Wort',
+    hintLastWord: 'Letztes Wort',
   },
   tour: {
     startBtn: 'Interaktive Tour starten',
@@ -785,6 +787,8 @@ export const de: TranslationDict = mergeDict(en, {
     findListening: 'Vers rezitieren, um direkt dorthin zu springen…',
     foundVerse: 'Gefunden: {ref}',
     hifzTipBody: 'Hinweis: Verse starten sichtbar — tippe auf „Stimme“, um eine beliebige Ayah per Rezitation zu finden, oder auf „Alles verdecken“, um direkt auf dieser Seite zu üben.',
+    didYouMeanTitle: 'Meinst du etwa:',
+    didYouMeanToggleLabel: '„Meinst du etwa:“-Vorschläge bei mehreren Treffern oder unsicherer Spracherkennung anzeigen',
     settingsTitle: 'Voice Reveal (Spracherkennung)',
     settingsDesc:
       'Erscheint im Fließtext-Modus (Flow) sowie bei wortgenauen Hafs-Mushaf-Seiten bei aktivem Hifz neben „+ Wort“ / „+ Vers“ und deckt verdeckte Wörter beim lauten Aufsagen automatisch auf.',

@@ -44,6 +44,58 @@ import {
 type QuizSource = 'notebook' | 'quran';
 type QuizType = 'guess_verse' | 'next_verse' | 'prev_verse' | 'guess_surah';
 type StarterHintMode = 'none' | 'one' | 'two' | 'three';
+type NextPrevHintMode = 'none' | 'first' | 'last';
+
+const QUIZ_HINT_PREFS_KEY = 'tathbit_quiz_hint_prefs_v1';
+
+interface SavedQuizHintPrefs {
+  starterHint: StarterHintMode;
+  hideSurahAyah: boolean;
+  nextVerseHint: NextPrevHintMode;
+  prevVerseHint: NextPrevHintMode;
+}
+
+function loadSavedQuizHintPrefs(): SavedQuizHintPrefs {
+  const defaults: SavedQuizHintPrefs = {
+    starterHint: 'three',
+    hideSurahAyah: true,
+    nextVerseHint: 'none',
+    prevVerseHint: 'none',
+  };
+  try {
+    const raw = localStorage.getItem(QUIZ_HINT_PREFS_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<SavedQuizHintPrefs>;
+    const validStarter =
+      parsed.starterHint === 'none' ||
+      parsed.starterHint === 'one' ||
+      parsed.starterHint === 'two' ||
+      parsed.starterHint === 'three'
+        ? parsed.starterHint
+        : defaults.starterHint;
+    const validNext =
+      parsed.nextVerseHint === 'none' ||
+      parsed.nextVerseHint === 'first' ||
+      parsed.nextVerseHint === 'last'
+        ? parsed.nextVerseHint
+        : defaults.nextVerseHint;
+    const validPrev =
+      parsed.prevVerseHint === 'none' ||
+      parsed.prevVerseHint === 'first' ||
+      parsed.prevVerseHint === 'last'
+        ? parsed.prevVerseHint
+        : defaults.prevVerseHint;
+    return {
+      starterHint: validStarter,
+      hideSurahAyah:
+        typeof parsed.hideSurahAyah === 'boolean' ? parsed.hideSurahAyah : defaults.hideSurahAyah,
+      nextVerseHint: validNext,
+      prevVerseHint: validPrev,
+    };
+  } catch {
+    return defaults;
+  }
+}
 
 interface QuizCandidate {
   key: string;
@@ -130,10 +182,32 @@ export function QuizView({
   const [surahNum, setSurahNum] = useState<number | null>(null);
   const [ayahFrom, setAyahFrom] = useState<number | null>(null);
   const [ayahTo, setAyahTo] = useState<number | null>(null);
-  const [starterHint, setStarterHint] = useState<StarterHintMode>('one');
-  const [hideSurahAyah, setHideSurahAyah] = useState(false);
+  const [initialHintPrefs] = useState<SavedQuizHintPrefs>(() => loadSavedQuizHintPrefs());
+  const [starterHint, setStarterHint] = useState<StarterHintMode>(initialHintPrefs.starterHint);
+  const [hideSurahAyah, setHideSurahAyah] = useState<boolean>(initialHintPrefs.hideSurahAyah);
+  const [nextVerseHint, setNextVerseHint] = useState<NextPrevHintMode>(
+    initialHintPrefs.nextVerseHint,
+  );
+  const [prevVerseHint, setPrevVerseHint] = useState<NextPrevHintMode>(
+    initialHintPrefs.prevVerseHint,
+  );
   const [showPrevHint, setShowPrevHint] = useState(false);
   const [extraAfterCount, setExtraAfterCount] = useState(0);
+
+  // Remember the user's last-chosen Quiz hints as their new automatic default
+  useEffect(() => {
+    try {
+      const payload: SavedQuizHintPrefs = {
+        starterHint,
+        hideSurahAyah,
+        nextVerseHint,
+        prevVerseHint,
+      };
+      localStorage.setItem(QUIZ_HINT_PREFS_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [starterHint, hideSurahAyah, nextVerseHint, prevVerseHint]);
 
   // Active session state
   const [currentCard, setCurrentCard] = useState<QuizCandidate | null>(null);
@@ -169,7 +243,11 @@ export function QuizView({
           : starterHint === 'three'
             ? 3
             : 0
-      : 0;
+      : quizType === 'next_verse' && nextVerseHint === 'first'
+        ? 1
+        : quizType === 'prev_verse' && prevVerseHint === 'first'
+          ? 1
+          : 0;
 
   // Keep microphone allowed continuously across cards (including after an answer is revealed)
   // so pressing "Got it" / "Next" lets the learner immediately recite the next verse hands-free!
@@ -865,6 +943,16 @@ export function QuizView({
               <span className="ayah-end-ornament">﴿{toArabicDigits(v.ayah)}﴾</span>
             </div>
 
+            {nextVerseHint !== 'none' && !revealed.has('answer') && (() => {
+              const nt = tokenizeVerse(nextVerse.text).filter(isSearchableToken);
+              if (nt.length === 0) return null;
+              return (
+                <div className="quran-text quiz-starter-hint" dir="rtl" lang="ar">
+                  {nextVerseHint === 'first' ? `${nt[0]} ...` : `... ${nt[nt.length - 1]}`}
+                </div>
+              );
+            })()}
+
             {renderQuizVoiceBar()}
 
             {revealed.has('answer') ? (
@@ -896,6 +984,15 @@ export function QuizView({
 
         {quizType === 'prev_verse' && prevVerse && (
           <>
+            {prevVerseHint !== 'none' && !revealed.has('answer') && (() => {
+              const pt = tokenizeVerse(prevVerse.text).filter(isSearchableToken);
+              if (pt.length === 0) return null;
+              return (
+                <div className="quran-text quiz-starter-hint" dir="rtl" lang="ar">
+                  {prevVerseHint === 'first' ? `${pt[0]} ...` : `... ${pt[pt.length - 1]}`}
+                </div>
+              );
+            })()}
             {renderQuizVoiceBar()}
             {revealed.has('answer') ? (
               <div className="quiz-answer-reveal-box" style={{ marginBottom: '0.85rem' }}>
@@ -1229,12 +1326,41 @@ export function QuizView({
                 onClick={() => {
                   const next = !hideSurahAyah;
                   setHideSurahAyah(next);
-                  if (next && starterHint === 'none') setStarterHint('one');
+                  if (next && starterHint === 'none') setStarterHint('three');
                 }}
               >
                 {hideSurahAyah ? <EyeOff size={13} /> : <Eye size={13} />}
                 <span>{t.quiz.hideSurahAyah}</span>
               </button>
+            </div>
+          )}
+
+          {/* First / Last Word Hint selector for Continue Next Verse & Find Previous Verse (auto-saved as default!) */}
+          {(quizType === 'next_verse' || quizType === 'prev_verse') && (
+            <div className="control-group">
+              <span className="group-label">{t.quiz.starterHintLabel}</span>
+              {(
+                [
+                  { id: 'none', label: t.quiz.starterNone },
+                  { id: 'first', label: t.quiz.hintFirstWord },
+                  { id: 'last', label: t.quiz.hintLastWord },
+                ] as const
+              ).map((opt) => {
+                const activeVal = quizType === 'next_verse' ? nextVerseHint : prevVerseHint;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`pill-btn ${activeVal === opt.id ? 'active' : ''}`}
+                    onClick={() => {
+                      if (quizType === 'next_verse') setNextVerseHint(opt.id);
+                      else setPrevVerseHint(opt.id);
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

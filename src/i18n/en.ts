@@ -344,6 +344,8 @@ export const en = {
     voiceListening: 'Listening… recite the verse aloud',
     voiceMatched: 'Recitation matched ✓',
     voiceNotClose: 'Not close enough yet — keep reciting or reveal',
+    hintFirstWord: 'First Word',
+    hintLastWord: 'Last Word',
   },
   tour: {
     startBtn: 'Start Interactive Tour',
@@ -812,6 +814,8 @@ export const en = {
     findListening: 'Recite any verse to jump straight there…',
     foundVerse: 'Found: {ref}',
     hifzTipBody: 'Tip: Verses start visible — tap Voice to recite any verse and jump straight there, or tap Hide All to start memorizing right on this page.',
+    didYouMeanTitle: 'Did you mean…?',
+    didYouMeanToggleLabel: 'Show "Did you mean…?" suggestions when Voice finds multiple matches or is uncertain',
     settingsTitle: 'Voice Reveal (Speech Recognition)',
     settingsDesc:
       'Used in Flow mode and in word-level Hafs Mushaf Page editions when Hifz is active (microphone button next to + Word / + Verse) to reveal hidden words automatically on the active page.',

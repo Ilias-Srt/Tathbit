@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookA, Filter, HelpCircle, Keyboard, Mic, MicOff, Search, X } from 'lucide-react';
 import type {
   Language,
   MatchPosition,
   NavigationUnit,
+  RiwayaDataset,
   SearchFilterScope,
   SearchMode,
   SearchOptions,
@@ -12,7 +13,13 @@ import type {
 import type { TranslationDict } from '../i18n/en';
 import { formatNumber, formatTemplate } from '../i18n';
 import type { LatinPhraseSuggestion } from '../search/latinTransliteration';
-import { cleanSpokenArabicForSearch, useVoiceReveal } from '../services/voiceReveal';
+import {
+  buildDatasetVerseSearchIndex,
+  cleanSpokenArabicForSearch,
+  findTopRecitedVersesInDataset,
+  useVoiceReveal,
+  type PreparedVerseSearchEntry,
+} from '../services/voiceReveal';
 import { ArabicKeyboard } from './ArabicKeyboard';
 import { LatinGuideModal } from './LatinGuideModal';
 
@@ -24,6 +31,9 @@ interface SearchToolbarProps {
   options: SearchOptions;
   preferredFilterUnits: NavigationUnit[];
   surahs: SurahMeta[];
+  activeDataset?: RiwayaDataset | null;
+  searchHitCount?: number;
+  voiceDidYouMean?: boolean;
   lang: Language;
   t: TranslationDict;
   onQueryChange: (q: string) => void;
@@ -52,6 +62,9 @@ export function SearchToolbar({
   options,
   preferredFilterUnits,
   surahs,
+  activeDataset = null,
+  searchHitCount = 0,
+  voiceDidYouMean = true,
   lang,
   t,
   onQueryChange,
@@ -66,6 +79,9 @@ export function SearchToolbar({
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [latinGuideOpen, setLatinGuideOpen] = useState(false);
   const [surahFilterText, setSurahFilterText] = useState('');
+  const [lastSpokenQuery, setLastSpokenQuery] = useState<string | null>(null);
+  const [dismissedDidYouMean, setDismissedDidYouMean] = useState(false);
+  const verseIndexCacheRef = useRef<{ id: string; index: PreparedVerseSearchEntry[] } | null>(null);
 
   // Voice Search — ONLY enabled when a No-Tashkeel mode is active (never in exact_tashkeel)!
   const voiceSearchAllowed = options.mode !== 'exact_tashkeel';
@@ -73,9 +89,14 @@ export function SearchToolbar({
   const voiceSearch = useVoiceReveal({
     enabled: voiceSearchAllowed,
     transcriptMode: 'full',
+    onSessionStart: () => {
+      setDismissedDidYouMean(false);
+    },
     onTranscript: (text, isFinal) => {
       const cleaned = cleanSpokenArabicForSearch(text);
       if (cleaned) {
+        setLastSpokenQuery(cleaned);
+        setDismissedDidYouMean(false);
         onQueryChange(cleaned);
       }
       if (isFinal && cleaned) {
@@ -84,6 +105,54 @@ export function SearchToolbar({
     },
   });
   voiceSearchStopRef.current = voiceSearch.stop;
+
+  useEffect(() => {
+    if (!query.trim()) {
+      setLastSpokenQuery(null);
+      setDismissedDidYouMean(false);
+    }
+  }, [query]);
+
+  // Uncertain Voice Search fallback: ONLY when Voice Search produced 0 exact hits across the Quran
+  // (when hits > 0, all Mutashabihat already appear cleanly in the results list!)
+  const voiceSearchDidYouMean = useMemo(() => {
+    if (
+      !voiceDidYouMean ||
+      dismissedDidYouMean ||
+      !lastSpokenQuery ||
+      !activeDataset ||
+      query.trim() !== lastSpokenQuery ||
+      searchHitCount > 0
+    ) {
+      return [];
+    }
+    if (!verseIndexCacheRef.current || verseIndexCacheRef.current.id !== activeDataset.meta.id) {
+      verseIndexCacheRef.current = {
+        id: activeDataset.meta.id,
+        index: buildDatasetVerseSearchIndex(activeDataset.verses),
+      };
+    }
+    const raw = findTopRecitedVersesInDataset(
+      lastSpokenQuery,
+      verseIndexCacheRef.current.index,
+      undefined,
+      6,
+      { allowRelaxedTwoWord: true },
+    );
+    const seen = new Set<string>();
+    const out: Array<{ phrase: string; ref: string; surah: number; ayah: number }> = [];
+    for (const r of raw) {
+      if (!r.matchedPhrase || seen.has(r.matchedPhrase)) continue;
+      seen.add(r.matchedPhrase);
+      out.push({
+        phrase: r.matchedPhrase,
+        ref: `${r.verse.surah}:${r.verse.ayah}`,
+        surah: r.verse.surah,
+        ayah: r.verse.ayah,
+      });
+    }
+    return out;
+  }, [voiceDidYouMean, dismissedDidYouMean, lastSpokenQuery, activeDataset, query, searchHitCount]);
 
   const activeFilterCount = useMemo(() => {
     const s = options.scope;
@@ -264,6 +333,39 @@ export function SearchToolbar({
               <span>{t.search.voiceSearchListening}</span>
             </>
           )}
+        </div>
+      )}
+
+      {/* Uncertain Voice Search "Did you mean...?" chips (ONLY when Voice Search got 0 exact hits) */}
+      {voiceSearchDidYouMean.length > 0 && (
+        <div className="latin-suggestions-bar" role="region" aria-label={t.voiceReveal.didYouMeanTitle}>
+          <span className="latin-detected-label">{t.voiceReveal.didYouMeanTitle}</span>
+          <div className="latin-chips-list">
+            {voiceSearchDidYouMean.map((item) => (
+              <button
+                key={item.phrase}
+                type="button"
+                dir="rtl"
+                lang="ar"
+                className="latin-suggestion-chip"
+                onClick={() => {
+                  setLastSpokenQuery(null);
+                  onQueryChange(item.phrase);
+                }}
+              >
+                {item.phrase}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="tiny-icon-btn"
+            style={{ marginInlineStart: 'auto' }}
+            onClick={() => setDismissedDidYouMean(true)}
+            aria-label={t.notebook.close}
+          >
+            <X size={13} />
+          </button>
         </div>
       )}
 

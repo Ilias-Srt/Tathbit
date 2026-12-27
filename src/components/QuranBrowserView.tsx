@@ -56,9 +56,10 @@ import { MushafPageView } from './mushaf/MushafPageView';
 import { getEligibleTracksForPage } from '../planner/plannerEngine';
 import {
   buildDatasetVerseSearchIndex,
-  findRecitedVerseInDataset,
+  findTopRecitedVersesInDataset,
   useVoiceReveal,
   type PreparedVerseSearchEntry,
+  type RecitedVerseMatch,
 } from '../services/voiceReveal';
 
 const QARI_PAIRS: Array<{ key: 'asim' | 'nafi' | 'abuAmr' | 'ibnKathir'; ids: string[] }> = [
@@ -199,9 +200,12 @@ export function QuranBrowserView({
   // Isolated Voice Reveal controller — active in Flow + Hifz AND in word-level Hafs Mushaf Page + Hifz
   const [voiceSessionSeq, setVoiceSessionSeq] = useState<number>(0);
   const [voiceFoundLabel, setVoiceFoundLabel] = useState<string | null>(null);
+  const [voiceCandidates, setVoiceCandidates] = useState<RecitedVerseMatch[]>([]);
   const voiceTranscriptHandlerRef = useRef<((text: string) => void) | null>(null);
   const hifzStateRef = useRef<PersistentHifzState>(hifzState);
   hifzStateRef.current = hifzState;
+  const voiceDidYouMeanRef = useRef<boolean>(settings.voiceDidYouMean !== false);
+  voiceDidYouMeanRef.current = settings.voiceDidYouMean !== false;
   const activeDatasetRef = useRef<RiwayaDataset | null>(activeDataset);
   activeDatasetRef.current = activeDataset;
   const activePageForVoiceRef = useRef<number>(1);
@@ -279,14 +283,16 @@ export function QuranBrowserView({
     enabled: voiceRevealEnabled,
     onSessionStart: () => {
       setVoiceSessionSeq((s) => s + 1);
+      setVoiceCandidates([]);
       voiceFindBufferRef.current = { words: [], lastAt: 0, lastFoundKey: null };
     },
     onTranscript: (text, isFinal) => {
       const hs = hifzStateRef.current;
       const isNothingHidden = hs.rule === 'none' && hs.hiddenOverrides.size === 0;
       if (isNothingHidden) {
-        // Recite-to-Find mode: search the entire active Riwaya, jump cleanly to the recited verse,
-        // and immediately turn OFF the microphone (just like Voice Search) so trailing words never trigger a second jump!
+        // Recite-to-Find mode: parse the entire active Riwaya (all ~6,236 verses).
+        // If one clear winner -> jump immediately & turn mic OFF.
+        // If multiple Mutashabihat match closely (and "Did you mean...?" is enabled) -> offer choices & turn mic OFF!
         const ds = activeDatasetRef.current;
         if (!ds) return;
         const now = Date.now();
@@ -296,7 +302,6 @@ export function QuranBrowserView({
         }
         const incoming = text.trim().split(/\s+/).filter(Boolean);
         if (incoming.length === 0) return;
-        // Deduplicate overlapping trailing chunk from interim delta
         let overlap = 0;
         const maxOv = Math.min(buf.words.length, incoming.length, 4);
         for (let k = maxOv; k >= 1; k--) {
@@ -321,17 +326,36 @@ export function QuranBrowserView({
             index: buildDatasetVerseSearchIndex(ds.verses),
           };
         }
-        const match = findRecitedVerseInDataset(
+        const matches = findTopRecitedVersesInDataset(
           buf.words.join(' '),
           voiceFindIndexRef.current.index,
           activePageForVoiceRef.current,
+          6,
         );
-        if (match) {
-          buf.lastFoundKey = `${match.verse.surah}:${match.verse.ayah}`;
-          buf.words = [];
-          jumpToLocatedVerse(match.verse);
-          voiceRevealStopRef.current();
-          return;
+        if (matches.length > 0) {
+          const hasCloseMultiple =
+            voiceDidYouMeanRef.current &&
+            matches.length > 1 &&
+            matches[0].score - matches[1].score < 0.42;
+
+          if (!hasCloseMultiple) {
+            const winner = matches[0];
+            buf.lastFoundKey = `${winner.verse.surah}:${winner.verse.ayah}`;
+            buf.words = [];
+            setVoiceCandidates([]);
+            jumpToLocatedVerse(winner.verse);
+            voiceRevealStopRef.current();
+            return;
+          }
+
+          // Multiple close verses across the Quran: wait briefly while still speaking (< 6 words),
+          // otherwise stop mic and let the user pick which exact verse they meant!
+          if (isFinal || buf.words.length >= 6) {
+            buf.words = [];
+            setVoiceCandidates(matches);
+            voiceRevealStopRef.current();
+            return;
+          }
         }
         if (isFinal && buf.words.length >= 3) {
           buf.words = [];
@@ -1359,6 +1383,58 @@ export function QuranBrowserView({
             >
               <X size={14} />
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Multi-match "Did you mean...?" chooser when Recite-to-Find matches multiple verses across the Quran */}
+      {isMushafMode && toolMode === 'hifz' && voiceCandidates.length > 1 && (
+        <div className="voice-didyoumean-card no-print" role="region" aria-label={t.voiceReveal.didYouMeanTitle}>
+          <div className="voice-didyoumean-head">
+            <strong>{t.voiceReveal.didYouMeanTitle}</strong>
+            <button
+              type="button"
+              className="tiny-icon-btn"
+              onClick={() => setVoiceCandidates([])}
+              aria-label={t.notebook.close}
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <div className="voice-didyoumean-list">
+            {voiceCandidates.map((cand) => {
+              const sm = surahMap.get(cand.verse.surah);
+              const surahLabel = sm
+                ? lang === 'ar'
+                  ? `سورة ${sm.nameAr}`
+                  : sm.nameEn
+                : String(cand.verse.surah);
+              const pgLabel = formatTemplate(t.verse.page, {
+                page: formatNumber(cand.verse.page, lang),
+              });
+              return (
+                <button
+                  key={cand.verse.id}
+                  type="button"
+                  className="voice-didyoumean-item"
+                  onClick={() => {
+                    setVoiceCandidates([]);
+                    jumpToLocatedVerse(cand.verse);
+                  }}
+                >
+                  <div className="voice-didyoumean-meta">
+                    <span className="surah-ref-badge">
+                      {surahLabel} {formatNumber(cand.verse.surah, lang)}:
+                      {formatNumber(cand.verse.ayah, lang)}
+                    </span>
+                    <span className="meta-pill gold">{pgLabel}</span>
+                  </div>
+                  <div className="quran-text voice-didyoumean-snippet" dir="rtl" lang="ar">
+                    {cand.verse.text}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

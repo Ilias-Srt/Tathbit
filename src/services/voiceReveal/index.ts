@@ -17,6 +17,7 @@ export {
   matchSpokenAgainstHidden,
   cleanSpokenArabicForSearch,
   buildDatasetVerseSearchIndex,
+  findTopRecitedVersesInDataset,
   findRecitedVerseInDataset,
   evaluateQuizVoiceRecitation,
   type PreparedTargetWord,
