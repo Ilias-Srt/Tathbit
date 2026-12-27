@@ -159,7 +159,6 @@ export function SearchToolbar({
             value={query}
             placeholder={t.search.placeholder}
             onChange={(e) => onQueryChange(e.target.value)}
-            autoFocus
           />
           {query && (
             <button

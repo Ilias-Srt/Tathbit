@@ -190,7 +190,7 @@ const PAGE_SIZE = 60;
 export function App() {
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
-  const [activeView, setActiveView] = useState<ActiveView>('search');
+  const [activeView, setActiveView] = useState<ActiveView>('browse');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const [riwayatList, setRiwayatList] = useState<RiwayaMeta[]>([]);
@@ -331,29 +331,38 @@ export function App() {
     root.style.setProperty('--quran-font-size', `${settings.quranFontSize}px`);
     root.style.setProperty('--quran-line-height', String(settings.quranLineHeight));
 
-    // Keep browser & Android 3-button system navigation bar cleanly synced with EVERY theme switch
+    // Keep browser & Android system bars cleanly synced with EVERY theme switch
     const themeDef = CURATED_THEMES.find((th) => th.id === settings.theme);
     if (themeDef) {
-      const scheme = themeDef.isDark ? 'dark' : 'light';
-      root.style.colorScheme = scheme;
+      // `only light` / `light only` opts out of Android/Chrome system Force Dark on light themes
+      const cssScheme = themeDef.isDark ? 'dark' : 'only light';
+      const metaScheme = themeDef.isDark ? 'dark' : 'light only';
+      root.style.colorScheme = cssScheme;
       root.style.backgroundColor = themeDef.swatchCard;
       document.body.style.backgroundColor = themeDef.swatchBg;
 
-      // Update <meta name="color-scheme"> dynamically (CRITICAL for Android Chrome bottom 3-button nav bar!)
+      // Update <meta name="color-scheme"> dynamically in-place
       let schemeMeta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
       if (!schemeMeta) {
         schemeMeta = document.createElement('meta');
         schemeMeta.name = 'color-scheme';
         document.head.appendChild(schemeMeta);
       }
-      schemeMeta.content = scheme;
+      schemeMeta.setAttribute('content', metaScheme);
 
-      // Remove any duplicate theme-color tags and re-append a single fresh tag so Android Chrome repaints
-      document.querySelectorAll('meta[name="theme-color"]').forEach((el) => el.remove());
-      const freshMeta = document.createElement('meta');
-      freshMeta.name = 'theme-color';
-      freshMeta.content = themeDef.swatchBg;
-      document.head.appendChild(freshMeta);
+      // Update <meta name="theme-color"> in-place (matching top header & bottom nav surface color)
+      const existingThemeMetas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+      if (existingThemeMetas.length === 0) {
+        const freshMeta = document.createElement('meta');
+        freshMeta.name = 'theme-color';
+        freshMeta.content = themeDef.swatchCard;
+        document.head.appendChild(freshMeta);
+      } else {
+        existingThemeMetas[0].setAttribute('content', themeDef.swatchCard);
+        for (let i = 1; i < existingThemeMetas.length; i++) {
+          existingThemeMetas[i].remove();
+        }
+      }
     }
 
     let fontStack = `'Amiri Quran', 'Scheherazade New', serif`;

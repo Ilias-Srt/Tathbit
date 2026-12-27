@@ -15,6 +15,18 @@
 const PRIMARY_MODEL_ID = 'Mustanad/whisper-base-ar-quran-onnx';
 const FALLBACK_MODEL_ID = 'ilmara99/whisper-base-ar-quran-onnx';
 
+// CRITICAL: Hugging Face's CloudFront WAF returns 404 (without CORS headers) whenever a cross-origin
+// request carries `Referer: https://*.workers.dev/`. Stripping Referer inside this isolated worker
+// ensures Hugging Face & CDN fetches succeed cleanly from Cloudflare Workers Static Assets and all hosts.
+const nativeWorkerFetch = globalThis.fetch.bind(globalThis);
+const noReferrerFetch: typeof fetch = (input, init) => {
+  if (typeof input === 'string' || input instanceof URL) {
+    return nativeWorkerFetch(input, { ...init, referrerPolicy: 'no-referrer' });
+  }
+  return nativeWorkerFetch(new Request(input, { ...init, referrerPolicy: 'no-referrer' }));
+};
+globalThis.fetch = noReferrerFetch;
+
 type WorkerRequest =
   | { type: 'preload'; requestId: number }
   | { type: 'transcribe'; requestId: number; audio: Float32Array; rms?: number; sampleRate?: number };
@@ -74,6 +86,10 @@ async function loadPipeline(): Promise<AsrPipeline> {
 
     env.allowLocalModels = false;
     env.useBrowserCache = true;
+    // Also force no-referrer on transformers.js's cached env.fetch reference
+    if ('fetch' in env) {
+      (env as { fetch?: typeof fetch }).fetch = noReferrerFetch;
+    }
     // Cache downloaded ONNX Runtime WASM files in browser Cache Storage for 100% offline reuse
     if ('useWasmCache' in env) {
       (env as { useWasmCache?: boolean }).useWasmCache = true;

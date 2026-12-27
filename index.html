@@ -3,8 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#FAF6EE" />
+    <meta name="color-scheme" content="light only" />
+    <meta name="theme-color" content="#FFFDF8" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Tathbit" />
@@ -48,14 +49,15 @@
             var bg = bgMap[p.theme];
             var surface = surfaceMap[p.theme] || bg;
             var isDark = p.theme === 'midnight-slate' || p.theme === 'deep-emerald-night';
-            var scheme = isDark ? 'dark' : 'light';
+            var cssScheme = isDark ? 'dark' : 'only light';
+            var metaScheme = isDark ? 'dark' : 'light only';
             if (bg) {
               document.documentElement.style.backgroundColor = surface;
-              document.documentElement.style.colorScheme = scheme;
+              document.documentElement.style.colorScheme = cssScheme;
               var mc = document.querySelector('meta[name="color-scheme"]');
-              if (mc) mc.setAttribute('content', scheme);
+              if (mc) mc.setAttribute('content', metaScheme);
               var mt = document.querySelector('meta[name="theme-color"]');
-              if (mt) mt.setAttribute('content', bg);
+              if (mt) mt.setAttribute('content', surface);
             }
           }
           if (p.accentPreset) document.documentElement.dataset.accent = p.accentPreset;

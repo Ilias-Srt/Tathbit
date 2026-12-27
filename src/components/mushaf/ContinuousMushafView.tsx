@@ -102,6 +102,9 @@ export function ContinuousMushafView({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lastCmdSeqRef = useRef<number>(0);
   const lastClearSeqRef = useRef<number>(clearMarksSeq);
+  const activeVisiblePageRef = useRef<number>(activeVisiblePage);
+  activeVisiblePageRef.current = activeVisiblePage;
+  const autoAdvanceLockUntilRef = useRef<number>(0);
 
   const surahMap = useMemo<Map<number, SurahMeta>>(
     () => new Map(activeDataset.surahs.map((s) => [s.number, s])),
@@ -164,6 +167,8 @@ export function ContinuousMushafView({
 
     const observer = new IntersectionObserver(
       (entries) => {
+        // Do not let IntersectionObserver snap back while Voice Reveal is smoothly advancing to next page
+        if (Date.now() < autoAdvanceLockUntilRef.current) return;
         const visible = entries
           .filter((e) => e.isIntersecting)
           .sort(
@@ -245,41 +250,50 @@ export function ContinuousMushafView({
     return out;
   }, [renderedPages, activeVisiblePage, pagesMap, highlightsByVerseKey]);
 
+  const buildEntriesForPage = useCallback(
+    (pageNum: number): Array<{ word: OrderedHifzWord; prepared: PreparedTargetWord }> => {
+      const versesOnPage = pagesMap.get(pageNum) ?? [];
+      const out: Array<{ word: OrderedHifzWord; prepared: PreparedTargetWord }> = [];
+      for (const v of versesOnPage) {
+        const toks = tokenizeVerse(v.text);
+        const searchable: number[] = [];
+        for (let i = 0; i < toks.length; i++) {
+          if (isSearchableToken(toks[i])) searchable.push(i);
+        }
+        const vk = `${v.surah}:${v.ayah}`;
+        const hl = highlightsByVerseKey.get(vk);
+        for (let order = 0; order < searchable.length; order++) {
+          const tokIdx = searchable[order];
+          const isMarked = Boolean(hl?.wholeVerseColor || hl?.wordColors?.[tokIdx]);
+          const key = `${vk}:${tokIdx}`;
+          out.push({
+            word: {
+              key,
+              verseKey: vk,
+              orderInVerse: order,
+              totalInVerse: searchable.length,
+              isMarked,
+            },
+            prepared: prepareTargetWord({
+              key,
+              verseKey: vk,
+              rawText: toks[tokIdx],
+            }),
+          });
+        }
+      }
+      return out;
+    },
+    [pagesMap, highlightsByVerseKey],
+  );
+
   // Strictly current-page entries for Voice Reveal (NEVER matches words outside activeVisiblePage!)
   const activePageEntries = useMemo<
     Array<{ word: OrderedHifzWord; prepared: PreparedTargetWord }>
   >(() => {
-    const out: Array<{ word: OrderedHifzWord; prepared: PreparedTargetWord }> = [];
-    for (const v of activePageVerses) {
-      const toks = tokenizeVerse(v.text);
-      const searchable: number[] = [];
-      for (let i = 0; i < toks.length; i++) {
-        if (isSearchableToken(toks[i])) searchable.push(i);
-      }
-      const vk = `${v.surah}:${v.ayah}`;
-      const hl = highlightsByVerseKey.get(vk);
-      for (let order = 0; order < searchable.length; order++) {
-        const tokIdx = searchable[order];
-        const isMarked = Boolean(hl?.wholeVerseColor || hl?.wordColors?.[tokIdx]);
-        const key = `${vk}:${tokIdx}`;
-        out.push({
-          word: {
-            key,
-            verseKey: vk,
-            orderInVerse: order,
-            totalInVerse: searchable.length,
-            isMarked,
-          },
-          prepared: prepareTargetWord({
-            key,
-            verseKey: vk,
-            rawText: toks[tokIdx],
-          }),
-        });
-      }
-    }
-    return out;
-  }, [activePageVerses, highlightsByVerseKey]);
+    const p = pagesMap.has(activeVisiblePage) ? activeVisiblePage : pageWindow.start;
+    return buildEntriesForPage(p);
+  }, [pagesMap, activeVisiblePage, pageWindow.start, buildEntriesForPage]);
 
   const orderedRenderedWords = useMemo<OrderedHifzWord[]>(
     () => orderedRenderedEntries.map((e) => e.word),
@@ -297,7 +311,10 @@ export function ContinuousMushafView({
 
   // Reset initial anchor lock & set default cursor to first hidden word on active page when mic starts or page changes
   useEffect(() => {
-    hasLockedPositionRef.current = false;
+    const isAutoAdvancing = Date.now() < autoAdvanceLockUntilRef.current;
+    if (!isAutoAdvancing) {
+      hasLockedPositionRef.current = false;
+    }
     const entries = activePageEntriesRef.current;
     const firstHidden = entries.find((e) =>
       computeWordHidden(
@@ -323,33 +340,126 @@ export function ContinuousMushafView({
           ),
       );
     if (!currentStillValid) {
+      voiceCursorKeyRef.current = firstHidden ? firstHidden.word.key : null;
       setVoiceCursorKey(firstHidden ? firstHidden.word.key : null);
     }
   }, [voiceSessionSeq, activeVisiblePage, toolMode]);
 
+  const scrollPageIntoViewSmoothly = useCallback((targetPage: number) => {
+    const tryScroll = (attempt: number) => {
+      const pageEl = containerRef.current?.querySelector<HTMLElement>(
+        `[data-mushaf-page="${targetPage}"]`,
+      );
+      if (pageEl) {
+        pageEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      if (attempt < 6) {
+        window.setTimeout(() => tryScroll(attempt + 1), 60);
+      }
+    };
+    window.requestAnimationFrame(() => tryScroll(0));
+  }, []);
+
+  const advanceVoiceToNextPage = useCallback(
+    (fromPage: number, currentHifz: PersistentHifzState): Array<{
+      word: OrderedHifzWord;
+      prepared: PreparedTargetWord;
+    }> | null => {
+      let nextPage = fromPage + 1;
+      while (nextPage <= 604 && (pagesMap.get(nextPage)?.length ?? 0) === 0) {
+        nextPage++;
+      }
+      if (nextPage > 604) return null;
+
+      // Guard IntersectionObserver while smoothly scrolling to nextPage
+      autoAdvanceLockUntilRef.current = Date.now() + 1200;
+
+      // Ensure nextPage (+ 2 ahead) is rendered in the continuous DOM window
+      setPageWindow((prev) =>
+        prev.end >= Math.min(604, nextPage + 1)
+          ? prev
+          : { start: prev.start, end: Math.min(604, nextPage + 2) },
+      );
+
+      activeVisiblePageRef.current = nextPage;
+      setActiveVisiblePage(nextPage);
+
+      const nextVerses = pagesMap.get(nextPage);
+      if (nextVerses && nextVerses.length > 0) {
+        const first = nextVerses[0];
+        onVisiblePageChange({
+          page: nextPage,
+          surah: first.surah,
+          juz: first.juz,
+          hizb: first.hizb,
+          hizbQuarter: first.hizbQuarter,
+        });
+      }
+
+      const nextEntries = buildEntriesForPage(nextPage);
+      activePageEntriesRef.current = nextEntries;
+      hasLockedPositionRef.current = true;
+
+      const firstHiddenNext = nextEntries.find((e) =>
+        computeWordHidden(
+          currentHifz,
+          e.word.key,
+          e.word.orderInVerse,
+          e.word.totalInVerse,
+          e.word.isMarked,
+        ),
+      );
+      const nextKey = firstHiddenNext ? firstHiddenNext.word.key : null;
+      voiceCursorKeyRef.current = nextKey;
+      setVoiceCursorKey(nextKey);
+
+      scrollPageIntoViewSmoothly(nextPage);
+      return nextEntries;
+    },
+    [pagesMap, onVisiblePageChange, buildEntriesForPage, scrollPageIntoViewSmoothly],
+  );
+
   const handleVoiceTranscript = useCallback(
     (transcript: string) => {
-      const currentHifz = hifzStateRef.current;
-      const pageEntries = activePageEntriesRef.current;
+      let currentHifz = hifzStateRef.current;
+      let pageEntries = activePageEntriesRef.current;
       if (pageEntries.length === 0) return;
 
-      const preparedPageWords = pageEntries.map((e) => e.prepared);
-      const hiddenKeySet = new Set<string>();
-      for (const entry of pageEntries) {
-        if (
-          computeWordHidden(
-            currentHifz,
-            entry.word.key,
-            entry.word.orderInVerse,
-            entry.word.totalInVerse,
-            entry.word.isMarked,
-          )
-        ) {
-          hiddenKeySet.add(entry.word.key);
+      const buildHiddenSet = (
+        entries: Array<{ word: OrderedHifzWord; prepared: PreparedTargetWord }>,
+        hifz: PersistentHifzState,
+      ) => {
+        const set = new Set<string>();
+        for (const entry of entries) {
+          if (
+            computeWordHidden(
+              hifz,
+              entry.word.key,
+              entry.word.orderInVerse,
+              entry.word.totalInVerse,
+              entry.word.isMarked,
+            )
+          ) {
+            set.add(entry.word.key);
+          }
         }
-      }
-      if (hiddenKeySet.size === 0) return;
+        return set;
+      };
 
+      let hiddenKeySet = buildHiddenSet(pageEntries, currentHifz);
+
+      // If the active page is already completely revealed (e.g. finished manually or previously),
+      // immediately transition to the next page and match there!
+      if (hiddenKeySet.size === 0) {
+        const nextEntries = advanceVoiceToNextPage(activeVisiblePageRef.current, currentHifz);
+        if (!nextEntries) return;
+        pageEntries = nextEntries;
+        hiddenKeySet = buildHiddenSet(pageEntries, currentHifz);
+        if (hiddenKeySet.size === 0) return;
+      }
+
+      const preparedPageWords = pageEntries.map((e) => e.prepared);
       const curKey = voiceCursorKeyRef.current;
       const cursorIdx = curKey ? Math.max(0, pageEntries.findIndex((e) => e.word.key === curKey)) : 0;
 
@@ -361,34 +471,80 @@ export function ContinuousMushafView({
       if (result.revealedKeys.length === 0) return;
 
       hasLockedPositionRef.current = true;
-      voiceCursorKeyRef.current = result.nextCursorKey;
-      setVoiceCursorKey(result.nextCursorKey);
+      const allRevealedKeys = [...result.revealedKeys];
+      let finalLastRevealedKey = result.lastRevealedKey;
 
       const nextRev = new Set(currentHifz.revealedOverrides);
       const nextHid = new Set(currentHifz.hiddenOverrides);
       for (const k of result.revealedKeys) {
         nextRev.add(k);
         nextHid.delete(k);
+        hiddenKeySet.delete(k);
       }
-      const optimisticNext: PersistentHifzState = {
+      currentHifz = {
         ...currentHifz,
         revealedOverrides: nextRev,
         hiddenOverrides: nextHid,
       };
-      hifzStateRef.current = optimisticNext;
+      hifzStateRef.current = currentHifz;
+
+      let advancedToNextPage = false;
+
+      // Consistent seamless page transition: once the last hidden word of the active page is revealed,
+      // automatically advance activeVisiblePage & voiceCursorKey to the next page (and match any
+      // trailing spoken words from the same continuous utterance on the top of the next page)!
+      if (result.nextCursorKey === null && hiddenKeySet.size === 0 && activeVisiblePageRef.current < 604) {
+        const nextEntries = advanceVoiceToNextPage(activeVisiblePageRef.current, currentHifz);
+        if (nextEntries) {
+          advancedToNextPage = true;
+          // If the same spoken chunk already contained words from the top of the next page, carry them over cleanly!
+          if (result.consumedSpokenCount > 0 && result.consumedSpokenCount < result.totalSpokenCount) {
+            const rawSpokenWords = transcript.trim().split(/\s+/);
+            const trailingText = rawSpokenWords.slice(result.consumedSpokenCount).join(' ');
+            const nextHidden = buildHiddenSet(nextEntries, currentHifz);
+            if (trailingText && nextHidden.size > 0) {
+              const spill = matchSpokenOnActivePage(
+                trailingText,
+                nextEntries.map((e) => e.prepared),
+                nextHidden,
+                { cursorIndex: 0, allowInitialAnchor: false },
+              );
+              if (spill.revealedKeys.length > 0) {
+                for (const k of spill.revealedKeys) {
+                  allRevealedKeys.push(k);
+                  nextRev.add(k);
+                  nextHid.delete(k);
+                }
+                currentHifz = {
+                  ...currentHifz,
+                  revealedOverrides: new Set(nextRev),
+                  hiddenOverrides: new Set(nextHid),
+                };
+                hifzStateRef.current = currentHifz;
+                voiceCursorKeyRef.current = spill.nextCursorKey;
+                setVoiceCursorKey(spill.nextCursorKey);
+                finalLastRevealedKey = spill.lastRevealedKey;
+              }
+            }
+          }
+        }
+      } else {
+        voiceCursorKeyRef.current = result.nextCursorKey;
+        setVoiceCursorKey(result.nextCursorKey);
+      }
 
       onUpdateHifzState((prev) => {
         const mergedRev = new Set(prev.revealedOverrides);
         const mergedHid = new Set(prev.hiddenOverrides);
-        for (const k of result.revealedKeys) {
+        for (const k of allRevealedKeys) {
           mergedRev.add(k);
           mergedHid.delete(k);
         }
         return { ...prev, revealedOverrides: mergedRev, hiddenOverrides: mergedHid };
       });
 
-      if (result.lastRevealedKey) {
-        const targetKey = result.lastRevealedKey;
+      if (!advancedToNextPage && finalLastRevealedKey) {
+        const targetKey = finalLastRevealedKey;
         window.requestAnimationFrame(() => {
           const el = containerRef.current?.querySelector<HTMLElement>(
             `[data-word-key="${targetKey}"]`,
@@ -402,7 +558,7 @@ export function ContinuousMushafView({
         });
       }
     },
-    [onUpdateHifzState],
+    [onUpdateHifzState, advanceVoiceToNextPage],
   );
 
   useEffect(() => {

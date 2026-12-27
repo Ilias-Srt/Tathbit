@@ -176,6 +176,56 @@ const page2Words = hafs.verses
   console.log('  ✓ Same-Ayah 1-word auto-catchup & short-word strictness verified');
 }
 
+// 8b. Al-Huruf al-Muqatta'at (disconnected opening letters across Surahs & Riwayat)
+{
+  const baqarah12 = [
+    ...prepVerse('2:1', 'الٓمٓ'),
+    ...prepVerse('2:2', 'ذَٰلِكَ ٱلْكِتَـٰبُ لَا رَيْبَ فِيهِ هُدًى لِّلْمُتَّقِينَ'),
+  ];
+  const hiddenB = new Set(baqarah12.map((w) => w.key));
+  const rAlifLamMim = matchSpokenOnActivePage('ألف لام ميم ذلك الكتاب لا ريب فيه', baqarah12, hiddenB, {
+    cursorIndex: 0,
+    allowInitialAnchor: false,
+  });
+  assert.equal(rAlifLamMim.revealedKeys.length, 6, 'ألف لام ميم + ذلك الكتاب لا ريب فيه must reveal 2:1 and first 5 words of 2:2');
+  assert.equal(rAlifLamMim.revealedKeys[0], '2:1:0');
+
+  const cases = [
+    ['7:1', 'الٓمٓصٓ', 'ألف لام ميم صاد'],
+    ['10:1', 'الٓرۚ', 'ألف لام را'],
+    ['13:1', 'الٓمٓرۚ', 'ألف لام ميم راء'],
+    ['19:1', 'كٓهيعٓصٓ', 'كاف ها يا عين صاد'],
+    ['20:1', 'طه', 'طا ها'],
+    ['26:1', 'طسٓمٓ', 'طا سين ميم'],
+    ['27:1', 'طسٓۚ', 'طا سين'],
+    ['36:1', 'يسٓ', 'يا سين'],
+    ['36:1', 'يسٓ', 'ياسين'],
+    ['38:1', 'صٓۚ', 'صاد'],
+    ['40:1', 'حمٓ', 'حا ميم'],
+    ['42:2', 'عٓسٓقٓ', 'عين سين قاف'],
+    ['50:1', 'قٓۚ', 'قاف'],
+    ['68:1', 'نٓۚ', 'نون'],
+    // Warsh spelling of Alif-Lam-Mim & Kaf-Ha-Ya-Ayn-Sad
+    ['2:1', 'أَلَٓمِّٓۖ', 'الف لام ميم'],
+    ['19:1', 'كَٓه۪ي۪عَٓصَٓۖ', 'كاف هاء ياء عين صاد'],
+  ];
+  for (const [vk, raw, spoken] of cases) {
+    const words = prepVerse(vk, raw);
+    const hidden = new Set(words.map((w) => w.key));
+    const res = matchSpokenOnActivePage(spoken, words, hidden, { cursorIndex: 0 });
+    assert.equal(res.revealedKeys.length, 1, `Muqatta'at ${vk} (${raw}) must match spoken "${spoken}"`);
+  }
+
+  // Verify consumedSpokenCount enables seamless cross-page handoff
+  const endOfPage1 = prepVerse('1:7', 'وَلَا ٱلضَّالِّينَ');
+  const hEnd = new Set(endOfPage1.map((w) => w.key));
+  const spill = matchSpokenOnActivePage('ولا الضالين ألف لام ميم', endOfPage1, hEnd, { cursorIndex: 0 });
+  assert.equal(spill.nextCursorKey, null, 'Page end must report nextCursorKey=null');
+  assert.equal(spill.consumedSpokenCount, 2, 'Only first 2 spoken words belong to Page 1');
+  assert.equal(spill.totalSpokenCount, 5, 'Remaining 3 spoken words ready to carry over to Page 2');
+  console.log("  ✓ All 14 Muqatta'at (Hafs + Warsh) & cross-page handoff verified");
+}
+
 // 9. Verify all 17 READMEs have NO GitHub Gist / Fork instructions & document Voice Reveal + Google/Supabase
 {
   const readmes = [

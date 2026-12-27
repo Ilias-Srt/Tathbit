@@ -4,6 +4,7 @@
    ========================================================================== */
 
 :root {
+  color-scheme: only light;
   --ui-scale: 1;
   --quran-font-size: 32px;
   --quran-line-height: 2.3;
@@ -293,6 +294,11 @@
 }
 
 /* Lighter high-contrast accent shades on Dark Themes */
+:root[data-theme='midnight-slate'],
+:root[data-theme='deep-emerald-night'] {
+  color-scheme: dark;
+}
+
 :root[data-theme='midnight-slate'][data-accent='emerald'],
 :root[data-theme='deep-emerald-night'][data-accent='emerald'] {
   --accent: #34d399;

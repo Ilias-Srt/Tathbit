@@ -16,6 +16,48 @@ const SAME_AYAH_LOOKAHEAD = 2;
 // Strip punctuation, Latin letters, numerals, and Quranic stop marks from ASR transcript
 const NON_ARABIC_SEP_RE = /[^\u0621-\u064A\u064B-\u065F\u0670\u0671\u06CC\u06D2\u06E5-\u06E8\s]+/g;
 
+// All 29 Surahs that begin with Al-Huruf al-Muqatta'at (disconnected opening letters)
+const MUQATTAAT_SURAH_SET = new Set<number>([
+  2, 3, 7, 10, 11, 12, 13, 14, 15, 19, 20, 26, 27, 28, 29, 30, 31, 32, 36, 38, 40, 41, 42, 43, 44,
+  45, 46, 50, 68,
+]);
+
+// Spoken Arabic letter-name forms produced by Web Speech API & Whisper for each Muqatta'at letter
+const MUQATTAAT_LETTER_SPOKEN: Record<string, string[]> = {
+  ا: ['الف', 'اليف', 'الاف', 'ا'],
+  ل: ['لام', 'لم', 'ل'],
+  م: ['ميم', 'مم', 'م'],
+  ص: ['صاد', 'صاض', 'ص'],
+  ر: ['را', 'راء', 'ره', 'ر'],
+  ك: ['كاف', 'كف', 'ك'],
+  ه: ['ها', 'هاء', 'هه', 'ه'],
+  ي: ['يا', 'ياء', 'ي'],
+  ع: ['عين', 'عن', 'ع'],
+  ط: ['طا', 'طاء', 'طه', 'ط'],
+  س: ['سين', 'سن', 'س'],
+  ح: ['حا', 'حاء', 'حه', 'ح'],
+  ق: ['قاف', 'قف', 'ق'],
+  ن: ['نون', 'ن'],
+};
+
+// All 14 canonical Muqatta'at rasm keys -> joined spoken variants (in addition to letter-by-letter sequences)
+const MUQATTAAT_JOINED_SPOKEN: Record<string, string[]> = {
+  الم: ['الفلامميم', 'الاميم', 'الميم', 'الم'],
+  المص: ['الفلامميمصاد', 'الفلاممصاد', 'المص'],
+  الر: ['الفلامرا', 'الفلامراء', 'الرا', 'الر'],
+  المر: ['الفلامميمرا', 'الفلامميمراء', 'المر'],
+  كهيعص: ['كافهاياينصاد', 'كافهايااعينصاد', 'كافهايعينصاد', 'كافهاءياءعينصاد', 'كافهاعينصاد', 'كهيعص'],
+  طه: ['طاها', 'طاءهاء', 'طاه', 'طه'],
+  طسم: ['طاسينميم', 'طاءسينميم', 'طاسم', 'طسم'],
+  طس: ['طاسين', 'طاءسين', 'طاسن', 'طس'],
+  يس: ['ياسين', 'ياءسين', 'ياسن', 'يس'],
+  ص: ['صاد', 'صاض', 'ص'],
+  حم: ['حاميم', 'حاءميم', 'حامم', 'حم'],
+  عسق: ['عينسينقاف', 'عنسينقاف', 'عسق'],
+  ق: ['قاف', 'قف', 'ق'],
+  ن: ['نون', 'ن'],
+};
+
 export interface PreparedTargetWord {
   key: string;
   verseKey: string;
@@ -24,6 +66,10 @@ export interface PreparedTargetWord {
   singleVariants: string[];
   /** Optional 2-token split variants for Uthmani contractions (e.g. يَـٰٓأَيُّهَا -> [['يا'], ['ايها']]) */
   splitVariants: Array<[string[], string[]]>;
+  /** Optional Muqatta'at letter-by-letter spoken sequences (e.g. الٓمٓ -> [['الف',...], ['لام',...], ['ميم',...]]) */
+  muqattaatSequence?: string[][];
+  /** Optional joined spoken forms for Muqatta'at (e.g. ['الفلامميم', 'الم']) */
+  muqattaatJoined?: string[];
 }
 
 export interface PageGuidedMatchOptions {
@@ -47,6 +93,10 @@ export interface PageGuidedMatchResult {
   lastRevealedKey: string | null;
   /** True if smart initial anchoring jumped to a unique mid-page spot */
   anchoredMidPage: boolean;
+  /** Index right after the last spoken token that matched (enables seamless page-boundary handoff) */
+  consumedSpokenCount: number;
+  /** Total normalized spoken tokens in the transcript */
+  totalSpokenCount: number;
 }
 
 /**
@@ -127,12 +177,39 @@ export function prepareTargetWord(item: VoiceRevealWordItem): PreparedTargetWord
     }
   }
 
+  const singleVariants = addPhoneticVariants(singles);
+
+  // Detect Al-Huruf al-Muqatta'at strictly on opening verses of the 29 Muqatta'at Surahs
+  let muqattaatSequence: string[][] | undefined;
+  let muqattaatJoined: string[] | undefined;
+  const parts = item.verseKey.split(':');
+  const surahNum = Number(parts[0]);
+  const ayahNum = Number(parts[1]);
+  if (
+    MUQATTAAT_SURAH_SET.has(surahNum) &&
+    (ayahNum === 1 || (surahNum === 42 && ayahNum === 2))
+  ) {
+    const matchedKey = singleVariants.find((v) => Object.prototype.hasOwnProperty.call(MUQATTAAT_JOINED_SPOKEN, v));
+    if (matchedKey) {
+      muqattaatSequence = Array.from(matchedKey).map(
+        (ch) => MUQATTAAT_LETTER_SPOKEN[ch] ?? [ch],
+      );
+      muqattaatJoined = MUQATTAAT_JOINED_SPOKEN[matchedKey];
+      // Also allow single-word ASR outputs (e.g. "ياسين", "طاها", "قاف", "نون", "صاد", "حاميم")
+      for (const jv of muqattaatJoined) {
+        if (!singleVariants.includes(jv)) singleVariants.push(jv);
+      }
+    }
+  }
+
   return {
     key: item.key,
     verseKey: item.verseKey,
     rawText: item.rawText,
-    singleVariants: addPhoneticVariants(singles),
+    singleVariants,
     splitVariants: splits,
+    muqattaatSequence,
+    muqattaatJoined,
   };
 }
 
@@ -210,7 +287,15 @@ function matchesTwoSpokenToOneTarget(
     }
   }
   const combScore = bestVariantPairScore(combined, target.singleVariants);
-  return combScore.maxLen >= 4 && isAcceptableWordMatch(combScore.score, combScore.maxLen, offset);
+  const single1Score = bestVariantPairScore(spoken1, target.singleVariants);
+  // Only merge two spoken tokens into one target when merging genuinely improves the match
+  // (never swallow the next unrelated word when spoken1 already matches target on its own!)
+  return (
+    combScore.maxLen >= 4 &&
+    combScore.score > single1Score.score + 0.1 &&
+    combScore.score >= 0.82 &&
+    isAcceptableWordMatch(combScore.score, combScore.maxLen, offset)
+  );
 }
 
 function matchesOneSpokenToTwoTargets(
@@ -229,6 +314,61 @@ function matchesOneSpokenToTwoTargets(
   }
   const { score, maxLen } = bestVariantPairScore(spoken, combinedTargets);
   return maxLen >= 4 && isAcceptableWordMatch(score, maxLen, offset);
+}
+
+/**
+ * Matches spoken Arabic letter names (e.g. "ألف لام ميم", "كاف ها يا عين صاد", "يا سين", "قاف")
+ * against a Quranic Muqatta'at token (e.g. الٓمٓ, كٓهيعٓصٓ, يسٓ, قٓ).
+ * Returns the number of spoken tokens consumed (>= 1) on match, or 0 if no match.
+ */
+function matchMuqattaatTokens(
+  spokenTokens: readonly string[][],
+  sIdx: number,
+  target: PreparedTargetWord,
+): number {
+  const seq = target.muqattaatSequence;
+  const joinedTargets = target.muqattaatJoined;
+  if (!seq || seq.length === 0 || !joinedTargets) return 0;
+
+  const L = seq.length;
+  const maxSpan = Math.min(L, spokenTokens.length - sIdx);
+
+  // 1. Exact/fuzzy letter-by-letter match over `L` spoken tokens (e.g. "الف" "لام" "ميم")
+  if (maxSpan === L) {
+    let matchedLetters = 0;
+    for (let i = 0; i < L; i++) {
+      const { score, maxLen } = bestVariantPairScore(spokenTokens[sIdx + i], seq[i]);
+      if (score >= (maxLen <= 2 ? 1.0 : 0.75)) {
+        matchedLetters++;
+      }
+    }
+    if (matchedLetters === L) return L;
+    // For long 4-5 letter Muqatta'at (المص, المر, كهيعص), tolerate 1 slightly garbled letter if >= L-1 match
+    if (L >= 4 && matchedLetters >= L - 1) return L;
+  }
+
+  // 2. Partial-join or full-join match across `span` spoken tokens (from longest span down to 1)
+  // Handles e.g. ["كاف","هايا","عين","صاد"] (4 tokens for 5 letters) or ["يا","سين"] or ["ياسين"]
+  for (let span = maxSpan; span >= 1; span--) {
+    let combined = [''];
+    for (let i = 0; i < span; i++) {
+      const nextCombined: string[] = [];
+      const forms = spokenTokens[sIdx + i].slice(0, 3);
+      for (const prefix of combined) {
+        for (const f of forms) {
+          if (nextCombined.length < 24) nextCombined.push(prefix + f);
+        }
+      }
+      combined = nextCombined;
+    }
+    const { score, maxLen } = bestVariantPairScore(combined, joinedTargets);
+    const threshold = maxLen <= 2 ? 1.0 : maxLen === 3 ? 0.85 : 0.72;
+    if (score >= threshold) {
+      return span;
+    }
+  }
+
+  return 0;
 }
 
 /**
@@ -280,6 +420,13 @@ function findUniqueInitialPageAnchor(
       const target = pageWords[pIdx];
       const sForms = phrase[sIdx];
       const nextS = sIdx + 1 < phrase.length ? phrase[sIdx + 1] : null;
+
+      const muqSpan = matchMuqattaatTokens(phrase, sIdx, target);
+      if (muqSpan > 0) {
+        sIdx += muqSpan;
+        pIdx += 1;
+        continue;
+      }
 
       if (nextS && matchesTwoSpokenToOneTarget(sForms, nextS, target, 0)) {
         sIdx += 2;
@@ -347,6 +494,8 @@ export function matchSpokenOnActivePage(
       nextCursorKey: initialCursor < pageWords.length ? pageWords[initialCursor].key : null,
       lastRevealedKey: null,
       anchoredMidPage: false,
+      consumedSpokenCount: 0,
+      totalSpokenCount: 0,
     };
   }
 
@@ -358,6 +507,8 @@ export function matchSpokenOnActivePage(
       nextCursorKey: pageWords[initialCursor].key,
       lastRevealedKey: null,
       anchoredMidPage: false,
+      consumedSpokenCount: 0,
+      totalSpokenCount: 0,
     };
   }
 
@@ -365,6 +516,7 @@ export function matchSpokenOnActivePage(
     const remainingHidden = new Set(hiddenKeySet);
     const revealedKeys: string[] = [];
     let cursor = findNextHiddenIndex(pageWords, remainingHidden, startIdx);
+    let consumedSpokenCount = 0;
 
     const revealIndicesUpTo = (targetPageIdx: number) => {
       for (let k = cursor; k <= targetPageIdx && k < pageWords.length; k++) {
@@ -401,10 +553,22 @@ export function matchSpokenOnActivePage(
         const target = pageWords[targetIdx];
         const offset = cIdx; // 0 or 1 strictly inside currentAyah
 
+        // 0. Check Muqatta'at (Al-Huruf al-Muqatta'at) opening letters (1..5 spoken tokens -> 1 token)
+        if (offset === 0 && target.muqattaatSequence) {
+          const muqSpan = matchMuqattaatTokens(spokenTokens, sIdx, target);
+          if (muqSpan > 0) {
+            revealIndicesUpTo(targetIdx);
+            sIdx += muqSpan - 1;
+            consumedSpokenCount = sIdx + 1;
+            break;
+          }
+        }
+
         // 1. Check 2-spoken -> 1-target contraction (e.g. "يا أيها" -> "يَـٰٓأَيُّهَا")
         if (nextSForms && matchesTwoSpokenToOneTarget(sForms, nextSForms, target, offset)) {
           revealIndicesUpTo(targetIdx);
           sIdx += 1;
+          consumedSpokenCount = sIdx + 1;
           break;
         }
 
@@ -412,6 +576,7 @@ export function matchSpokenOnActivePage(
         const { score, maxLen } = bestVariantPairScore(sForms, target.singleVariants);
         if (isAcceptableWordMatch(score, maxLen, offset)) {
           revealIndicesUpTo(targetIdx);
+          consumedSpokenCount = sIdx + 1;
           break;
         }
 
@@ -429,6 +594,7 @@ export function matchSpokenOnActivePage(
           if (isAcceptableWordMatch(nextCheck.score, nextCheck.maxLen, 0)) {
             revealIndicesUpTo(targetIdx + 1);
             sIdx += 1;
+            consumedSpokenCount = sIdx + 1;
             break;
           }
         }
@@ -441,12 +607,13 @@ export function matchSpokenOnActivePage(
           matchesOneSpokenToTwoTargets(sForms, target, pageWords[targetIdx + 1], offset)
         ) {
           revealIndicesUpTo(targetIdx + 1);
+          consumedSpokenCount = sIdx + 1;
           break;
         }
       }
     }
 
-    return { revealedKeys, nextCursorIndex: cursor };
+    return { revealedKeys, nextCursorIndex: cursor, consumedSpokenCount };
   };
 
   // Attempt 1: Match strictly from the active cursor
@@ -459,6 +626,8 @@ export function matchSpokenOnActivePage(
         direct.nextCursorIndex < pageWords.length ? pageWords[direct.nextCursorIndex].key : null,
       lastRevealedKey: direct.revealedKeys[direct.revealedKeys.length - 1],
       anchoredMidPage: false,
+      consumedSpokenCount: direct.consumedSpokenCount,
+      totalSpokenCount: spokenTokens.length,
     };
   }
 
@@ -477,6 +646,8 @@ export function matchSpokenOnActivePage(
               : null,
           lastRevealedKey: anchored.revealedKeys[anchored.revealedKeys.length - 1],
           anchoredMidPage: true,
+          consumedSpokenCount: anchored.consumedSpokenCount,
+          totalSpokenCount: spokenTokens.length,
         };
       }
     }
@@ -488,6 +659,8 @@ export function matchSpokenOnActivePage(
     nextCursorKey: pageWords[initialCursor].key,
     lastRevealedKey: null,
     anchoredMidPage: false,
+    consumedSpokenCount: 0,
+    totalSpokenCount: spokenTokens.length,
   };
 }
 
