@@ -80,6 +80,35 @@ function tathbitBuildPlugin(): Plugin {
         fs.cpSync(dataRoot, distData, { recursive: true });
       }
       fs.writeFileSync(path.resolve(distDir, 'version.json'), versionPayload, 'utf8');
+
+      // Inject every built hashed JS/CSS bundle into dist/sw.js PRECACHE_REL_PATHS so
+      // offline reloads work 100% reliably right after the very first visit or app update!
+      const swPath = path.resolve(distDir, 'sw.js');
+      const assetsDir = path.resolve(distDir, 'assets');
+      if (fs.existsSync(swPath)) {
+        const precacheList = [
+          './',
+          './manifest.json',
+          './fonts/fonts.css',
+          './icons/app-icon.svg',
+          './icons/icon-192.png',
+          './icons/icon-512.png',
+          './data/riwayat/manifest.json',
+        ];
+        if (fs.existsSync(assetsDir)) {
+          for (const file of fs.readdirSync(assetsDir).sort()) {
+            if (file.endsWith('.js') || file.endsWith('.css')) {
+              precacheList.push(`./assets/${file}`);
+            }
+          }
+        }
+        const swSrc = fs.readFileSync(swPath, 'utf8');
+        const injected = swSrc.replace(
+          /const PRECACHE_REL_PATHS = \/\*__TATHBIT_PRECACHE__\*\/ \[[\s\S]*?\];/,
+          `const PRECACHE_REL_PATHS = /*__TATHBIT_PRECACHE__*/ ${JSON.stringify(precacheList, null, 2)};`,
+        );
+        fs.writeFileSync(swPath, injected, 'utf8');
+      }
     },
   };
 }
