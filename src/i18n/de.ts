@@ -482,7 +482,13 @@ export const de: TranslationDict = mergeDict(en, {
   },
   backup: {
     title: 'Backup, Einstellungen & Reset',
-    subtitle: 'Wähle bevorzugte Suchfilter, sichere dein Notizbuch als JSON-Datei oder richte den optionalen Cloud-Sync ein.',
+    subtitle: 'Konfiguriere Mushaf- & Leseoptionen, Suchfilter, Cloud-Sync oder sichere dein Notizbuch als JSON-Datei.',
+    readingPrefsTitle: 'Lese- & Mushaf-Optionen',
+    readingPrefsDesc:
+      'Wähle Mushaf-Ausgabe, Tajweed-Farben, Papiermodus (auch bei dunklen Themes sauber lesbar) sowie Endlos-Scrollen für Mushaf, Flow und Karten.',
+    scrollMushafLabel: 'Endlos-Scroll (Mushaf)',
+    scrollFlowLabel: 'Endlos-Scroll (Flow)',
+    scrollCardsLabel: 'Endlos-Scroll (Karten)',
     filterPrefsTitle: 'Bevorzugte Such- & Navigationsfilter',
     filterPrefsDesc:
       'Wähle aus, welche Einheiten beim Suchen und Durchblättern angezeigt werden sollen (z. B. Hizb oder Juz ausblenden). Auf den Vers-Karten bleiben die kleinen Infos (Seite, Juz, Hizb) weiterhin sichtbar.',
@@ -836,5 +842,13 @@ export const de: TranslationDict = mergeDict(en, {
     privacyRightsTitle: '7. Deine Rechte nach DSGVO',
     privacyRightsBody:
       'Du hast jederzeit das Recht auf Auskunft, Berichtigung, Löschung („Cloud-Daten & Konto löschen“ direkt in der App), Einschränkung der Verarbeitung, Datenübertragbarkeit (JSON-Export in den Einstellungen), Widerruf erteilter Einwilligungen sowie Beschwerde bei einer Datenschutz-Aufsichtsbehörde. Kontakt: {email}.',
+  },
+  onboarding: {
+    title: 'Willkommen bei Tathbit · تثبيت',
+    subtitle: 'Wähle kurz deine Grundeinstellungen — alles lässt sich jederzeit oben rechts über ⚙ ändern.',
+    languageLabel: 'App-Sprache',
+    defaultViewLabel: 'Standard-Ansicht im Koran',
+    skipBtn: 'Überspringen',
+    startBtn: 'Loslegen',
   },
 });

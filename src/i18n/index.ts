@@ -12,6 +12,7 @@ import { v14LocalePatches } from './v14Locales';
 import { voiceRevealLocaleExtensions } from './voiceRevealLocales';
 import { v20LocalesEurope } from './v20LocalesEurope';
 import { v20LocalesAsia } from './v20LocalesAsia';
+import { v22Locales } from './v22Locales';
 import type { Language } from '../types/quran';
 
 function withV14(code: Language, base: TranslationDict): TranslationDict {
@@ -33,6 +34,10 @@ function withV14(code: Language, base: TranslationDict): TranslationDict {
   const v20 = v20LocalesEurope[code] ?? v20LocalesAsia[code];
   if (v20) {
     out = mergeDict(out, v20);
+  }
+  const v22 = v22Locales[code];
+  if (v22) {
+    out = mergeDict(out, v22);
   }
   return out;
 }

@@ -34,6 +34,7 @@ interface ContinuousMushafViewProps {
   activeDataset: RiwayaDataset;
   anchorPage: number;
   jumpToken: number;
+  continuousScroll?: boolean;
   toolMode: MushafToolMode;
   markerColor: MushafMarkerColor;
   markScope: 'word' | 'verse';
@@ -68,6 +69,7 @@ export function ContinuousMushafView({
   activeDataset,
   anchorPage,
   jumpToken,
+  continuousScroll = true,
   toolMode,
   markerColor,
   markScope,
@@ -91,10 +93,17 @@ export function ContinuousMushafView({
   voiceRevealActive = false,
   voiceSessionSeq = 0,
 }: ContinuousMushafViewProps) {
-  const [pageWindow, setPageWindow] = useState<{ start: number; end: number }>(() => ({
-    start: Math.max(1, anchorPage - 3),
-    end: Math.min(604, anchorPage + 4),
-  }));
+  const [pageWindow, setPageWindow] = useState<{ start: number; end: number }>(() =>
+    continuousScroll
+      ? {
+          start: Math.max(1, anchorPage - 3),
+          end: Math.min(604, anchorPage + 4),
+        }
+      : {
+          start: Math.max(1, anchorPage),
+          end: Math.max(1, anchorPage),
+        },
+  );
   const [activeVisiblePage, setActiveVisiblePage] = useState<number>(anchorPage);
   const [voiceCursorKey, setVoiceCursorKey] = useState<string | null>(null);
 
@@ -126,20 +135,25 @@ export function ContinuousMushafView({
     return map;
   }, [activeDataset]);
 
-  // Reset window cleanly ONLY on explicit jump via Surah / Page / Juz / Hizb selector or Riwaya change.
-  // Always pre-load 3 pages BEFORE and 4 pages AFTER the target page so scrolling UP works immediately!
+  // Reset window cleanly ONLY on explicit jump via Surah / Page / Juz / Hizb selector, Riwaya or continuousScroll change.
+  // When continuousScroll is ON, pre-load 3 pages BEFORE and 4 pages AFTER the target page so scrolling UP works immediately!
   useEffect(() => {
     const safeStart = Math.min(604, Math.max(1, anchorPage));
     prependHeightBeforeRef.current = null;
-    pendingJumpTargetPageRef.current = safeStart > 1 ? safeStart : null;
-    autoAdvanceLockUntilRef.current = Date.now() + 900;
-    setPageWindow({
-      start: Math.max(1, safeStart - 3),
-      end: Math.min(604, safeStart + 4),
-    });
+    if (continuousScroll) {
+      pendingJumpTargetPageRef.current = safeStart > 1 ? safeStart : null;
+      autoAdvanceLockUntilRef.current = Date.now() + 900;
+      setPageWindow({
+        start: Math.max(1, safeStart - 3),
+        end: Math.min(604, safeStart + 4),
+      });
+    } else {
+      pendingJumpTargetPageRef.current = null;
+      setPageWindow({ start: safeStart, end: safeStart });
+    }
     setActiveVisiblePage(safeStart);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jumpToken, activeDataset.meta.id]);
+  }, [jumpToken, activeDataset.meta.id, continuousScroll]);
 
   // Preserve visual scroll position seamlessly when prepending previous pages OR landing on an explicit jump target
   useLayoutEffect(() => {
@@ -163,6 +177,7 @@ export function ContinuousMushafView({
 
   // Seamless upward infinite scroll via top sentinel (automatically loads previous pages all the way to Page 1!)
   useEffect(() => {
+    if (!continuousScroll) return;
     const el = topSentinelRef.current;
     if (!el || pageWindow.start <= 1) return;
     const observer = new IntersectionObserver(
@@ -184,10 +199,11 @@ export function ContinuousMushafView({
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [pageWindow.start]);
+  }, [pageWindow.start, continuousScroll]);
 
   // Infinite scroll downwards via IntersectionObserver
   useEffect(() => {
+    if (!continuousScroll) return;
     const el = bottomSentinelRef.current;
     if (!el) return;
     const observer = new IntersectionObserver(
@@ -207,7 +223,7 @@ export function ContinuousMushafView({
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [continuousScroll]);
 
   // Track which page is currently centered in viewport to update live header metadata
   useEffect(() => {
@@ -735,7 +751,7 @@ export function ContinuousMushafView({
 
   return (
     <div ref={containerRef} className="continuous-mushaf-shell">
-      {pageWindow.start > 1 && (
+      {continuousScroll && pageWindow.start > 1 && (
         <>
           <div ref={topSentinelRef} className="mushaf-scroll-sentinel" />
           <div className="mushaf-load-prev-bar no-print">

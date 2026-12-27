@@ -57,6 +57,24 @@ export function Header({
 }: HeaderProps) {
   const [openPopover, setOpenPopover] = useState<'none' | 'theme' | 'display'>('none');
   const controlsRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+
+  // Measure actual sticky header height dynamically so sticky Quran bar sits flush underneath on every screen!
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const syncHeight = () => {
+      document.documentElement.style.setProperty(
+        '--app-header-height',
+        `${Math.ceil(el.getBoundingClientRect().height)}px`,
+      );
+    };
+    syncHeight();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(syncHeight);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     if (openPopover === 'none') return;
@@ -74,7 +92,7 @@ export function Header({
   const clampFont = (v: number) => Math.min(58, Math.max(20, v));
 
   return (
-    <header className="app-header no-print">
+    <header ref={headerRef} className="app-header no-print">
       <div className="header-inner">
         <div className="brand-group">
           <button
@@ -258,7 +276,7 @@ export function Header({
             </select>
           </div>
 
-          {/* Always-visible top-right Focus Mode & Settings Gear (Desktop + Mobile) */}
+          {/* Always-visible top-right Focus Mode, Quran Jump Portal (in Quran view) & Settings Gear */}
           <button
             type="button"
             className={`icon-btn touch-target ${focusMode ? 'active' : ''}`}
@@ -269,6 +287,8 @@ export function Header({
           >
             {focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
+
+          <div id="tathbit-header-quran-nav" className="header-quran-nav-slot" />
 
           <button
             type="button"

@@ -97,6 +97,7 @@ import { PersonalSpaceModal } from './components/PersonalSpaceModal';
 import { TutorialOverlay } from './components/TutorialOverlay';
 import { LegalModal, type LegalTab } from './components/LegalModal';
 import { SupportFeedbackModal } from './components/SupportFeedbackModal';
+import { OnboardingSetupModal } from './components/OnboardingSetupModal';
 import {
   markSupportPromptDismissedForever,
   markSupportPromptSnoozed,
@@ -232,6 +233,7 @@ export function App() {
   const [personalSpaceOpen, setPersonalSpaceOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
   const [supportModalOpen, setSupportModalOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [welcomeTourPromptOpen, setWelcomeTourPromptOpen] = useState(false);
@@ -411,12 +413,13 @@ export function App() {
   useEffect(() => {
     let cancelled = false;
     async function boot() {
-      const [loadedSettings, manifest, customRiwayat, seededFlag, tourPromptedFlag] = await Promise.all([
+      const [loadedSettings, manifest, customRiwayat, seededFlag, tourPromptedFlag, onboardingDoneFlag] = await Promise.all([
         loadSettings(),
         fetchRiwayatManifest(),
         getAllCustomRiwayat(),
         getMetaFlag<boolean>('notebook_v2_seeded'),
         getMetaFlag<boolean>('tathbit_tour_prompted_v1'),
+        getMetaFlag<boolean>('tathbit_onboarding_done_v1'),
       ]);
 
       let loadedCats = await getAllCategories();
@@ -492,6 +495,9 @@ export function App() {
       setSettings(loadedSettings);
       setSettingsLoaded(true);
       setNotebookHydrated(true);
+      if (!onboardingDoneFlag) {
+        setOnboardingOpen(true);
+      }
       if (!tourPromptedFlag) {
         setWelcomeTourPromptOpen(true);
       }
@@ -1976,7 +1982,7 @@ export function App() {
         {/* Primary Workspace Content */}
         <main className="app-main-content">
           {/* Global Exit Focus Mode bar for views without a dedicated focus strip */}
-          {focusMode && activeView !== 'browse' && activeView !== 'notebook' && (
+          {focusMode && activeView !== 'browse' && activeView !== 'notebook' && activeView !== 'quiz' && (
             <div className="mushaf-focus-bar no-print">
               <button type="button" className="mini-btn" onClick={() => setFocusMode(false)}>
                 <span>{t.mushaf.exitFocusBtn}</span>
@@ -2184,6 +2190,7 @@ export function App() {
               activeDataset={activeDataset}
               riwayatList={riwayatList}
               activeRiwayaId={settings.activeRiwayaId}
+              settings={settings}
               preferredFilterUnits={settings.preferredFilterUnits}
               categories={categories}
               subgroups={subgroups}
@@ -2200,7 +2207,6 @@ export function App() {
               assignedByVerseKey={assignedByVerseKey}
               lang={settings.language}
               t={t}
-              onTogglePaperMode={(v) => updateSettings({ paperMode: v })}
               onVoiceActiveChange={setVoiceActive}
               onMarkPlanReached={(trackId, page) => void handleMarkPlanReachedFromBrowse(trackId, page)}
               onAssignSingleVerse={(v, marks) => {
@@ -2274,6 +2280,8 @@ export function App() {
               sessions={quizSessions}
               activeDataset={activeDataset}
               activeVerseLookup={activeVerseLookup}
+              focusMode={focusMode}
+              onExitFocusMode={() => setFocusMode(false)}
               lang={settings.language}
               t={t}
               onCompareRiwayat={(v) => setQuickRiwayatVerse(v)}
@@ -2367,6 +2375,7 @@ export function App() {
             subgroups: subgroups.length,
             entries: savedEntries.length,
           }}
+          settings={settings}
           preferredFilterUnits={settings.preferredFilterUnits}
           voiceRevealDebug={Boolean(settings.voiceRevealDebug)}
           cloudUser={cloudUser}
@@ -2377,6 +2386,7 @@ export function App() {
           onCheckUpdates={handleManualUpdateCheck}
           lang={settings.language}
           t={t}
+          onUpdateSettings={updateSettings}
           onChangePreferredFilterUnits={(units) =>
             updateSettings({ preferredFilterUnits: units })
           }
@@ -2463,6 +2473,19 @@ export function App() {
           activeView={activeView}
           t={t}
           onClose={() => setSupportModalOpen(false)}
+        />
+      )}
+
+      {onboardingOpen && (
+        <OnboardingSetupModal
+          settings={settings}
+          riwayatList={riwayatList}
+          t={t}
+          onUpdateSettings={updateSettings}
+          onFinish={() => {
+            setOnboardingOpen(false);
+            void setMetaFlag('tathbit_onboarding_done_v1', true);
+          }}
         />
       )}
 

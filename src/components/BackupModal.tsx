@@ -1,12 +1,16 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   Download,
+  FileImage,
   FileText,
   Heart,
   HelpCircle,
+  Layers,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
   X,
@@ -14,7 +18,9 @@ import {
 import type {
   BackupImportMode,
   Language,
+  MushafPageEditionId,
   NavigationUnit,
+  UserSettings,
 } from '../types/quran';
 import type { TranslationDict } from '../i18n/en';
 import { formatNumber, formatTemplate } from '../i18n';
@@ -22,9 +28,13 @@ import { CloudSyncPanel } from './CloudSyncPanel';
 import { VoiceRevealSettingsBox } from './mushaf/VoiceRevealSettingsBox';
 import { APP_VERSION, applyAppUpdate, type UpdateCheckResult } from '../utils/updateChecker';
 import type { CloudUserProfile } from '../sync/supabaseSync';
+import { getAvailableMushafEditions } from '../mushaf/mushafAssets';
+import { clearCustomMushafImages, listCustomMushafImagePages } from '../storage/db';
+import { importCustomMushafFiles } from '../mushaf/customPagesImporter';
 
 interface BackupModalProps {
   counts: { categories: number; subgroups: number; entries: number };
+  settings: UserSettings;
   preferredFilterUnits: NavigationUnit[];
   voiceRevealDebug: boolean;
   cloudUser: CloudUserProfile | null;
@@ -35,6 +45,7 @@ interface BackupModalProps {
   onCheckUpdates: () => Promise<UpdateCheckResult | null>;
   lang: Language;
   t: TranslationDict;
+  onUpdateSettings: (patch: Partial<UserSettings>) => void;
   onChangePreferredFilterUnits: (units: NavigationUnit[]) => void;
   onToggleVoiceRevealDebug: (enabled: boolean) => void;
   onSignInWithGoogle: () => Promise<void>;
@@ -60,6 +71,7 @@ interface BackupModalProps {
 
 export function BackupModal({
   counts,
+  settings,
   preferredFilterUnits,
   voiceRevealDebug,
   cloudUser,
@@ -70,6 +82,7 @@ export function BackupModal({
   onCheckUpdates,
   lang,
   t,
+  onUpdateSettings,
   onChangePreferredFilterUnits,
   onToggleVoiceRevealDebug,
   onSignInWithGoogle,
@@ -85,10 +98,63 @@ export function BackupModal({
   onClose,
 }: BackupModalProps) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const customPackInputRef = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<BackupImportMode>('merge');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [checkedUpToDate, setCheckedUpToDate] = useState(false);
+  const [customImageCount, setCustomImageCount] = useState<number>(0);
+  const [customImportStatus, setCustomImportStatus] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+
+  useEffect(() => {
+    void listCustomMushafImagePages().then((pages) => setCustomImageCount(pages.length));
+  }, []);
+
+  const availableEditions = useMemo(
+    () => getAvailableMushafEditions(settings.activeRiwayaId, customImageCount),
+    [settings.activeRiwayaId, customImageCount],
+  );
+  const activeEditionObj = useMemo(() => {
+    if (availableEditions.length === 0) return null;
+    if (settings.mushafEditionId) {
+      const match = availableEditions.find((e) => e.id === settings.mushafEditionId);
+      if (match) return match;
+    }
+    return availableEditions[0];
+  }, [availableEditions, settings.mushafEditionId]);
+
+  const handleImportCustomPack = async (files: FileList) => {
+    try {
+      setCustomImportStatus(
+        formatTemplate(t.mushaf.customImportProgress, { done: '0', total: String(files.length) }),
+      );
+      const res = await importCustomMushafFiles(files, (done, total) => {
+        setCustomImportStatus(
+          formatTemplate(t.mushaf.customImportProgress, {
+            done: formatNumber(done, lang),
+            total: formatNumber(total, lang),
+          }),
+        );
+      });
+      const pages = await listCustomMushafImagePages();
+      setCustomImageCount(pages.length);
+      if (pages.length > 0) onUpdateSettings({ mushafEditionId: 'custom-images' });
+      setCustomImportStatus(
+        formatTemplate(t.mushaf.customImportDone, { count: formatNumber(res.importedCount, lang) }),
+      );
+    } catch (err) {
+      setCustomImportStatus(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleClearCustomPack = async () => {
+    await clearCustomMushafImages();
+    setCustomImageCount(0);
+    setCustomImportStatus(null);
+    if (settings.mushafEditionId === 'custom-images') {
+      onUpdateSettings({ mushafEditionId: undefined });
+    }
+  };
 
   const toggleFilterUnit = (unit: NavigationUnit) => {
     const exists = preferredFilterUnits.includes(unit);
@@ -164,6 +230,143 @@ export function BackupModal({
 
         <div className="modal-body">
           {feedback && <div className={`alert-banner ${feedback.kind}`}>{feedback.message}</div>}
+
+          {/* Reading & Mushaf Preferences (centralized here so Quran bar stays calm & minimal) */}
+          <div className="backup-box">
+            <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <BookOpen size={16} />
+              <span>{t.backup.readingPrefsTitle}</span>
+            </h3>
+            <p>{t.backup.readingPrefsDesc}</p>
+
+            {availableEditions.length > 0 && (
+              <div style={{ marginTop: '0.5rem', marginBottom: '0.65rem' }}>
+                <label className="field-label" htmlFor="settings-mushaf-edition">
+                  {t.mushaf.editionLabel}
+                </label>
+                <select
+                  id="settings-mushaf-edition"
+                  className="select-full"
+                  value={activeEditionObj?.id ?? availableEditions[0].id}
+                  onChange={(e) =>
+                    onUpdateSettings({ mushafEditionId: e.target.value as MushafPageEditionId })
+                  }
+                >
+                  {availableEditions.map((ed) => (
+                    <option key={ed.id} value={ed.id}>
+                      {lang === 'ar' ? ed.labelAr : ed.labelEn}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="settings-checkbox-grid">
+              <label className="toggle-chip" title={t.mushaf.paperModeHint}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.paperMode)}
+                  onChange={(e) => onUpdateSettings({ paperMode: e.target.checked })}
+                />
+                <FileImage size={13} />
+                <span>{t.mushaf.paperMode}</span>
+              </label>
+
+              {activeEditionObj?.supportsTajweedToggle && (
+                <label className="toggle-chip">
+                  <input
+                    type="checkbox"
+                    checked={settings.mushafTajweedColors !== false}
+                    onChange={(e) => onUpdateSettings({ mushafTajweedColors: e.target.checked })}
+                  />
+                  <Sparkles size={13} />
+                  <span>{t.mushaf.tajweedColors}</span>
+                </label>
+              )}
+
+              <label className="toggle-chip">
+                <input
+                  type="checkbox"
+                  checked={settings.mushafShowNotebookIndicators !== false}
+                  onChange={(e) =>
+                    onUpdateSettings({ mushafShowNotebookIndicators: e.target.checked })
+                  }
+                />
+                <span>{t.mushaf.showNotebookIndicators}</span>
+              </label>
+
+              <label className="toggle-chip">
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.mushafContinuousScroll)}
+                  onChange={(e) => onUpdateSettings({ mushafContinuousScroll: e.target.checked })}
+                />
+                <Layers size={13} />
+                <span>{t.backup.scrollMushafLabel}</span>
+              </label>
+
+              <label className="toggle-chip">
+                <input
+                  type="checkbox"
+                  checked={settings.flowContinuousScroll !== false}
+                  onChange={(e) => onUpdateSettings({ flowContinuousScroll: e.target.checked })}
+                />
+                <Layers size={13} />
+                <span>{t.backup.scrollFlowLabel}</span>
+              </label>
+
+              <label className="toggle-chip">
+                <input
+                  type="checkbox"
+                  checked={Boolean(settings.cardsContinuousScroll)}
+                  onChange={(e) => onUpdateSettings({ cardsContinuousScroll: e.target.checked })}
+                />
+                <Layers size={13} />
+                <span>{t.backup.scrollCardsLabel}</span>
+              </label>
+            </div>
+
+            <div className="mushaf-custom-pack-box" style={{ marginTop: '0.65rem' }}>
+              <input
+                ref={customPackInputRef}
+                type="file"
+                multiple
+                accept=".zip,image/jpeg,image/png,image/webp,image/svg+xml"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  if (e.target.files && e.target.files.length > 0) {
+                    void handleImportCustomPack(e.target.files);
+                    e.target.value = '';
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() => customPackInputRef.current?.click()}
+              >
+                <Upload size={13} />
+                <span>
+                  {customImageCount > 0
+                    ? `${t.mushaf.importCustomPackBtn} (${formatNumber(customImageCount, lang)}/604)`
+                    : t.mushaf.importCustomPackBtn}
+                </span>
+              </button>
+              {customImageCount > 0 && (
+                <button
+                  type="button"
+                  className="mini-btn danger-hover"
+                  onClick={() => void handleClearCustomPack()}
+                >
+                  <Trash2 size={13} />
+                  <span>{t.mushaf.clearCustomPackBtn}</span>
+                </button>
+              )}
+              {customImportStatus && (
+                <span className="mushaf-custom-status">{customImportStatus}</span>
+              )}
+            </div>
+          </div>
 
           {/* Preferred Search & Browse Filter Units */}
           <div className="backup-box">

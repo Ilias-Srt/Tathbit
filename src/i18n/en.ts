@@ -504,7 +504,13 @@ export const en = {
   },
   backup: {
     title: 'Backup, Settings & Reset',
-    subtitle: 'Choose your preferred search/browse units, save a portable backup file (JSON) between PC and phone, or reset to start fresh.',
+    subtitle: 'Configure Mushaf & reading options, preferred filters, Cloud Sync, JSON backups, or reset to start fresh.',
+    readingPrefsTitle: 'Reading & Mushaf Options',
+    readingPrefsDesc:
+      'Choose Mushaf edition, Tajweed colors, Warm Paper Mode (works cleanly in Dark Themes too), and Continuous Scroll for Mushaf, Flow & Cards.',
+    scrollMushafLabel: 'Continuous Scroll (Mushaf)',
+    scrollFlowLabel: 'Continuous Scroll (Flow)',
+    scrollCardsLabel: 'Continuous Scroll (Cards)',
     filterPrefsTitle: 'Preferred Search & Browse Filters',
     filterPrefsDesc:
       'Choose which Quran divisions you use when filtering or browsing (e.g. hide Hizb or Juz if you prefer Surah & Page). Verse cards still show compact Page, Juz & Hizb badges for reference.',
@@ -863,6 +869,14 @@ export const en = {
     privacyRightsTitle: '7. Your GDPR Rights',
     privacyRightsBody:
       'You have the right to access, rectification, erasure ("Delete Cloud Data & Account" in-app), restriction of processing, data portability (1-click JSON export in Settings), withdrawal of consent at any time, and the right to lodge a complaint with a supervisory authority. Contact: {email}.',
+  },
+  onboarding: {
+    title: 'Welcome to Tathbit · تثبيت',
+    subtitle: 'Pick your starting preferences in seconds — you can change everything anytime via the top-right ⚙ icon.',
+    languageLabel: 'App Language',
+    defaultViewLabel: 'Default Quran View',
+    skipBtn: 'Skip',
+    startBtn: 'Start Reading',
   },
 } as const;
 

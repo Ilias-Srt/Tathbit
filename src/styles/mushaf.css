@@ -634,21 +634,79 @@ html[data-paper-mode='true'] .mushaf-flow-sheet,
 html[data-paper-mode='true'] .verse-card,
 html[data-paper-mode='true'] .quiz-card,
 html[data-paper-mode='true'] .compare-verse-card {
+  color-scheme: only light;
   background: #faf5e8;
   color: #1a1712;
   --text-primary: #1a1712;
-  --text-secondary: #4a4030;
+  --text-secondary: #43392b;
   --text-quran: #1a1712;
   --text-muted: #645845;
-  --border: #e0d3b6;
-  --border-strong: #c8b68e;
+  --border: #dfd1b2;
+  --border-strong: #c6b288;
   --bg-surface: #faf5e8;
+  --bg-surface-elevated: #fffdf7;
   --bg-app: #f3ead5;
-  --bg-subtle: #ebe1c9;
+  --bg-subtle: #ede3cb;
+  --bg-accent-soft: #e3eee6;
+  --accent: #14532d;
+  --accent-hover: #166534;
+  --accent-contrast: #ffffff;
+  --gold: #8c5f18;
+  --gold-soft: #f3e6c8;
+  --danger: #b91c1c;
+  --danger-soft: #fee2e2;
+  --success: #15803d;
+  --success-soft: #dcfce7;
   --mushaf-cover-bg: #e7dcc2;
-  --gold-soft: rgba(180, 128, 30, 0.14);
-  --bg-accent-soft: rgba(21, 115, 71, 0.12);
+  --diff-unique-bg: rgba(220, 38, 38, 0.14);
+  --diff-unique-border: #dc2626;
+  --diff-partial-bg: rgba(217, 119, 6, 0.16);
+  --diff-partial-border: #d97706;
   border-color: #d6c59c;
+}
+
+html[data-paper-mode='true'] .verse-card .card-action-btn,
+html[data-paper-mode='true'] .verse-card .mini-btn,
+html[data-paper-mode='true'] .verse-card .tiny-icon-btn,
+html[data-paper-mode='true'] .verse-card .select-inline,
+html[data-paper-mode='true'] .verse-card .icon-btn:not(.primary),
+html[data-paper-mode='true'] .quiz-card .card-action-btn,
+html[data-paper-mode='true'] .quiz-card .mini-btn,
+html[data-paper-mode='true'] .quiz-card .icon-btn:not(.primary) {
+  background: #fffdf7;
+  color: #2c2419;
+  border-color: #cfc09f;
+}
+
+html[data-paper-mode='true'] .verse-card .card-action-btn:hover,
+html[data-paper-mode='true'] .verse-card .mini-btn:hover,
+html[data-paper-mode='true'] .verse-card .icon-btn:not(.primary):hover,
+html[data-paper-mode='true'] .quiz-card .card-action-btn:hover,
+html[data-paper-mode='true'] .quiz-card .mini-btn:hover,
+html[data-paper-mode='true'] .quiz-card .icon-btn:not(.primary):hover {
+  background: #f1e6ce;
+  color: #14532d;
+  border-color: #14532d;
+}
+
+html[data-paper-mode='true'] .verse-card .card-action-btn.active,
+html[data-paper-mode='true'] .verse-card .mini-btn.active,
+html[data-paper-mode='true'] .quiz-card .card-action-btn.active {
+  background: #14532d;
+  color: #ffffff;
+  border-color: #14532d;
+}
+
+html[data-paper-mode='true'] .verse-card .select-inline option {
+  background: #fffdf7;
+  color: #1a1712;
+}
+
+html[data-paper-mode='true'] .verse-card .note-textarea,
+html[data-paper-mode='true'] .verse-card .context-box {
+  background: #fffdf7;
+  color: #1a1712;
+  border-color: #d5c5a2;
 }
 
 .theme-paper-mode-row {
@@ -2074,4 +2132,125 @@ body.tathbit-focus-mode .mushaf-floating-bar {
   outline-offset: 2px;
   border-radius: 5px;
   box-shadow: 0 0 0 3px var(--bg-accent-soft);
+}
+
+
+/* === Header Quran Jump Portal (between Focus Mode & Settings Gear) === */
+.header-quran-nav-slot:empty {
+  display: none;
+}
+
+.header-quran-nav-slot {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1 1 auto;
+  max-width: 340px;
+}
+
+.header-quran-jump-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.header-quran-unit-select,
+.header-quran-value-select {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-app);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  padding: 0.3rem 0.42rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.header-quran-unit-select {
+  flex: 0 0 auto;
+  max-width: 5.2rem;
+}
+
+.header-quran-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.header-quran-value-select {
+  flex: 1 1 auto;
+  width: 100%;
+  text-overflow: ellipsis;
+}
+
+/* Sticky Quran Mode/Tool Bar (always stays visible while reading, hides cleanly in Focus Mode!) */
+.browse-sticky-bar {
+  position: sticky;
+  top: var(--app-header-height, 64px);
+  z-index: 32;
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-sm);
+}
+
+@media (max-width: 767px) {
+  .header-quran-nav-slot {
+    flex: 1 1 150px;
+    max-width: none;
+  }
+
+  .browse-sticky-bar {
+    top: var(--app-header-height, 128px);
+    padding: 0.48rem 0.65rem;
+    gap: 0.38rem;
+  }
+}
+
+/* Settings Checkbox Grid & First-Run Onboarding Setup Modal */
+.settings-checkbox-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
+}
+
+.onboarding-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.75rem;
+}
+
+.onboarding-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+}
+
+.onboarding-theme-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-strong);
+  font-size: 0.79rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.onboarding-theme-chip.active {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.onboarding-theme-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
 }

@@ -174,6 +174,13 @@ export interface UserSettings {
   preferredFilterUnits: NavigationUnit[];
   displayName?: string;
   paperMode?: boolean;
+  defaultQuranViewMode?: QuranViewMode;
+  mushafEditionId?: MushafPageEditionId;
+  mushafTajweedColors?: boolean;
+  mushafShowNotebookIndicators?: boolean;
+  mushafContinuousScroll?: boolean;
+  flowContinuousScroll?: boolean;
+  cardsContinuousScroll?: boolean;
   voiceRevealEngine?: VoiceRevealEngineId;
   voiceRevealDebug?: boolean;
 }

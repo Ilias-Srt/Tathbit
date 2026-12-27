@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Save,
   Shuffle,
+  SlidersHorizontal,
   Trash2,
   XCircle,
 } from 'lucide-react';
@@ -50,6 +51,8 @@ interface QuizViewProps {
   sessions: QuizSessionRecord[];
   activeDataset: RiwayaDataset | null;
   activeVerseLookup: Map<string, QuranVerse>;
+  focusMode: boolean;
+  onExitFocusMode: () => void;
   lang: Language;
   t: TranslationDict;
   onCompareRiwayat: (verse: QuranVerse) => void;
@@ -95,6 +98,8 @@ export function QuizView({
   sessions,
   activeDataset,
   activeVerseLookup,
+  focusMode,
+  onExitFocusMode,
   lang,
   t,
   onCompareRiwayat,
@@ -781,8 +786,20 @@ export function QuizView({
   };
 
   return (
-    <section className="quiz-workspace">
-      <div className="notebook-top-card">
+    <section className={`quiz-workspace ${focusMode ? 'is-focus-mode' : ''}`}>
+      {focusMode ? (
+        <div className="mushaf-focus-bar no-print">
+          <button type="button" className="mini-btn" onClick={onExitFocusMode}>
+            <SlidersHorizontal size={14} />
+            <span>{t.mushaf.exitFocusBtn}</span>
+          </button>
+          <span className="mushaf-focus-label">
+            {t.quiz.types[quizType]} · {formatNumber(knownCount, lang)}/{formatNumber(totalAnswered, lang)}
+          </span>
+          <span className="meta-pill gold">{formatNumber(accuracyPct, lang)}%</span>
+        </div>
+      ) : (
+        <div className="notebook-top-card">
         <div className="notebook-top-row">
           <div>
             <h2 className="notebook-view-title">
@@ -1048,10 +1065,12 @@ export function QuizView({
           )}
         </div>
       </div>
+      )}
 
       {renderCardContent()}
 
-      {/* Saved Quiz Sessions History (with date, time, %, daily streak & 1-click clear) */}
+      {/* Saved Quiz Sessions History (hidden in Focus Mode so only the active quiz verse shows) */}
+      {!focusMode && (
       <div className="notebook-top-card">
         <div className="notebook-top-row" style={{ marginBottom: '0.65rem' }}>
           <h3 style={{ margin: 0, fontSize: '0.98rem' }}>{t.quiz.historyTitle}</h3>
@@ -1226,6 +1245,7 @@ export function QuizView({
           </div>
         )}
       </div>
+      )}
     </section>
   );
 }

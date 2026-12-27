@@ -40,6 +40,12 @@ export const DEFAULT_SETTINGS: UserSettings = {
   preferredFilterUnits: ['surah', 'page', 'juz', 'hizb'],
   displayName: '',
   paperMode: false,
+  defaultQuranViewMode: 'mushaf_page',
+  mushafTajweedColors: true,
+  mushafShowNotebookIndicators: true,
+  mushafContinuousScroll: false,
+  flowContinuousScroll: true,
+  cardsContinuousScroll: false,
   voiceRevealEngine: 'web-speech',
   voiceRevealDebug: false,
 };
