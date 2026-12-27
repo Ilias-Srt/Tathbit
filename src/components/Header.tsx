@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { HelpCircle, Languages, Menu, Palette, Redo2, Undo2, UserCircle2 } from 'lucide-react';
+import {
+  HelpCircle,
+  Languages,
+  Maximize2,
+  Menu,
+  Minimize2,
+  Palette,
+  Redo2,
+  Settings,
+  Undo2,
+  UserCircle2,
+} from 'lucide-react';
 import type { Language, RiwayaMeta, UserSettings } from '../types/quran';
 import type { TranslationDict } from '../i18n/en';
 import { SUPPORTED_LANGUAGES } from '../i18n';
@@ -15,8 +26,11 @@ interface HeaderProps {
   onUpdateSettings: (patch: Partial<UserSettings>) => void;
   onResetTypography: () => void;
   onOpenHelp: () => void;
+  onOpenSettings: () => void;
   onOpenPersonalSpace: () => void;
   onOpenMobileSidebar: () => void;
+  focusMode: boolean;
+  onToggleFocusMode: () => void;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -31,8 +45,11 @@ export function Header({
   onUpdateSettings,
   onResetTypography,
   onOpenHelp,
+  onOpenSettings,
   onOpenPersonalSpace,
   onOpenMobileSidebar,
+  focusMode,
+  onToggleFocusMode,
   canUndo,
   canRedo,
   onUndo,
@@ -240,6 +257,28 @@ export function Header({
               ))}
             </select>
           </div>
+
+          {/* Always-visible top-right Focus Mode & Settings Gear (Desktop + Mobile) */}
+          <button
+            type="button"
+            className={`icon-btn touch-target ${focusMode ? 'active' : ''}`}
+            title={focusMode ? t.mushaf.exitFocusBtn : t.mushaf.focusModeBtn}
+            aria-label={focusMode ? t.mushaf.exitFocusBtn : t.mushaf.focusModeBtn}
+            aria-pressed={focusMode}
+            onClick={onToggleFocusMode}
+          >
+            {focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
+
+          <button
+            type="button"
+            className="icon-btn touch-target"
+            title={t.nav.backupSettings}
+            aria-label={t.nav.backupSettings}
+            onClick={onOpenSettings}
+          >
+            <Settings size={16} />
+          </button>
         </div>
       </div>
     </header>

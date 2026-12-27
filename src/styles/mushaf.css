@@ -2026,3 +2026,52 @@ body.tathbit-focus-mode .mushaf-floating-bar {
   align-items: center;
   gap: 0.4rem;
 }
+
+
+/* === Streamlined Unified Quran Bar & Hafs Mushaf Voice Cursor === */
+.browse-unified-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.7rem 0.9rem;
+}
+
+.browse-unit-select {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-app);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  padding: 0.34rem 0.55rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.browse-unified-tools-row {
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--border);
+  gap: 0.45rem;
+}
+
+.mushaf-toolbar-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--border);
+}
+
+.mushaf-edition-drawer-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.qcf-word.is-voice-cursor {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 5px;
+  box-shadow: 0 0 0 3px var(--bg-accent-soft);
+}

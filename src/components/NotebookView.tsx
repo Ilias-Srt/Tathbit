@@ -13,7 +13,6 @@ import {
   GraduationCap,
   Highlighter,
   Languages,
-  Maximize2,
   Plus,
   Printer,
   SlidersHorizontal,
@@ -59,6 +58,8 @@ interface NotebookViewProps {
   activeVerseLookup: Map<string, QuranVerse>;
   riwayatList: RiwayaMeta[];
   preferredFilterUnits: NavigationUnit[];
+  focusMode: boolean;
+  onExitFocusMode: () => void;
   lang: Language;
   t: TranslationDict;
   onSelectCategory: (catId: string | 'ALL') => void;
@@ -92,6 +93,8 @@ export function NotebookView({
   activeVerseLookup,
   riwayatList,
   preferredFilterUnits,
+  focusMode,
+  onExitFocusMode,
   lang,
   t,
   onSelectCategory,
@@ -108,7 +111,6 @@ export function NotebookView({
 }: NotebookViewProps) {
   const [filters, setFilters] = useState<NotebookFilterState>(EMPTY_NOTEBOOK_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [focusMode, setFocusMode] = useState(false);
   const [surahSearch, setSurahSearch] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(60);
 
@@ -186,13 +188,6 @@ export function NotebookView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [entries, selectedCategoryId, selectedSubgroupFilter, filters, activeVerseLookup, activeByHafsSpanLookup],
   );
-
-  useEffect(() => {
-    document.body.classList.toggle('tathbit-focus-mode', focusMode);
-    return () => {
-      document.body.classList.remove('tathbit-focus-mode');
-    };
-  }, [focusMode]);
 
   // Reset rendered page size when switching category, subgroup, or filters
   useEffect(() => {
@@ -862,7 +857,7 @@ export function NotebookView({
       {/* 1-Click Focus Mode Bar (hides category settings, filters & checkboxes for clean drilling) */}
       {focusMode ? (
         <div className="mushaf-focus-bar no-print">
-          <button type="button" className="mini-btn" onClick={() => setFocusMode(false)}>
+          <button type="button" className="mini-btn" onClick={onExitFocusMode}>
             <SlidersHorizontal size={14} />
             <span>{t.mushaf.exitFocusBtn}</span>
           </button>
@@ -947,16 +942,6 @@ export function NotebookView({
             >
               <Printer size={15} />
               <span>{t.notebook.printBtn}</span>
-            </button>
-
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => setFocusMode(true)}
-              title={t.mushaf.focusModeBtn}
-            >
-              <Maximize2 size={15} />
-              <span>{t.mushaf.focusModeBtn}</span>
             </button>
           </div>
         </div>

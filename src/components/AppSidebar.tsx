@@ -6,7 +6,6 @@ import {
   Database,
   Download,
   Edit3,
-  ExternalLink,
   FileText,
   FolderPlus,
   GraduationCap,
@@ -21,7 +20,6 @@ import {
   UserCircle2,
   X,
 } from 'lucide-react';
-import { SUPPORT_PAYPAL_URL } from '../config/legal';
 import type {
   ActiveView,
   Language,
@@ -57,6 +55,7 @@ interface AppSidebarProps {
   onOpenRiwayatManager: () => void;
   onOpenBackup: () => void;
   onOpenHelp: () => void;
+  onOpenSupport: () => void;
   onOpenPersonalSpace: () => void;
   onOpenLegal: (tab: 'imprint' | 'privacy') => void;
   onChangeLanguage: (lang: Language) => void;
@@ -87,6 +86,7 @@ export function AppSidebar({
   onOpenRiwayatManager,
   onOpenBackup,
   onOpenHelp,
+  onOpenSupport,
   onOpenPersonalSpace,
   onOpenLegal,
   onChangeLanguage,
@@ -385,17 +385,17 @@ export function AppSidebar({
             <span>{t.nav.helpTutorial}</span>
           </button>
 
-          <a
-            href={SUPPORT_PAYPAL_URL}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
             className="sidebar-nav-btn subtle sidebar-support-link"
-            onClick={onCloseMobile}
+            onClick={() => {
+              onOpenSupport();
+              onCloseMobile();
+            }}
           >
             <Heart size={15} style={{ color: 'var(--accent)' }} />
             <span style={{ flex: 1, textAlign: 'start' }}>{t.support.sidebarBtn}</span>
-            <ExternalLink size={12} style={{ opacity: 0.65 }} />
-          </a>
+          </button>
 
           <div className="sidebar-legal-footer">
             <button

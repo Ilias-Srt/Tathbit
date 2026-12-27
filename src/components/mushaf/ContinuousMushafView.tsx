@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronUp } from 'lucide-react';
 import type {
   Language,
@@ -28,7 +28,7 @@ import {
 } from '../../services/voiceReveal';
 
 const BISMILLAH_TEXT = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
-const MAX_DOM_PAGES = 80;
+const MAX_DOM_PAGES = 120;
 
 interface ContinuousMushafViewProps {
   activeDataset: RiwayaDataset;
@@ -92,12 +92,13 @@ export function ContinuousMushafView({
   voiceSessionSeq = 0,
 }: ContinuousMushafViewProps) {
   const [pageWindow, setPageWindow] = useState<{ start: number; end: number }>(() => ({
-    start: Math.max(1, anchorPage),
-    end: Math.min(604, anchorPage + 3),
+    start: Math.max(1, anchorPage - 3),
+    end: Math.min(604, anchorPage + 4),
   }));
   const [activeVisiblePage, setActiveVisiblePage] = useState<number>(anchorPage);
   const [voiceCursorKey, setVoiceCursorKey] = useState<string | null>(null);
 
+  const topSentinelRef = useRef<HTMLDivElement | null>(null);
   const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lastCmdSeqRef = useRef<number>(0);
@@ -105,6 +106,8 @@ export function ContinuousMushafView({
   const activeVisiblePageRef = useRef<number>(activeVisiblePage);
   activeVisiblePageRef.current = activeVisiblePage;
   const autoAdvanceLockUntilRef = useRef<number>(0);
+  const prependHeightBeforeRef = useRef<number | null>(null);
+  const pendingJumpTargetPageRef = useRef<number | null>(anchorPage > 1 ? anchorPage : null);
 
   const surahMap = useMemo<Map<number, SurahMeta>>(
     () => new Map(activeDataset.surahs.map((s) => [s.number, s])),
@@ -123,17 +126,65 @@ export function ContinuousMushafView({
     return map;
   }, [activeDataset]);
 
-  // Reset window cleanly ONLY on explicit jump via Surah / Page / Juz / Hizb selector or Riwaya change
-  // (NEVER on scroll-triggered anchorPage updates — prevents previous pages from disappearing & jumping!)
+  // Reset window cleanly ONLY on explicit jump via Surah / Page / Juz / Hizb selector or Riwaya change.
+  // Always pre-load 3 pages BEFORE and 4 pages AFTER the target page so scrolling UP works immediately!
   useEffect(() => {
     const safeStart = Math.min(604, Math.max(1, anchorPage));
+    prependHeightBeforeRef.current = null;
+    pendingJumpTargetPageRef.current = safeStart > 1 ? safeStart : null;
+    autoAdvanceLockUntilRef.current = Date.now() + 900;
     setPageWindow({
-      start: safeStart,
-      end: Math.min(604, safeStart + 3),
+      start: Math.max(1, safeStart - 3),
+      end: Math.min(604, safeStart + 4),
     });
     setActiveVisiblePage(safeStart);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jumpToken, activeDataset.meta.id]);
+
+  // Preserve visual scroll position seamlessly when prepending previous pages OR landing on an explicit jump target
+  useLayoutEffect(() => {
+    if (pendingJumpTargetPageRef.current !== null) {
+      const target = pendingJumpTargetPageRef.current;
+      const el = containerRef.current?.querySelector<HTMLElement>(`[data-mushaf-page="${target}"]`);
+      if (el) {
+        pendingJumpTargetPageRef.current = null;
+        el.scrollIntoView({ behavior: 'auto', block: 'start' });
+      }
+      return;
+    }
+    if (prependHeightBeforeRef.current !== null) {
+      const delta = document.documentElement.scrollHeight - prependHeightBeforeRef.current;
+      prependHeightBeforeRef.current = null;
+      if (delta > 0) {
+        window.scrollBy(0, delta);
+      }
+    }
+  }, [pageWindow.start, pageWindow.end]);
+
+  // Seamless upward infinite scroll via top sentinel (automatically loads previous pages all the way to Page 1!)
+  useEffect(() => {
+    const el = topSentinelRef.current;
+    if (!el || pageWindow.start <= 1) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting) return;
+        if (Date.now() < autoAdvanceLockUntilRef.current) return;
+        setPageWindow((prev) => {
+          if (prev.start <= 1) return prev;
+          prependHeightBeforeRef.current = document.documentElement.scrollHeight;
+          const nextStart = Math.max(1, prev.start - 3);
+          const nextEnd =
+            prev.end - nextStart + 1 > MAX_DOM_PAGES
+              ? Math.min(604, nextStart + MAX_DOM_PAGES - 1)
+              : prev.end;
+          return { start: nextStart, end: nextEnd };
+        });
+      },
+      { rootMargin: '500px 0px' },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [pageWindow.start]);
 
   // Infinite scroll downwards via IntersectionObserver
   useEffect(() => {
@@ -685,25 +736,29 @@ export function ContinuousMushafView({
   return (
     <div ref={containerRef} className="continuous-mushaf-shell">
       {pageWindow.start > 1 && (
-        <div className="mushaf-load-prev-bar no-print">
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() =>
-              setPageWindow((prev) => ({
-                start: Math.max(1, prev.start - 2),
-                end: prev.end,
-              }))
-            }
-          >
-            <ChevronUp size={15} />
-            <span>
-              {formatTemplate(t.mushaf.loadPrevPages, {
-                page: formatNumber(Math.max(1, pageWindow.start - 1), lang),
-              })}
-            </span>
-          </button>
-        </div>
+        <>
+          <div ref={topSentinelRef} className="mushaf-scroll-sentinel" />
+          <div className="mushaf-load-prev-bar no-print">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => {
+                prependHeightBeforeRef.current = document.documentElement.scrollHeight;
+                setPageWindow((prev) => ({
+                  start: Math.max(1, prev.start - 3),
+                  end: prev.end,
+                }));
+              }}
+            >
+              <ChevronUp size={15} />
+              <span>
+                {formatTemplate(t.mushaf.loadPrevPages, {
+                  page: formatNumber(Math.max(1, pageWindow.start - 1), lang),
+                })}
+              </span>
+            </button>
+          </div>
+        </>
       )}
 
       {/* ONE seamless continuous book stream (uses global Aa font & size, subtle inline page markers) */}

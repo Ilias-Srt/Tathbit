@@ -762,7 +762,7 @@ export const de: TranslationDict = mergeDict(en, {
     statusProcessing: 'Gleiche Rezitation ab…',
     settingsTitle: 'Voice Reveal (Spracherkennung)',
     settingsDesc:
-      'Erscheint ausschließlich im Fließtext-Modus (Flow) bei aktivem Hifz neben „+ Wort“ / „+ Vers“ und deckt verdeckte Wörter auf der aktuellen Seite beim lauten Aufsagen automatisch auf.',
+      'Erscheint im Fließtext-Modus (Flow) sowie bei wortgenauen Hafs-Mushaf-Seiten bei aktivem Hifz neben „+ Wort“ / „+ Vers“ und deckt verdeckte Wörter beim lauten Aufsagen automatisch auf.',
     defaultBadge: 'Bereit',
     engineOnlineTitle: 'Browser-Spracherkennung (Web Speech API)',
     engineOnlineDesc:
@@ -777,14 +777,30 @@ export const de: TranslationDict = mergeDict(en, {
     errorUnknown: 'Spracherkennung wurde unerwartet beendet. Bitte erneut versuchen.',
   },
   support: {
-    sidebarBtn: 'Projekt unterstützen',
-    settingsTitle: 'Unterstützung & Rechtliches',
+    sidebarBtn: 'Feedback & Support',
+    settingsTitle: 'Support, Feedback & Rechtliches',
     settingsDesc:
-      'Tathbit ist zu 100 % kostenlos und werbefrei. Wenn dir die App beim Hifz hilft, kannst du Hosting & Betrieb freiwillig über PayPal unterstützen.',
+      'Tathbit ist zu 100 % kostenlos und werbefrei. Melde gerne Probleme oder Verbesserungswünsche oder öffne Impressum & Datenschutz.',
+    modalTitle: 'Support & Feedback',
+    modalSubtitle: 'Tathbit ist zu 100 % kostenlos und werbefrei. Teile jederzeit Feedback oder melde ein Problem.',
+    supportCardTitle: 'Freiwillige Unterstützung',
+    comingSoonBadge: 'Noch nicht verfügbar',
+    comingSoonBody:
+      'Eine freiwillige finanzielle Unterstützung ist aktuell noch nicht eingerichtet. Tathbit bleibt komplett kostenlos und werbefrei — dein Dua und dein Feedback helfen schon riesig!',
+    feedbackTitle: 'Problem melden oder Feedback senden',
+    feedbackDesc:
+      'Hast du einen Fehler gefunden oder eine Idee, wie Tathbit noch einfacher und besser wird? Schreib uns direkt an unsere Projekt-E-Mail.',
+    kindBug: 'Problem melden',
+    kindIdea: 'Vorschlag / Idee',
+    kindGeneral: 'Allgemeines Feedback',
+    messagePlaceholder: 'Beschreibe hier kurz das Problem oder deinen Vorschlag...',
+    sendEmailBtn: 'Per E-Mail senden',
+    copyEmailBtn: 'E-Mail kopieren',
+    emailCopied: 'E-Mail kopiert!',
     promptTitle: 'Hilft dir Tathbit beim Lernen?',
     promptBody:
-      'Tathbit ist komplett kostenlos, werbefrei und datenschutzfreundlich. Wenn dir die App gefällt, kannst du die laufenden Hosting-Kosten freiwillig über PayPal mittragen.',
-    paypalBtn: 'Über PayPal unterstützen',
+      'Tathbit ist komplett kostenlos, werbefrei und datenschutzfreundlich.',
+    paypalBtn: 'Projekt unterstützen',
     laterBtn: 'Später',
     neverBtn: 'Nicht mehr anzeigen',
   },

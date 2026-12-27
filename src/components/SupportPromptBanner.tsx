@@ -1,6 +1,6 @@
 import { ExternalLink, Heart, X } from 'lucide-react';
 import type { TranslationDict } from '../i18n/en';
-import { SUPPORT_PAYPAL_URL } from '../config/legal';
+import { SUPPORT_ENABLED, SUPPORT_PAYPAL_URL } from '../config/legal';
 
 const SUPPORT_STATE_KEY = 'tathbit_support_prompt_v1';
 const MIN_DAYS_BEFORE_FIRST_PROMPT = 7;
@@ -52,6 +52,7 @@ function writeSupportState(state: SupportPromptState): void {
  * - Thereafter at most once every 45 days
  */
 export function shouldShowSupportPrompt(now: number = Date.now()): boolean {
+  if (!SUPPORT_ENABLED || !SUPPORT_PAYPAL_URL) return false;
   const state = readSupportState();
   if (state.dismissedForever) return false;
   if (now - state.firstSeenAt < MIN_DAYS_BEFORE_FIRST_PROMPT * DAY_MS) return false;

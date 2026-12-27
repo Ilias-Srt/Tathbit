@@ -1,4 +1,4 @@
-export const APP_VERSION = '2.0.3';
+export const APP_VERSION = '2.1.0';
 
 const DISMISSED_KEY = 'tathbit_update_dismissed_v2';
 

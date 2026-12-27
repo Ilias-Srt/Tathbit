@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react';
 import {
   Download,
-  ExternalLink,
   FileText,
   Heart,
   HelpCircle,
@@ -23,7 +22,6 @@ import { CloudSyncPanel } from './CloudSyncPanel';
 import { VoiceRevealSettingsBox } from './mushaf/VoiceRevealSettingsBox';
 import { APP_VERSION, applyAppUpdate, type UpdateCheckResult } from '../utils/updateChecker';
 import type { CloudUserProfile } from '../sync/supabaseSync';
-import { SUPPORT_PAYPAL_URL } from '../config/legal';
 
 interface BackupModalProps {
   counts: { categories: number; subgroups: number; entries: number };
@@ -43,6 +41,7 @@ interface BackupModalProps {
   onSyncCloudNow: () => Promise<void>;
   onSignOutCloud: () => Promise<void>;
   onDeleteCloudAccount: () => Promise<void>;
+  onOpenSupport: () => void;
   onOpenLegal: (tab: 'imprint' | 'privacy') => void;
   onExportJson: () => void;
   onImportJson: (
@@ -77,6 +76,7 @@ export function BackupModal({
   onSyncCloudNow,
   onSignOutCloud,
   onDeleteCloudAccount,
+  onOpenSupport,
   onOpenLegal,
   onExportJson,
   onImportJson,
@@ -338,16 +338,17 @@ export function BackupModal({
             <h3 style={{ margin: 0 }}>{t.support.settingsTitle}</h3>
             <p style={{ marginTop: '0.35rem' }}>{t.support.settingsDesc}</p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
-              <a
-                href={SUPPORT_PAYPAL_URL}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
                 className="icon-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenSupport();
+                }}
               >
                 <Heart size={14} style={{ color: 'var(--accent)' }} />
-                <span>{t.support.paypalBtn}</span>
-                <ExternalLink size={12} />
-              </a>
+                <span>{t.support.sidebarBtn}</span>
+              </button>
               <button
                 type="button"
                 className="icon-btn"

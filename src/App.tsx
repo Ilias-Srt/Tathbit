@@ -96,6 +96,7 @@ import { HelpTutorialModal } from './components/HelpTutorialModal';
 import { PersonalSpaceModal } from './components/PersonalSpaceModal';
 import { TutorialOverlay } from './components/TutorialOverlay';
 import { LegalModal, type LegalTab } from './components/LegalModal';
+import { SupportFeedbackModal } from './components/SupportFeedbackModal';
 import {
   markSupportPromptDismissedForever,
   markSupportPromptSnoozed,
@@ -230,6 +231,8 @@ export function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [personalSpaceOpen, setPersonalSpaceOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
+  const [supportModalOpen, setSupportModalOpen] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [welcomeTourPromptOpen, setWelcomeTourPromptOpen] = useState(false);
   const [supportPromptOpen, setSupportPromptOpen] = useState(false);
@@ -264,6 +267,22 @@ export function App() {
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
   }, []);
+
+  useEffect(() => {
+    document.body.classList.toggle('tathbit-focus-mode', focusMode);
+    return () => {
+      document.body.classList.remove('tathbit-focus-mode');
+    };
+  }, [focusMode]);
+
+  useEffect(() => {
+    if (!focusMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFocusMode(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [focusMode]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -1900,8 +1919,11 @@ export function App() {
         onUpdateSettings={updateSettings}
         onResetTypography={resetTypography}
         onOpenHelp={() => setHelpOpen(true)}
+        onOpenSettings={() => setBackupOpen(true)}
         onOpenPersonalSpace={() => setPersonalSpaceOpen(true)}
         onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+        focusMode={focusMode}
+        onToggleFocusMode={() => setFocusMode((v) => !v)}
         canUndo={undoStack.length > 0}
         canRedo={redoStack.length > 0}
         onUndo={() => void handleUndo()}
@@ -1944,6 +1966,7 @@ export function App() {
           onOpenRiwayatManager={() => setManagerOpen(true)}
           onOpenBackup={() => setBackupOpen(true)}
           onOpenHelp={() => setHelpOpen(true)}
+          onOpenSupport={() => setSupportModalOpen(true)}
           onOpenPersonalSpace={() => setPersonalSpaceOpen(true)}
           onOpenLegal={(tab) => setLegalTab(tab)}
           onChangeLanguage={(lang) => updateSettings({ language: lang })}
@@ -1952,6 +1975,15 @@ export function App() {
 
         {/* Primary Workspace Content */}
         <main className="app-main-content">
+          {/* Global Exit Focus Mode bar for views without a dedicated focus strip */}
+          {focusMode && activeView !== 'browse' && activeView !== 'notebook' && (
+            <div className="mushaf-focus-bar no-print">
+              <button type="button" className="mini-btn" onClick={() => setFocusMode(false)}>
+                <span>{t.mushaf.exitFocusBtn}</span>
+              </button>
+            </div>
+          )}
+
           {/* First-Run / Post-Reset Welcome Tour Banner */}
           {welcomeTourPromptOpen && !tourOpen && (
             <div className="welcome-tour-banner no-print" role="region">
@@ -2163,6 +2195,8 @@ export function App() {
               }
               paperModeOn={Boolean(settings.paperMode)}
               voiceRevealDebug={Boolean(settings.voiceRevealDebug)}
+              focusMode={focusMode}
+              onExitFocusMode={() => setFocusMode(false)}
               assignedByVerseKey={assignedByVerseKey}
               lang={settings.language}
               t={t}
@@ -2184,7 +2218,6 @@ export function App() {
                 setSelectedSubgroupFilter(sgId ?? 'ALL');
                 setActiveView('notebook');
               }}
-              onOpenSettings={() => setBackupOpen(true)}
               onSelectRiwaya={(id) => updateSettings({ activeRiwayaId: id })}
               onToggleMushafWordMark={handleToggleMushafWordMark}
               onToggleMushafVerseMark={handleToggleMushafVerseMark}
@@ -2214,6 +2247,8 @@ export function App() {
               activeVerseLookup={activeVerseLookup}
               riwayatList={riwayatList}
               preferredFilterUnits={settings.preferredFilterUnits}
+              focusMode={focusMode}
+              onExitFocusMode={() => setFocusMode(false)}
               lang={settings.language}
               t={t}
               onSelectCategory={setSelectedCategoryId}
@@ -2352,6 +2387,7 @@ export function App() {
           onSyncCloudNow={handleSyncCloudNow}
           onSignOutCloud={handleSignOutCloud}
           onDeleteCloudAccount={handleDeleteCloudAccount}
+          onOpenSupport={() => setSupportModalOpen(true)}
           onOpenLegal={(tab) => setLegalTab(tab)}
           onExportJson={handleExportBackup}
           onImportJson={handleImportBackup}
@@ -2419,6 +2455,15 @@ export function App() {
 
       {legalTab && (
         <LegalModal initialTab={legalTab} t={t} onClose={() => setLegalTab(null)} />
+      )}
+
+      {supportModalOpen && (
+        <SupportFeedbackModal
+          activeRiwayaId={settings.activeRiwayaId}
+          activeView={activeView}
+          t={t}
+          onClose={() => setSupportModalOpen(false)}
+        />
       )}
 
       {supportPromptOpen && (

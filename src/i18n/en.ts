@@ -789,7 +789,7 @@ export const en = {
     statusProcessing: 'Matching recitation…',
     settingsTitle: 'Voice Reveal (Speech Recognition)',
     settingsDesc:
-      'Used exclusively in Flow mode when Hifz is active (microphone button next to + Word / + Verse) to reveal hidden words automatically on the active page.',
+      'Used in Flow mode and in word-level Hafs Mushaf Page editions when Hifz is active (microphone button next to + Word / + Verse) to reveal hidden words automatically on the active page.',
     defaultBadge: 'Ready',
     engineOnlineTitle: 'Browser Speech Recognition (Web Speech API)',
     engineOnlineDesc:
@@ -804,14 +804,30 @@ export const en = {
     errorUnknown: 'Voice recognition stopped unexpectedly. Please try again.',
   },
   support: {
-    sidebarBtn: 'Support Tathbit',
-    settingsTitle: 'Support & Legal',
+    sidebarBtn: 'Support & Feedback',
+    settingsTitle: 'Support, Feedback & Legal',
     settingsDesc:
-      'Tathbit is 100% free and ad-free. If it benefits your Quran memorization, you can optionally support hosting costs via PayPal.',
+      'Tathbit is 100% free and ad-free. Report a bug, suggest an improvement, or view Imprint & Privacy.',
+    modalTitle: 'Support & Feedback',
+    modalSubtitle: 'Tathbit is 100% free and ad-free. Share feedback or report an issue anytime.',
+    supportCardTitle: 'Voluntary Project Support',
+    comingSoonBadge: 'Not available yet',
+    comingSoonBody:
+      'Voluntary financial support is not enabled yet. Tathbit remains completely free and ad-free — your dua and feedback already mean a lot!',
+    feedbackTitle: 'Report a Problem or Send Feedback',
+    feedbackDesc:
+      'Found a bug, a typo, or have an idea to make Tathbit simpler and better? Send a quick message directly to our project email.',
+    kindBug: 'Report Problem',
+    kindIdea: 'Suggestion / Idea',
+    kindGeneral: 'General Feedback',
+    messagePlaceholder: 'Describe the issue or your suggestion here...',
+    sendEmailBtn: 'Send via Email',
+    copyEmailBtn: 'Copy Email',
+    emailCopied: 'Email copied!',
     promptTitle: 'Benefiting from Tathbit?',
     promptBody:
-      'Tathbit is free, ad-free, and privacy-first. If it helps your daily Hifz, you can optionally support hosting & development via PayPal.',
-    paypalBtn: 'Support via PayPal',
+      'Tathbit is free, ad-free, and privacy-first.',
+    paypalBtn: 'Support Tathbit',
     laterBtn: 'Later',
     neverBtn: "Don't show again",
   },

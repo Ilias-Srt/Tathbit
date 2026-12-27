@@ -1,14 +1,11 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import {
-  BookOpen,
   Eye,
   EyeOff,
   FileImage,
-  Highlighter,
   Layers,
   Mic,
   MicOff,
-  SlidersHorizontal,
   Sparkles,
   Trash2,
   Upload,
@@ -42,6 +39,7 @@ export const MARKER_COLOR_SWATCHES: Array<{ id: MushafMarkerColor; hex: string }
 interface MushafToolbarProps {
   viewMode: Exclude<QuranViewMode, 'cards'>;
   toolMode: MushafToolMode;
+  optionsOpen: boolean;
   markerColor: MushafMarkerColor;
   markScope: 'word' | 'verse';
   hifzScope: 'word' | 'verse';
@@ -75,6 +73,7 @@ interface MushafToolbarProps {
 export function MushafToolbar({
   viewMode,
   toolMode,
+  optionsOpen,
   markerColor,
   markScope,
   hifzScope,
@@ -90,7 +89,6 @@ export function MushafToolbar({
   customImportStatus,
   lang,
   t,
-  onChangeToolMode,
   onChangeMarkerColor,
   onChangeMarkScope,
   onChangeHifzScope,
@@ -104,77 +102,15 @@ export function MushafToolbar({
   onImportCustomFiles,
   onClearCustomImages,
 }: MushafToolbarProps) {
-  const [optionsOpen, setOptionsOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const activeEditionObj = editions.find((e) => e.id === selectedEdition) ?? null;
 
+  if (!optionsOpen && toolMode === 'read') {
+    return null;
+  }
+
   return (
-    <div className="mushaf-toolbar-card no-print">
-      <div className="mushaf-toolbar-top">
-        {/* 3 Clean Tool Modes: Read | Mark | Hifz */}
-        <div className="mushaf-tool-modes" role="tablist" aria-label={t.mushaf.toolbarLabel}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={toolMode === 'read'}
-            className={`pill-btn ${toolMode === 'read' ? 'active' : ''}`}
-            onClick={() => onChangeToolMode('read')}
-          >
-            <BookOpen size={14} />
-            <span>{t.mushaf.toolRead}</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={toolMode === 'mark'}
-            className={`pill-btn ${toolMode === 'mark' ? 'active' : ''}`}
-            onClick={() => onChangeToolMode('mark')}
-          >
-            <Highlighter size={14} />
-            <span>{t.mushaf.toolMark}</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={toolMode === 'hifz'}
-            className={`pill-btn ${toolMode === 'hifz' ? 'active' : ''}`}
-            onClick={() => onChangeToolMode('hifz')}
-          >
-            <EyeOff size={14} />
-            <span>{t.mushaf.toolHifz}</span>
-          </button>
-        </div>
-
-        {/* Edition Selector (when multiple Mushaf editions exist) + Lean Options Drawer */}
-        <div className="mushaf-toolbar-right">
-          {viewMode === 'mushaf_page' && editions.length > 1 && (
-            <select
-              className="mushaf-edition-select compact-edition"
-              aria-label={t.mushaf.editionLabel}
-              value={selectedEdition ?? editions[0].id}
-              onChange={(e) => onChangeEdition(e.target.value as MushafPageEditionId)}
-            >
-              {editions.map((ed) => (
-                <option key={ed.id} value={ed.id}>
-                  {lang === 'ar' ? ed.labelAr : ed.labelEn}
-                </option>
-              ))}
-            </select>
-          )}
-
-          <button
-            type="button"
-            className={`mini-btn ${optionsOpen ? 'active' : ''}`}
-            onClick={() => setOptionsOpen((v) => !v)}
-          >
-            <SlidersHorizontal size={14} />
-            <span>{t.mushaf.optionsBtn}</span>
-          </button>
-        </div>
-      </div>
-
+    <div className="mushaf-toolbar-inline no-print">
       {/* Contextual Row ONLY in MARK Mode */}
       {toolMode === 'mark' && (
         <div className="mushaf-subbar">
@@ -280,9 +216,27 @@ export function MushafToolbar({
         </div>
       )}
 
-      {/* Lean Collapsible Options Drawer (Fonts & sizes live globally in the top Aa Display menu) */}
+      {/* Lean Collapsible Options Drawer (Edition, Tajweed, Continuous Scroll, Paper Mode, Custom Pack) */}
       {optionsOpen && (
         <div className="mushaf-options-drawer">
+          {viewMode === 'mushaf_page' && editions.length > 1 && (
+            <label className="mushaf-edition-drawer-row">
+              <span className="group-label">{t.mushaf.editionLabel}</span>
+              <select
+                className="mushaf-edition-select compact-edition"
+                aria-label={t.mushaf.editionLabel}
+                value={selectedEdition ?? editions[0].id}
+                onChange={(e) => onChangeEdition(e.target.value as MushafPageEditionId)}
+              >
+                {editions.map((ed) => (
+                  <option key={ed.id} value={ed.id}>
+                    {lang === 'ar' ? ed.labelAr : ed.labelEn}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
           <label className="toggle-chip">
             <input
               type="checkbox"

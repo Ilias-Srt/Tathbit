@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, BookOpen, Loader2, RefreshCw } from 'lucide-react';
 import type {
   Language,
@@ -31,6 +31,11 @@ import {
 } from './hifzState';
 import { getCustomMushafPageImage } from '../../storage/db';
 import { formatNumber, formatTemplate } from '../../i18n';
+import {
+  matchSpokenOnActivePage,
+  prepareTargetWord,
+  type PreparedTargetWord,
+} from '../../services/voiceReveal';
 
 const BISMILLAH_TEXT = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
 
@@ -79,6 +84,9 @@ interface MushafPageViewProps {
   onClearMarksForVerses: (verseKeys: string[]) => void;
   onSwitchToContinuous: () => void;
   onSwitchRiwaya: (riwayaId: string) => void;
+  onRegisterVoiceTranscriptHandler?: (handler: ((text: string) => void) | null) => void;
+  voiceRevealActive?: boolean;
+  voiceSessionSeq?: number;
 }
 
 interface SinglePageCardProps {
@@ -96,6 +104,8 @@ interface SinglePageCardProps {
   selectedVerseKey: string | null;
   assignedByVerseKey: Map<string, AssignedCategoryBadge[]>;
   highlightsByVerseKey: Map<string, MushafHighlightRecord>;
+  voiceRevealActive?: boolean;
+  voiceCursorKey?: string | null;
   lang: Language;
   t: TranslationDict;
   onReportQcfData?: (pageNum: number, data: QcfPageData) => void;
@@ -118,6 +128,8 @@ function SingleMushafPageCard({
   selectedVerseKey,
   assignedByVerseKey,
   highlightsByVerseKey,
+  voiceRevealActive = false,
+  voiceCursorKey = null,
   lang,
   t,
   onReportQcfData,
@@ -486,14 +498,15 @@ function SingleMushafPageCard({
                       data-surah={w.surah}
                       data-ayah={w.ayah}
                       data-word-idx={w.wordIndex}
+                      data-word-key={wk}
                       title={verseLookup.has(vk) ? `${w.surah}:${w.ayah}` : undefined}
                       className={`qcf-word ${w.isAyahEnd ? 'is-ayah-end' : ''} ${
                         isHidden ? 'is-hidden' : ''
-                      } ${isSelected ? 'is-selected' : ''} ${
-                        verseColor ? `hl-verse-${verseColor}` : ''
-                      } ${wordColor ? `hl-word-${wordColor}` : ''} ${
-                        nbColor ? 'has-notebook-indicator' : ''
-                      }`}
+                      } ${voiceRevealActive && voiceCursorKey === wk ? 'is-voice-cursor' : ''} ${
+                        isSelected ? 'is-selected' : ''
+                      } ${verseColor ? `hl-verse-${verseColor}` : ''} ${
+                        wordColor ? `hl-word-${wordColor}` : ''
+                      } ${nbColor ? 'has-notebook-indicator' : ''}`}
                       style={
                         nbColor
                           ? ({ '--nb-cat-color': nbColor } as React.CSSProperties)
@@ -555,16 +568,25 @@ export function MushafPageView({
   onClearMarksForVerses,
   onSwitchToContinuous,
   onSwitchRiwaya,
+  onRegisterVoiceTranscriptHandler,
+  voiceRevealActive = false,
+  voiceSessionSeq = 0,
 }: MushafPageViewProps) {
-  const [scrollStartPage, setScrollStartPage] = useState<number>(page);
-  const [scrollPagesEnd, setScrollPagesEnd] = useState<number>(() => Math.min(604, page + 2));
+  const [scrollStartPage, setScrollStartPage] = useState<number>(() => Math.max(1, page - 2));
+  const [scrollPagesEnd, setScrollPagesEnd] = useState<number>(() => Math.min(604, page + 3));
+  const [qcfDataVersion, setQcfDataVersion] = useState<number>(0);
+  const [voiceCursorKey, setVoiceCursorKey] = useState<string | null>(null);
 
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const qcfDataByPageRef = useRef<Map<number, QcfPageData>>(new Map());
   const lastCmdSeqRef = useRef<number>(0);
   const lastClearSeqRef = useRef<number>(clearMarksSeq);
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const topScrollSentinelRef = useRef<HTMLDivElement | null>(null);
   const scrollSentinelRef = useRef<HTMLDivElement | null>(null);
+  const prependHeightBeforeRef = useRef<number | null>(null);
+  const pendingJumpPageRef = useRef<number | null>(null);
+  const autoAdvanceLockUntilRef = useRef<number>(0);
 
   const surahMap = useMemo<Map<number, SurahMeta>>(
     () => new Map(activeDataset.surahs.map((s) => [s.number, s])),
@@ -575,13 +597,43 @@ export function MushafPageView({
     [activeDataset],
   );
 
-  // Only re-anchor continuous scroll window on explicit jumpToken, mode toggle, or edition change
-  // (NOT when scrolling updates `page` — prevents jumping back to page 1 when disabling continuous scroll!)
+  // Only re-anchor continuous scroll window on explicit jumpToken, mode toggle, or edition change.
+  // Always pre-load 2 pages BEFORE and 3 pages AFTER target page so scrolling UP works immediately!
   useEffect(() => {
-    setScrollStartPage(page);
-    setScrollPagesEnd(Math.min(604, page + 2));
+    prependHeightBeforeRef.current = null;
+    if (pageContinuousScroll) {
+      autoAdvanceLockUntilRef.current = Date.now() + 900;
+      pendingJumpPageRef.current = page > 1 ? page : null;
+      setScrollStartPage(Math.max(1, page - 2));
+      setScrollPagesEnd(Math.min(604, page + 3));
+    } else {
+      pendingJumpPageRef.current = null;
+      setScrollStartPage(page);
+      setScrollPagesEnd(Math.min(604, page + 2));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jumpToken, pageContinuousScroll, edition?.id]);
+
+  // Preserve scroll position smoothly when prepending earlier Mushaf pages or landing on a jump page
+  useLayoutEffect(() => {
+    if (!pageContinuousScroll) return;
+    if (pendingJumpPageRef.current !== null) {
+      const target = pendingJumpPageRef.current;
+      const el = workspaceRef.current?.querySelector<HTMLElement>(`[data-mushaf-page="${target}"]`);
+      if (el) {
+        pendingJumpPageRef.current = null;
+        el.scrollIntoView({ behavior: 'auto', block: 'start' });
+      }
+      return;
+    }
+    if (prependHeightBeforeRef.current !== null) {
+      const delta = document.documentElement.scrollHeight - prependHeightBeforeRef.current;
+      prependHeightBeforeRef.current = null;
+      if (delta > 0) {
+        window.scrollBy(0, delta);
+      }
+    }
+  }, [pageContinuousScroll, scrollStartPage, scrollPagesEnd]);
 
   // Track currently visible page during Continuous Page Scroll so turning it OFF keeps your exact page!
   useEffect(() => {
@@ -593,6 +645,7 @@ export function MushafPageView({
 
     const observer = new IntersectionObserver(
       (entries) => {
+        if (Date.now() < autoAdvanceLockUntilRef.current) return;
         let bestPage = -1;
         let bestRatio = 0;
         for (const en of entries) {
@@ -619,6 +672,27 @@ export function MushafPageView({
     for (const n of nodes) observer.observe(n);
     return () => observer.disconnect();
   }, [pageContinuousScroll, scrollStartPage, scrollPagesEnd, activeDataset, onVisiblePageChange]);
+
+  // Seamless upward infinite scroll for Continuous Mushaf Page mode (loads previous pages to Page 1)
+  useEffect(() => {
+    if (!pageContinuousScroll || scrollStartPage <= 1) return;
+    const el = topScrollSentinelRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting) return;
+        if (Date.now() < autoAdvanceLockUntilRef.current) return;
+        setScrollStartPage((prev) => {
+          if (prev <= 1) return prev;
+          prependHeightBeforeRef.current = document.documentElement.scrollHeight;
+          return Math.max(1, prev - 2);
+        });
+      },
+      { rootMargin: '500px 0px' },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [pageContinuousScroll, scrollStartPage]);
 
   useEffect(() => {
     if (!pageContinuousScroll) return;
@@ -662,7 +736,214 @@ export function MushafPageView({
 
   const handleReportQcfData = useCallback((pNum: number, data: QcfPageData) => {
     qcfDataByPageRef.current.set(pNum, data);
+    setQcfDataVersion((v) => v + 1);
   }, []);
+
+  // Build prepared word entries for Voice Reveal strictly on word-level Hafs Mushaf editions
+  const buildQcfVoiceEntries = useCallback(
+    (pNum: number): Array<{ word: OrderedHifzWord; prepared: PreparedTargetWord }> => {
+      const qcf = qcfDataByPageRef.current.get(pNum);
+      if (!qcf) return [];
+      const playable = qcf.allWords.filter((w) => !w.isAyahEnd);
+      const countByVerse = new Map<string, number>();
+      for (const w of playable) {
+        const vk = `${w.surah}:${w.ayah}`;
+        countByVerse.set(vk, (countByVerse.get(vk) ?? 0) + 1);
+      }
+      return playable.map((w) => {
+        const vk = `${w.surah}:${w.ayah}`;
+        const key = `${vk}:${w.wordIndex}`;
+        const hl = highlightsByVerseKey.get(vk);
+        return {
+          word: {
+            key,
+            verseKey: vk,
+            orderInVerse: w.wordIndex,
+            totalInVerse: countByVerse.get(vk) ?? 1,
+            isMarked: Boolean(hl?.wholeVerseColor || hl?.wordColors?.[w.wordIndex]),
+          },
+          prepared: prepareTargetWord({
+            key,
+            verseKey: vk,
+            rawText: w.textUthmani,
+          }),
+        };
+      });
+    },
+    [highlightsByVerseKey],
+  );
+
+  const activeQcfEntries = useMemo(
+    () => (edition?.supportsWordInteraction ? buildQcfVoiceEntries(page) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [edition?.supportsWordInteraction, page, buildQcfVoiceEntries, qcfDataVersion],
+  );
+
+  const hifzStateRef = useRef<PersistentHifzState>(hifzState);
+  hifzStateRef.current = hifzState;
+  const activeQcfEntriesRef = useRef(activeQcfEntries);
+  activeQcfEntriesRef.current = activeQcfEntries;
+  const voiceCursorKeyRef = useRef<string | null>(voiceCursorKey);
+  voiceCursorKeyRef.current = voiceCursorKey;
+  const hasLockedPositionRef = useRef<boolean>(false);
+  const pageRef = useRef<number>(page);
+  pageRef.current = page;
+
+  useEffect(() => {
+    if (!edition?.supportsWordInteraction || toolMode !== 'hifz') {
+      setVoiceCursorKey(null);
+      return;
+    }
+    const isAutoAdvancing = Date.now() < autoAdvanceLockUntilRef.current;
+    if (!isAutoAdvancing) {
+      hasLockedPositionRef.current = false;
+    }
+    const entries = activeQcfEntriesRef.current;
+    const firstHidden = entries.find((e) =>
+      computeWordHidden(
+        hifzStateRef.current,
+        e.word.key,
+        e.word.orderInVerse,
+        e.word.totalInVerse,
+        e.word.isMarked,
+      ),
+    );
+    const currentStillValid =
+      voiceCursorKeyRef.current &&
+      entries.some(
+        (e) =>
+          e.word.key === voiceCursorKeyRef.current &&
+          computeWordHidden(
+            hifzStateRef.current,
+            e.word.key,
+            e.word.orderInVerse,
+            e.word.totalInVerse,
+            e.word.isMarked,
+          ),
+      );
+    if (!currentStillValid) {
+      voiceCursorKeyRef.current = firstHidden ? firstHidden.word.key : null;
+      setVoiceCursorKey(firstHidden ? firstHidden.word.key : null);
+    }
+  }, [voiceSessionSeq, page, toolMode, edition?.supportsWordInteraction, qcfDataVersion]);
+
+  const advanceMushafVoiceToNextPage = useCallback(
+    (fromPage: number) => {
+      if (fromPage >= 604) return;
+      const nextPage = fromPage + 1;
+      autoAdvanceLockUntilRef.current = Date.now() + 1200;
+      hasLockedPositionRef.current = true;
+      if (pageContinuousScroll) {
+        setScrollPagesEnd((prev) => Math.max(prev, Math.min(604, nextPage + 2)));
+        const first = activeDataset.verses.find((v) => v.page === nextPage);
+        if (first && onVisiblePageChange) {
+          onVisiblePageChange({
+            page: nextPage,
+            surah: first.surah,
+            juz: first.juz,
+            hizb: first.hizb,
+            hizbQuarter: first.hizbQuarter,
+          });
+        }
+        window.requestAnimationFrame(() => {
+          const el = workspaceRef.current?.querySelector<HTMLElement>(
+            `[data-mushaf-page="${nextPage}"]`,
+          );
+          el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      } else {
+        onChangePage(nextPage);
+      }
+    },
+    [pageContinuousScroll, activeDataset.verses, onVisiblePageChange, onChangePage],
+  );
+
+  const handleMushafVoiceTranscript = useCallback(
+    (transcript: string) => {
+      if (!edition?.supportsWordInteraction) return;
+      const currentHifz = hifzStateRef.current;
+      const pageEntries = activeQcfEntriesRef.current;
+      if (pageEntries.length === 0) return;
+
+      const hiddenKeySet = new Set<string>();
+      for (const entry of pageEntries) {
+        if (
+          computeWordHidden(
+            currentHifz,
+            entry.word.key,
+            entry.word.orderInVerse,
+            entry.word.totalInVerse,
+            entry.word.isMarked,
+          )
+        ) {
+          hiddenKeySet.add(entry.word.key);
+        }
+      }
+
+      if (hiddenKeySet.size === 0) {
+        if (pageRef.current < 604) advanceMushafVoiceToNextPage(pageRef.current);
+        return;
+      }
+
+      const curKey = voiceCursorKeyRef.current;
+      const cursorIdx = curKey ? Math.max(0, pageEntries.findIndex((e) => e.word.key === curKey)) : 0;
+
+      const result = matchSpokenOnActivePage(
+        transcript,
+        pageEntries.map((e) => e.prepared),
+        hiddenKeySet,
+        {
+          cursorIndex: cursorIdx,
+          allowInitialAnchor: !hasLockedPositionRef.current,
+        },
+      );
+
+      if (result.revealedKeys.length === 0) return;
+
+      hasLockedPositionRef.current = true;
+      const nextRev = new Set(currentHifz.revealedOverrides);
+      const nextHid = new Set(currentHifz.hiddenOverrides);
+      for (const k of result.revealedKeys) {
+        nextRev.add(k);
+        nextHid.delete(k);
+        hiddenKeySet.delete(k);
+      }
+      hifzStateRef.current = {
+        ...currentHifz,
+        revealedOverrides: nextRev,
+        hiddenOverrides: nextHid,
+      };
+      voiceCursorKeyRef.current = result.nextCursorKey;
+      setVoiceCursorKey(result.nextCursorKey);
+
+      onUpdateHifzState((prev) => {
+        const mergedRev = new Set(prev.revealedOverrides);
+        const mergedHid = new Set(prev.hiddenOverrides);
+        for (const k of result.revealedKeys) {
+          mergedRev.add(k);
+          mergedHid.delete(k);
+        }
+        return { ...prev, revealedOverrides: mergedRev, hiddenOverrides: mergedHid };
+      });
+
+      if (result.nextCursorKey === null && hiddenKeySet.size === 0 && pageRef.current < 604) {
+        advanceMushafVoiceToNextPage(pageRef.current);
+      }
+    },
+    [edition?.supportsWordInteraction, onUpdateHifzState, advanceMushafVoiceToNextPage],
+  );
+
+  useEffect(() => {
+    if (!onRegisterVoiceTranscriptHandler) return;
+    if (toolMode === 'hifz' && edition?.supportsWordInteraction) {
+      onRegisterVoiceTranscriptHandler(handleMushafVoiceTranscript);
+    } else {
+      onRegisterVoiceTranscriptHandler(null);
+    }
+    return () => {
+      onRegisterVoiceTranscriptHandler(null);
+    };
+  }, [toolMode, edition?.supportsWordInteraction, handleMushafVoiceTranscript, onRegisterVoiceTranscriptHandler]);
 
   const currentPageDatasetVerses = useMemo(
     () => activeDataset.verses.filter((v) => v.page === page),
@@ -753,6 +1034,31 @@ export function MushafPageView({
       else onToggleWordMark(verse, word.wordIndex, markerColor);
       return;
     }
+    // Hifz mode: if Voice Reveal is actively listening and user taps a DIFFERENT word on the active page,
+    // move the Voice Start Cursor cleanly there (revealing earlier words on the same page!)
+    const tappedKey = `${vk}:${word.wordIndex}`;
+    if (voiceRevealActive && edition?.supportsWordInteraction) {
+      const clickedIdx = activeQcfEntriesRef.current.findIndex((e) => e.word.key === tappedKey);
+      if (clickedIdx !== -1 && tappedKey !== voiceCursorKeyRef.current) {
+        hasLockedPositionRef.current = true;
+        voiceCursorKeyRef.current = tappedKey;
+        setVoiceCursorKey(tappedKey);
+        onUpdateHifzState((prev) => {
+          const nextRev = new Set(prev.revealedOverrides);
+          const nextHid = new Set(prev.hiddenOverrides);
+          for (let i = 0; i < clickedIdx; i++) {
+            const priorKey = activeQcfEntriesRef.current[i].word.key;
+            nextRev.add(priorKey);
+            nextHid.delete(priorKey);
+          }
+          nextRev.delete(tappedKey);
+          nextHid.add(tappedKey);
+          return { ...prev, revealedOverrides: nextRev, hiddenOverrides: nextHid };
+        });
+        return;
+      }
+    }
+
     // Hifz tap toggle
     const hl = highlightsByVerseKey.get(vk);
     onUpdateHifzState((prev) => {
@@ -886,6 +1192,10 @@ export function MushafPageView({
         </div>
       )}
 
+      {pageContinuousScroll && scrollStartPage > 1 && (
+        <div ref={topScrollSentinelRef} className="mushaf-scroll-sentinel" />
+      )}
+
       {pagesToRender.map((pNum) => (
         <SingleMushafPageCard
           key={`${edition.id}-${pNum}`}
@@ -903,6 +1213,8 @@ export function MushafPageView({
           selectedVerseKey={selectedVerseKey}
           assignedByVerseKey={assignedByVerseKey}
           highlightsByVerseKey={highlightsByVerseKey}
+          voiceRevealActive={voiceRevealActive && pNum === page}
+          voiceCursorKey={pNum === page ? voiceCursorKey : null}
           lang={lang}
           t={t}
           onReportQcfData={handleReportQcfData}
