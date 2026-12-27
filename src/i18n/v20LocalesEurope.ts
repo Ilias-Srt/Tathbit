@@ -84,7 +84,7 @@ export const v20LocalesEurope: Partial<Record<Language, V20Patch>> = {
         'Si vous vous connectez volontairement avec Google, vos informations de connexion (nom, e-mail, avatar) et votre carnet synchronisé sont stockés dans Supabase avec sécurité stricte (Row Level Security). Aucun accès à Google Drive n’est demandé. Vous pouvez vous déconnecter ou supprimer vos données cloud et votre compte à tout moment dans l’application.',
       privacyVoiceTitle: '5. Reconnaissance vocale optionnelle (Voice Reveal)',
       privacyVoiceBody:
-        'Uniquement active lorsque vous démarrez le micro en mode Flux + Hifz. Le mode « Rapide en ligne » utilise la Web Speech API du navigateur (Internet requis). Le mode « IA Coran hors ligne » exécute Whisper 100 % localement dans votre navigateur après un téléchargement unique — aucun audio ne quitte votre appareil.',
+        'Uniquement active lorsque vous démarrez le micro en mode Flux + Hifz. Utilise la Web Speech API intégrée de votre navigateur (audio traité par le fournisseur du navigateur/système, jamais stocké par Tathbit).',
       privacyPaypalTitle: '6. Lien de soutien volontaire (PayPal)',
       privacyPaypalBody:
         'Le bouton PayPal est un simple lien externe. Aucune donnée n’est transmise à PayPal tant que vous ne cliquez pas activement dessus.',
@@ -165,7 +165,7 @@ export const v20LocalesEurope: Partial<Record<Language, V20Patch>> = {
         'Si decides iniciar sesión con Google, tus datos de acceso (nombre, correo, avatar) y tu cuaderno sincronizado se almacenan en Supabase protegidos con Row Level Security. No se solicita acceso a Google Drive. Puedes cerrar sesión o eliminar cuenta y datos en la nube desde la app.',
       privacyVoiceTitle: '5. Reconocimiento de voz opcional (Voice Reveal)',
       privacyVoiceBody:
-        'Solo se activa al pulsar el micrófono en Flujo + Hifz. «Rápido en línea» usa Web Speech API del navegador (requiere Internet). «IA del Corán sin conexión» ejecuta Whisper 100 % localmente en tu navegador tras una descarga única.',
+        'Solo se activa al pulsar el micrófono en Flujo + Hifz. Usa la Web Speech API integrada del navegador (el audio lo procesa el proveedor del navegador/sistema y Tathbit nunca lo almacena).',
       privacyPaypalTitle: '6. Enlace voluntario de apoyo (PayPal)',
       privacyPaypalBody:
         'El botón de PayPal es un enlace externo simple. Solo se envían datos a PayPal si haces clic activamente en él.',
@@ -246,7 +246,7 @@ export const v20LocalesEurope: Partial<Record<Language, V20Patch>> = {
         'Se accedi volontariamente con Google, profilo di accesso (nome, e-mail, avatar) e taccuino sincronizzato vengono salvati su Supabase con rigorosa Row Level Security. Nessun accesso a Google Drive. Puoi uscire o eliminare account e dati cloud dall’app in ogni momento.',
       privacyVoiceTitle: '5. Riconoscimento vocale opzionale (Voice Reveal)',
       privacyVoiceBody:
-        'Attivo solo premendo il microfono in Flusso + Hifz. «Veloce online» usa la Web Speech API del browser (serve Internet). «IA Corano offline» esegue Whisper al 100% in locale nel browser dopo un download unico.',
+        'Attivo solo premendo il microfono in Flusso + Hifz. Usa la Web Speech API integrata del browser (l’audio viene elaborato dal fornitore del browser/sistema e mai archiviato da Tathbit).',
       privacyPaypalTitle: '6. Link di supporto volontario (PayPal)',
       privacyPaypalBody:
         'Il pulsante PayPal è un semplice link esterno; i dati vengono trasmessi a PayPal solo se fai clic attivamente.',
@@ -327,7 +327,7 @@ export const v20LocalesEurope: Partial<Record<Language, V20Patch>> = {
         'Als je vrijwillig met Google inlogt, worden profielgegevens (naam, e-mail, avatar) en je gesynchroniseerde notitieboek opgeslagen bij Supabase met strikte Row Level Security. Geen Google Drive-toegang. Je kunt altijd uitloggen of cloudgegevens en account in de app verwijderen.',
       privacyVoiceTitle: '5. Optionele spraakherkenning (Voice Reveal)',
       privacyVoiceBody:
-        'Alleen actief als je op de microfoon drukt in Doorlopend + Hifz. "Snel online" gebruikt de browser Web Speech API (internet nodig). "Offline Koran-AI" draait Whisper 100% lokaal in je browser na een eenmalige download.',
+        'Alleen actief als je op de microfoon drukt in Doorlopend + Hifz. Gebruikt de ingebouwde Web Speech API van je browser (audio wordt verwerkt door de browser-/systeemaanbieder en nooit door Tathbit opgeslagen).',
       privacyPaypalTitle: '6. Vrijwillige steunlink (PayPal)',
       privacyPaypalBody:
         'De PayPal-knop is een gewone externe link. Er worden pas gegevens naar PayPal verzonden wanneer je actief klikt.',
@@ -408,7 +408,7 @@ export const v20LocalesEurope: Partial<Record<Language, V20Patch>> = {
         'Gönüllü olarak Google ile giriş yaparsanız kimlik bilgileriniz (ad, e-posta, profil resmi) ve defteriniz Supabase’te sıkı Row Level Security ile korunur. Google Drive izni istenmez. Uygulamadan istediğiniz zaman çıkış yapabilir veya hesabınızı ve bulut verilerinizi silebilirsiniz.',
       privacyVoiceTitle: '5. İsteğe Bağlı Sesli Açma (Voice Reveal)',
       privacyVoiceBody:
-        'Yalnızca Akış + Hifz modunda mikrofona bastığınızda çalışır. «Hızlı Çevrimiçi» tarayıcının Web Speech API’sini kullanır (internet gerekir). «Çevrimdışı Kur’an YZ» tek indirmeden sonra %100 cihazınızda yerel çalışır.',
+        'Yalnızca Akış + Hifz modunda mikrofona bastığınızda çalışır. Tarayıcının yerleşik Web Speech API’sini kullanır (ses tarayıcı/sistem sağlayıcısı tarafından işlenir, Tathbit tarafından asla saklanmaz).',
       privacyPaypalTitle: '6. Gönüllü Destek Bağlantısı (PayPal)',
       privacyPaypalBody:
         'PayPal düğmesi yalnızca harici bir bağlantıdır; aktif olarak tıklamadığınız sürece PayPal’a veri aktarılmaz.',
@@ -489,7 +489,7 @@ export const v20LocalesEurope: Partial<Record<Language, V20Patch>> = {
         'При добровольном входе через Google профиль (имя, e-mail, аватар) и ваша тетрадь хранятся в Supabase со строгой политикой Row Level Security. Доступ к Google Drive не запрашивается. Вы можете выйти или удалить облачные данные и аккаунт прямо в приложении.',
       privacyVoiceTitle: '5. Распознавание речи (Voice Reveal)',
       privacyVoiceBody:
-        'Работает только по нажатию микрофона в Потоке + Хифз. «Быстрый онлайн» использует Web Speech API браузера (нужен интернет). «Офлайн ИИ Корана» запускает Whisper на 100% локально в браузере после разовой загрузки.',
+        'Работает только по нажатию микрофона в Потоке + Хифз. Использует встроенный Web Speech API браузера (аудио обрабатывается службой браузера/системы и никогда не сохраняется Tathbit).',
       privacyPaypalTitle: '6. Внешняя ссылка поддержки (PayPal)',
       privacyPaypalBody:
         'Кнопка PayPal — обычная внешняя ссылка; данные передаются PayPal только при вашем активном нажатии.',
@@ -570,7 +570,7 @@ export const v20LocalesEurope: Partial<Record<Language, V20Patch>> = {
         'За добровільного входу через Google профіль (ім’я, e-mail, аватар) та ваш зошит зберігаються в Supabase із суворою Row Level Security. Доступ до Google Drive не запитується. Ви можете вийти або видалити хмарні дані й акаунт у додатку.',
       privacyVoiceTitle: '5. Розпізнавання голосу (Voice Reveal)',
       privacyVoiceBody:
-        'Працює лише після натискання мікрофона в Потоці + Хіфз. «Швидкий онлайн» використовує Web Speech API браузера (потрібен інтернет). «Офлайн ШІ Корану» працює на 100% локально після разового завантаження.',
+        'Працює лише після натискання мікрофона в Потоці + Хіфз. Використовує вбудований Web Speech API браузера (аудіо обробляється службою браузера/системи й ніколи не зберігається Tathbit).',
       privacyPaypalTitle: '6. Зовнішнє посилання підтримки (PayPal)',
       privacyPaypalBody:
         'Кнопка PayPal — це звичайне зовнішнє посилання; дані передаються PayPal лише після вашого активного натискання.',
@@ -651,7 +651,7 @@ export const v20LocalesEurope: Partial<Record<Language, V20Patch>> = {
         'Ako se dobrovoljno prijaviš Googleom, podaci prijave (ime, e-mail, slika) i bilježnica čuvaju se u Supabaseu uz strogi Row Level Security. Google Drive pristup se ne traži. Podatke u oblaku i nalog možeš obrisati u aplikaciji u svakom trenutku.',
       privacyVoiceTitle: '5. Opcionalno prepoznavanje govora (Voice Reveal)',
       privacyVoiceBody:
-        'Aktivno samo kad pokreneš mikrofon u Flow + Hifz režimu. „Brzi Online“ koristi Web Speech API preglednika (treba internet). „Offline Kur’an AI“ pokreće Whisper 100% lokalno nakon jednokratnog preuzimanja.',
+        'Aktivno samo kad pokreneš mikrofon u Flow + Hifz režimu. Koristi ugrađeni Web Speech API preglednika (zvuk obrađuje preglednik/sistem, Tathbit nikada ne pohranjuje snimke).',
       privacyPaypalTitle: '6. Dobrovoljni link podrške (PayPal)',
       privacyPaypalBody:
         'Dugme za PayPal je običan eksterni link; podaci se šalju PayPalu tek kada aktivno klikneš na njega.',

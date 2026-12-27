@@ -16,7 +16,7 @@
 - **17 idiomas de interfaz:** con soporte completo LTR y RTL.
 - **Búsqueda fiable (con y sin Tashkeel):** escribe en árabe sin vocales o en letras latinas/magrebíes (`ghafur`, `3alim`, `5alid`).
 - **Mushaf 15 líneas, Flujo continuo y Modo Enfoque:** páginas exactas de 604 páginas o Flujo continuo con ocultación Hifz palabra por palabra y Modo Papel global.
-- **Revelación por voz opcional (Voice Reveal):** solo en **Flujo continuo** con **Hifz** activo (micrófono junto a `+ Palabra` / `+ Aleya`), limitada estrictamente a la **página activa** con **cursor de inicio** y **bloqueo en la misma aleya**. Elige en Ajustes entre **Rápido en línea** (Web Speech API) e **IA del Corán sin conexión** (Whisper local ~85 MB).
+- **Revelación por voz opcional (Voice Reveal):** solo en **Flujo continuo** con **Hifz** activo (micrófono junto a `+ Palabra` / `+ Aleya`), en tiempo real con **Web Speech API** del navegador (sin descargas), limitada a la **página activa** con **cursor de inicio**, **bloqueo en la misma aleya**, reconocimiento de **Muqatta'at** y paso automático de página.
 - **Planificador Corán/Hifz, Cuaderno en orden coránico, Comparación y Quiz.**
 - **100 % privado, gratuito y offline:** sin anuncios, sin cookies de rastreo y sin necesidad de cuenta.
 

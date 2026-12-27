@@ -16,7 +16,7 @@
 - **17 Bahasa Antaramuka** dengan sokongan RTL penuh.
 - **Carian Tepat (Tanpa & Dengan Baris):** taip Arab tanpa baris atau huruf Rumi (`ghafur`, `3alim`, `5alid`).
 - **Mushaf 15 Baris, Aliran (Flow) & Mod Fokus:** sembunyian Hifz perkataan demi perkataan dan Mod Kertas.
-- **Buka dengan Suara Pilihan (Voice Reveal):** hanya dalam mod **Aliran (Flow)** apabila **Hifz** aktif (mikrofon bersebelahan `+ Perkataan` / `+ Ayat`), dihadkan kepada **halaman aktif** dengan **kursor mula** dan **kunci ayat semasa**. Pilih **Pantas Dalam Talian** (Web Speech API) atau **AI Al-Quran Luar Talian** (Whisper tempatan ~85 MB) dalam Tetapan.
+- **Buka dengan Suara Pilihan (Voice Reveal):** hanya dalam mod **Aliran (Flow)** apabila **Hifz** aktif (mikrofon bersebelahan `+ Perkataan` / `+ Ayat`), berjalan masa nyata melalui **Web Speech API** pelayar (tanpa muat turun), dihadkan kepada **halaman aktif** dengan **kursor mula**, **kunci ayat semasa**, pengecaman **Muqatta'at**, dan tukar halaman automatik.
 - **Perancang Khatam/Hifz, Buku Nota Susunan Al-Quran, Perbandingan & Kuiz.**
 - **100% Peribadi, Percuma & Luar Talian:** tiada iklan, tiada kuki penjejak dan tiada log masuk wajib.
 

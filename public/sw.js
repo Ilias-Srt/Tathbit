@@ -1,5 +1,6 @@
-const CACHE_NAME = 'tathbit-v15';
-const PRESERVED_CACHES = new Set([CACHE_NAME, 'tathbit-mushaf-assets-v1', 'transformers-cache']);
+const CACHE_NAME = 'tathbit-v16';
+// Removing legacy 'transformers-cache' automatically reclaims any previously cached ~85 MB Whisper files on update
+const PRESERVED_CACHES = new Set([CACHE_NAME, 'tathbit-mushaf-assets-v1']);
 
 function scopeUrl(rel) {
   return new URL(rel, self.registration.scope).href;

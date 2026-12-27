@@ -358,7 +358,7 @@ export const de: TranslationDict = mergeDict(en, {
       {
         target: 'sidebar-nav',
         title: 'Voice Reveal (Lautes Aufsagen)',
-        body: 'Im Fließtext-Modus (Flow) mit aktivem Hifz erscheint das Mikrofon direkt neben + Wort / + Vers: Sage laut auf und verdeckte Wörter decken sich automatisch auf. In den Einstellungen kannst du zwischen Schnell Online (braucht Internet, sehr schnell) und Offline Koran-KI (100 % lokal & offline nach einmaligem Download) wechseln.',
+        body: 'Im Fließtext-Modus (Flow) mit aktivem Hifz erscheint das Mikrofon direkt neben + Wort / + Vers: Sage laut auf und verdeckte Wörter decken sich in Echtzeit über die Browser-Spracherkennung (Web Speech API) automatisch auf.',
       },
       {
         target: 'sidebar-categories',
@@ -398,7 +398,7 @@ export const de: TranslationDict = mergeDict(en, {
       },
       {
         title: '6. Voice Reveal (Lautes Auswendigsagen im Flow-Modus)',
-        body: 'Exklusiv im Fließtext-Modus (Flow) bei aktivem Hifz verfügbar: Tippe auf das Mikrofon-Symbol direkt neben „+ Wort“ und „+ Vers“, rezitiere laut und sieh zu, wie sich die verdeckten Wörter automatisch aufdecken. In Backup & Einstellungen wechselst du jederzeit zwischen „Schnell Online“ (Echtzeit über Browser-Spracherkennung, benötigt Internet) und „Offline Koran-KI“ (100 % lokal & offline nach einmaligem ~85-MB-Download).',
+        body: 'Exklusiv im Fließtext-Modus (Flow) bei aktivem Hifz verfügbar: Tippe auf das Mikrofon-Symbol direkt neben „+ Wort“ und „+ Vers“, rezitiere laut und sieh zu, wie sich die verdeckten Wörter in Echtzeit über die Browser-Spracherkennung (Web Speech API) aufdecken. Am PC ist dafür Internet nötig; auf Android/iOS klappt es oft auch offline, wenn das arabische Offline-Sprachpaket am Gerät installiert ist.',
       },
     ],
   },
@@ -760,35 +760,20 @@ export const de: TranslationDict = mergeDict(en, {
     stopBtn: 'Stopp',
     statusListening: 'Hört zu… laut rezitieren',
     statusProcessing: 'Gleiche Rezitation ab…',
-    engineOnlineShort: 'Online',
-    engineOfflineShort: 'Offline-KI',
     settingsTitle: 'Voice Reveal (Spracherkennung)',
     settingsDesc:
       'Erscheint ausschließlich im Fließtext-Modus (Flow) bei aktivem Hifz neben „+ Wort“ / „+ Vers“ und deckt verdeckte Wörter auf der aktuellen Seite beim lauten Aufsagen automatisch auf.',
-    defaultBadge: 'Standard',
-    offlineBadge: '100 % Offline',
-    engineOnlineTitle: 'Schnell Online (Web Speech API)',
+    defaultBadge: 'Bereit',
+    engineOnlineTitle: 'Browser-Spracherkennung (Web Speech API)',
     engineOnlineDesc:
-      'Sehr geringe Verzögerung (Echtzeit) ohne Download. Benötigt jedoch eine aktive Internetverbindung (Audio wird vom Browser-Anbieter verarbeitet).',
-    engineOfflineTitle: 'Offline Koran-KI (Lokales Whisper-Modell)',
-    engineOfflineDesc:
-      'Läuft 100 % lokal und offline auf deinem Gerät (maximale Privatsphäre, besser bei Koran & Tajweed). Erfordert einen einmaligen Download (~85 MB) und hat ca. 1,5–3 Sek. Verzögerung.',
+      'Echtzeit-Erkennung ohne Download. Nutzt die eingebaute Spracherkennung deines Browsers (am PC mit Internet; auf Android/iOS oft auch offline, wenn das arabische Offline-Sprachpaket installiert ist).',
     browserUnsupportedHint:
-      'Dein aktueller Browser unterstützt die Web Speech API nicht. Wechsle auf Offline Koran-KI, um Voice Reveal lokal zu nutzen.',
-    switchToOfflineBtn: 'Zu Offline Koran-KI wechseln',
-    modelCachedBadge: 'Offline-Modell auf diesem Gerät bereit',
-    modelNotDownloadedBadge: 'Modell noch nicht heruntergeladen (~85 MB)',
-    downloadModelBtn: 'Modell herunterladen (~85 MB)',
-    removeModelBtn: 'Modell aus Cache entfernen',
-    downloadingProgress: 'Lädt {pct} %',
-    downloadingHint: 'Offline-Koran-KI-Modell wird geladen ({pct} %) — danach dauerhaft offline nutzbar…',
+      'Dein aktueller Browser unterstützt die Web Speech API nicht. Nutze Chrome, Edge oder Safari für Voice Reveal.',
     debugToggleLabel: 'Rohen Spracherkennungs-Output (Debug) in der Statusleiste anzeigen',
-    errorNotSupported: 'Die Web Speech API wird von diesem Browser nicht unterstützt.',
+    errorNotSupported: 'Die Web Speech API wird von diesem Browser nicht unterstützt (nutze Chrome, Edge oder Safari).',
     errorPermissionDenied: 'Mikrofon-Berechtigung verweigert. Bitte erlaube den Mikrofonzugriff in den Browser-Einstellungen.',
     errorNoMic: 'Auf diesem Gerät wurde kein Mikrofon gefunden.',
-    errorNetwork: 'Für die Online-Spracherkennung wird eine aktive Internetverbindung benötigt. In den Einstellungen kannst du auf Offline Koran-KI wechseln.',
-    errorModelLoad: 'Das Offline-Koran-KI-Modell konnte nicht geladen werden. Für den ersten Download wird Internet benötigt.',
-    errorModelDownload: 'Modell-Download fehlgeschlagen: {detail}',
+    errorNetwork: 'Für die Spracherkennung wird eine aktive Internetverbindung benötigt (oder ein installiertes arabisches Offline-Sprachpaket am Handy).',
     errorUnknown: 'Spracherkennung wurde unerwartet beendet. Bitte erneut versuchen.',
   },
   support: {
@@ -828,7 +813,7 @@ export const de: TranslationDict = mergeDict(en, {
       'Wenn du dich freiwillig mit Google anmeldest, um dein Notizbuch zwischen Geräten zu synchronisieren, werden Authentifizierungsdaten (Name, E-Mail-Adresse, Profilbild) sowie dein synchronisiertes Notizbuch geschützt bei Supabase gespeichert (strikte Row Level Security — nur für dein eigenes Konto zugänglich). Es wird kein Google-Drive-Zugriff angefordert. Du kannst dich jederzeit abmelden oder deine Cloud-Daten samt Konto direkt in der App dauerhaft löschen.',
     privacyVoiceTitle: '5. Optionale Spracherkennung (Voice Reveal)',
     privacyVoiceBody:
-      'Voice Reveal ist vollständig optional und nur aktiv, wenn du im Flow-Hifz-Modus das Mikrofon startest. Im Modus „Schnell Online“ nutzt der Browser seine eingebaute Web Speech API (Audio wird vom jeweiligen Browser-Anbieter verarbeitet, Internet erforderlich). Im Modus „Offline Koran-KI“ läuft das Whisper-Modell nach einem einmaligen Download zu 100 % lokal in deinem Browser — kein Audio verlässt dein Gerät.',
+      'Voice Reveal ist vollständig optional und nur aktiv, wenn du im Flow-Hifz-Modus das Mikrofon startest. Es nutzt die eingebaute Web Speech API deines Browsers (Audio wird vom jeweiligen Browser-/System-Anbieter verarbeitet und niemals von Tathbit gespeichert).',
     privacyPaypalTitle: '6. Freiwillige Unterstützung über PayPal',
     privacyPaypalBody:
       'Der Button „Über PayPal unterstützen“ ist ein einfacher externer Link. Erst wenn du diesen Link aktiv anklickst, werden Daten an PayPal übertragen.',

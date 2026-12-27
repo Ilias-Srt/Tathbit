@@ -32,7 +32,6 @@ import type {
   RiwayaDataset,
   RiwayaMeta,
   SavedVerseEntry,
-  VoiceRevealEngineId,
 } from '../types/quran';
 import type { TranslationDict } from '../i18n/en';
 import { formatNumber, formatTemplate, toArabicDigits } from '../i18n';
@@ -76,13 +75,11 @@ interface QuranBrowserViewProps {
   plannerTracks: PlannerTrack[];
   isDarkTheme: boolean;
   paperModeOn: boolean;
-  voiceRevealEngine: VoiceRevealEngineId;
   voiceRevealDebug: boolean;
   assignedByVerseKey: Map<string, AssignedCategoryBadge[]>;
   lang: Language;
   t: TranslationDict;
   onTogglePaperMode: (v: boolean) => void;
-  onChangeVoiceRevealEngine: (engine: VoiceRevealEngineId) => void;
   onVoiceActiveChange?: (active: boolean) => void;
   onMarkPlanReached: (trackId: string, page: number) => void;
   onAssignSingleVerse: (verse: QuranVerse, highlightedWordIndices: number[]) => void;
@@ -113,13 +110,11 @@ export function QuranBrowserView({
   plannerTracks,
   isDarkTheme,
   paperModeOn,
-  voiceRevealEngine,
   voiceRevealDebug,
   assignedByVerseKey,
   lang,
   t,
   onTogglePaperMode,
-  onChangeVoiceRevealEngine,
   onVoiceActiveChange,
   onMarkPlanReached,
   onAssignSingleVerse,
@@ -174,7 +169,6 @@ export function QuranBrowserView({
   const voiceRevealEnabled = viewMode === 'continuous' && toolMode === 'hifz';
   const voiceReveal = useVoiceReveal({
     enabled: voiceRevealEnabled,
-    engineId: voiceRevealEngine,
     onSessionStart: () => setVoiceSessionSeq((s) => s + 1),
     onTranscript: (text) => {
       voiceTranscriptHandlerRef.current?.(text);
@@ -1587,20 +1581,13 @@ export function QuranBrowserView({
           voiceReveal={
             viewMode === 'continuous'
               ? {
-                  engineId: voiceRevealEngine,
                   status: voiceReveal.status,
                   isActive: voiceReveal.isActive,
                   audioLevel: voiceReveal.audioLevel,
-                  downloadProgress: voiceReveal.downloadProgress,
                   lastDebug: voiceReveal.lastDebug,
                   debugEnabled: voiceRevealDebug,
                   errorCode: voiceReveal.errorCode,
-                  lang,
                   onToggle: voiceReveal.toggle,
-                  onSwitchToOffline: () => {
-                    voiceReveal.clearError();
-                    onChangeVoiceRevealEngine('offline-whisper');
-                  },
                   onDismissError: voiceReveal.clearError,
                 }
               : null

@@ -2,7 +2,6 @@ export type {
   VoiceRevealEngineId,
   VoiceRevealStatus,
   VoiceRevealErrorCode,
-  VoiceRevealModelProgress,
   VoiceRevealWordItem,
   VoiceRevealTranscriptChunk,
   VoiceRevealDebugInfo,
@@ -21,13 +20,6 @@ export {
   type PageGuidedMatchResult,
 } from './guidedMatcher';
 export { isWebSpeechSupported, WebSpeechEngine } from './webSpeechEngine';
-export {
-  OfflineWhisperEngine,
-  downsampleTo16kAntiAliased,
-  isOfflineModelCached,
-  preloadOfflineModel,
-  clearOfflineModelCache,
-} from './offlineWhisperEngine';
 export {
   useVoiceReveal,
   type UseVoiceRevealOptions,

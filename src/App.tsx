@@ -2162,15 +2162,11 @@ export function App() {
                 settings.theme === 'midnight-slate' || settings.theme === 'deep-emerald-night'
               }
               paperModeOn={Boolean(settings.paperMode)}
-              voiceRevealEngine={settings.voiceRevealEngine ?? 'web-speech'}
               voiceRevealDebug={Boolean(settings.voiceRevealDebug)}
               assignedByVerseKey={assignedByVerseKey}
               lang={settings.language}
               t={t}
               onTogglePaperMode={(v) => updateSettings({ paperMode: v })}
-              onChangeVoiceRevealEngine={(voiceRevealEngine) =>
-                updateSettings({ voiceRevealEngine })
-              }
               onVoiceActiveChange={setVoiceActive}
               onMarkPlanReached={(trackId, page) => void handleMarkPlanReachedFromBrowse(trackId, page)}
               onAssignSingleVerse={(v, marks) => {
@@ -2337,7 +2333,6 @@ export function App() {
             entries: savedEntries.length,
           }}
           preferredFilterUnits={settings.preferredFilterUnits}
-          voiceRevealEngine={settings.voiceRevealEngine ?? 'web-speech'}
           voiceRevealDebug={Boolean(settings.voiceRevealDebug)}
           cloudUser={cloudUser}
           lastSyncedAt={syncMeta.lastSyncedAt}
@@ -2349,9 +2344,6 @@ export function App() {
           t={t}
           onChangePreferredFilterUnits={(units) =>
             updateSettings({ preferredFilterUnits: units })
-          }
-          onChangeVoiceRevealEngine={(voiceRevealEngine) =>
-            updateSettings({ voiceRevealEngine })
           }
           onToggleVoiceRevealDebug={(voiceRevealDebug) =>
             updateSettings({ voiceRevealDebug })

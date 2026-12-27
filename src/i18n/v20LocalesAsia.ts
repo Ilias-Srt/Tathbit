@@ -84,7 +84,7 @@ export const v20LocalesAsia: Partial<Record<Language, V20Patch>> = {
         'Jika Anda masuk sukarela dengan Google, info profil (nama, email, avatar) dan catatan tersinkronisasi disimpan di Supabase dengan Row Level Security ketat. Tidak meminta akses Google Drive. Anda dapat keluar atau menghapus akun & data cloud kapan saja di aplikasi.',
       privacyVoiceTitle: '5. Pengenalan Suara Opsional (Voice Reveal)',
       privacyVoiceBody:
-        'Hanya aktif saat menekan mikrofon di mode Flow + Hifz. "Cepat Online" menggunakan Web Speech API browser (perlu internet). "AI Al-Qur’an Offline" menjalankan Whisper 100% lokal di perangkat setelah sekali unduh.',
+        'Hanya aktif saat menekan mikrofon di mode Flow + Hifz. Menggunakan Web Speech API bawaan browser (audio diproses oleh penyedia browser/perangkat dan tidak pernah disimpan oleh Tathbit).',
       privacyPaypalTitle: '6. Tautan Dukungan Sukarela (PayPal)',
       privacyPaypalBody:
         'Tombol PayPal adalah tautan eksternal biasa; data hanya dikirim ke PayPal jika Anda mengkliknya secara aktif.',
@@ -165,7 +165,7 @@ export const v20LocalesAsia: Partial<Record<Language, V20Patch>> = {
         'Jika anda log masuk secara sukarela dengan Google, maklumat akaun (nama, e-mel, avatar) dan nota yang disegerakkan disimpan dalam Supabase dengan Row Level Security ketat. Tiada akses Google Drive. Anda boleh log keluar atau memadam data awan dan akaun dalam aplikasi bila-bila masa.',
       privacyVoiceTitle: '5. Pengecaman Suara Pilihan (Voice Reveal)',
       privacyVoiceBody:
-        'Aktif hanya apabila mikrofon ditekan dalam mod Flow + Hifz. "Pantas Dalam Talian" menggunakan Web Speech API pelayar (perlu internet). "AI Al-Quran Luar Talian" menjalankan Whisper 100% setempat selepas muat turun sekali.',
+        'Aktif hanya apabila mikrofon ditekan dalam mod Flow + Hifz. Menggunakan Web Speech API terbina dalam pelayar (audio diproses oleh penyedia pelayar/sistem dan tidak pernah disimpan oleh Tathbit).',
       privacyPaypalTitle: '6. Pautan Sokongan Sukarela (PayPal)',
       privacyPaypalBody:
         'Butang PayPal ialah pautan luar biasa; data hanya dihantar ke PayPal jika anda mengkliknya secara aktif.',
@@ -246,7 +246,7 @@ export const v20LocalesAsia: Partial<Record<Language, V20Patch>> = {
         '若您自愿通过 Google 登录，登录信息（姓名、邮箱、头像）及同步的笔记将受严格的 Row Level Security 保护存储在 Supabase（不请求 Google Drive 权限）。您随时可在应用内退出或永久删除云端数据与账号。',
       privacyVoiceTitle: '5. 可选语音识别（Voice Reveal）',
       privacyVoiceBody:
-        '仅在“连续阅读 + 背诵”模式点击麦克风时启用。“快速在线”使用浏览器 Web Speech API（需联网）；“离线古兰经 AI”在一次下载后 100% 本地运行，音频不会离开您的设备。',
+        '仅在“连续阅读 + 背诵”模式点击麦克风时启用。使用浏览器内置 Web Speech API 进行识别（音频由浏览器或系统服务处理，Tathbit 从不保存录音）。',
       privacyPaypalTitle: '6. 自愿支持链接（PayPal）',
       privacyPaypalBody:
         'PayPal 按钮仅为普通外部链接，除非您主动点击，否则不会向 PayPal 发送任何数据。',
@@ -327,7 +327,7 @@ export const v20LocalesAsia: Partial<Record<Language, V20Patch>> = {
         'اگر آپ رضاکارانہ طور پر Google سے لاگ اِن کریں تو آپ کی شناخت (نام، ای میل، تصویر) اور نوٹ بک سخت Row Level Security کے ساتھ Supabase میں محفوظ ہوتی ہے۔ Google Drive کی اجازت نہیں مانگی جاتی۔ آپ کسی بھی وقت سائن آؤٹ یا اکاؤنٹ اور کلاؤڈ ڈیٹا حذف کر سکتے ہیں۔',
       privacyVoiceTitle: '٥. اختیاری آواز کی شناخت (Voice Reveal)',
       privacyVoiceBody:
-        'صرف فلو + حفظ موڈ میں مائیک دبانے پر فعال ہوتا ہے۔ «تیز آن لائن» براؤزر کی Web Speech API استعمال کرتا ہے (انٹرنیٹ درکار)۔ «آف لائن قرآن AI» ایک بار ڈاؤن لوڈ کے بعد ١٠٠٪ مقامی چلتا ہے۔',
+        'صرف فلو + حفظ موڈ میں مائیک دبانے پر فعال ہوتا ہے۔ یہ براؤزر کی بلٹ اِن Web Speech API استعمال کرتا ہے (آواز براؤزر/سسٹم سروس پروسیس کرتی ہے، تثبیت کبھی محفوظ نہیں کرتا)۔',
       privacyPaypalTitle: '٦. رضاکارانہ معاونت لنک (PayPal)',
       privacyPaypalBody:
         'PayPal بٹن صرف ایک بیرونی لنک ہے؛ جب تک آپ خود کلک نہ کریں کوئی ڈیٹا PayPal کو نہیں بھیجا جاتا۔',
@@ -408,7 +408,7 @@ export const v20LocalesAsia: Partial<Record<Language, V20Patch>> = {
         'স্বেচ্ছায় Google-এ সাইন ইন করলে আপনার প্রোফাইল (নাম, ইমেইল, ছবি) ও সিঙ্ক করা নোটবুক কঠোর Row Level Security সহ Supabase-এ সংরক্ষিত থাকে। Google Drive অ্যাক্সেস চাওয়া হয় না। অ্যাপ থেকেই যেকোনো সময় সাইন আউট বা ক্লাউড ডেটা ও অ্যাকাউন্ট মুছে ফেলা যায়।',
       privacyVoiceTitle: '৫. ঐচ্ছিক ভয়েস রিকগনিশন (Voice Reveal)',
       privacyVoiceBody:
-        'শুধু ফ্লো + হিফয মোডে মাইকে চাপ দিলে চালু হয়। "দ্রুত অনলাইন" ব্রাউজারের Web Speech API ব্যবহার করে (ইন্টারনেট প্রয়োজন)। "অফলাইন কুরআন AI" একবার ডাউনলোডের পর ১০০% স্থানীয়ভাবে চলে।',
+        'শুধু ফ্লো + হিফয মোডে মাইকে চাপ দিলে চালু হয়। এটি ব্রাউজারের বিল্ট-ইন Web Speech API ব্যবহার করে (অডিও ব্রাউজার/সিস্টেম দ্বারা প্রক্রিয়াজাত হয় এবং তাসবীত কখনো সংরক্ষণ করে না)।',
       privacyPaypalTitle: '৬. স্বেচ্ছা সহায়তা লিংক (PayPal)',
       privacyPaypalBody:
         'PayPal বাটনটি একটি সাধারণ বাহ্যিক লিংক; আপনি সক্রিয়ভাবে ক্লিক না করলে কোনো ডেটা PayPal-এ যায় না।',
@@ -489,7 +489,7 @@ export const v20LocalesAsia: Partial<Record<Language, V20Patch>> = {
         'در صورت ورود داوطلبانه با Google، مشخصات حساب (نام، ایمیل، تصویر) و دفترچه شما با امنیت سخت‌گیرانه Row Level Security در Supabase ذخیره می‌شود. هیچ دسترسی به Google Drive درخواست نمی‌شود. هر زمان می‌توانید از برنامه خارج شوید یا داده‌های ابری و حساب را حذف کنید.',
       privacyVoiceTitle: '۵. تشخیص گفتار اختیاری (Voice Reveal)',
       privacyVoiceBody:
-        'تنها با زدن میکروفون در حالت Flow + حفظ فعال می‌شود. «سریع آنلاین» از Web Speech API مرورگر استفاده می‌کند (نیازمند اینترنت). «هوش مصنوعی قرآن آفلاین» پس از یک بار دانلود، ۱۰۰٪ محلی در مرورگر اجرا می‌شود.',
+        'تنها با زدن میکروفون در حالت Flow + حفظ فعال می‌شود و از Web Speech API داخلی مرورگر استفاده می‌کند (صدا توسط سرویس مرورگر/سیستم پردازش می‌شود و تثبیت هرگز آن را ذخیره نمی‌کند).',
       privacyPaypalTitle: '۶. پیوند حمایت داوطلبانه (PayPal)',
       privacyPaypalBody:
         'دکمه PayPal یک پیوند خارجی ساده است و تا زمانی که روی آن کلیک نکنید هیچ داده‌ای به PayPal ارسال نمی‌شود.',

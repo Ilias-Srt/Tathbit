@@ -16,7 +16,7 @@
 - **17 jezika interfejsa** uz potpunu RTL podršku.
 - **Pouzdan pregled i pretraga:** bez hareketa ili s hareketima, te latinicom (`ghafur`, `3alim`, `5alid`).
 - **Mushaf 15 redova, Flow i Fokus režim:** skrivanje riječ po riječ za Hifz i Papirni režim.
-- **Opcionalno glasovno otkrivanje (Voice Reveal):** samo u **Flow** prikazu uz aktivan **Hifz** (mikrofon uz `+ Riječ` / `+ Ajet`), ograničeno na **aktivnu stranicu** sa **startnim kursorom** i **zaključavanjem trenutnog ajeta**. U Postavkama biraj **Brzi Online** (Web Speech API) ili **Offline Kur’an AI** (lokalni Whisper ~85 MB).
+- **Opcionalno glasovno otkrivanje (Voice Reveal):** samo u **Flow** prikazu uz aktivan **Hifz** (mikrofon uz `+ Riječ` / `+ Ajet`), u realnom vremenu putem **Web Speech API** preglednika (bez preuzimanja), ograničeno na **aktivnu stranicu** sa **startnim kursorom**, **zaključavanjem ajeta**, prepoznavanjem **Muqatta'at** i automatskim prelaskom na sljedeću stranicu.
 - **Pametni planer, Bilježnica po kur’anskom redoslijedu, Poređenje i Kviz.**
 - **100% privatno, besplatno i offline:** bez reklama, bez kolačića praćenja i bez obavezne prijave.
 

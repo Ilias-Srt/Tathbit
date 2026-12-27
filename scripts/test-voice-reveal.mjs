@@ -8,7 +8,6 @@ import {
   normalizedSimilarity,
   prepareTargetWord,
 } from '../src/services/voiceReveal/guidedMatcher.ts';
-import { downsampleTo16kAntiAliased } from '../src/services/voiceReveal/offlineWhisperEngine.ts';
 import { tokenizeVerse, isSearchableToken } from '../src/search/arabicNormalize.ts';
 
 function prepVerse(verseKey, text) {
@@ -28,20 +27,6 @@ assert.equal(levenshteinDistance('الرحمن', 'الرحمن'), 0);
 assert.equal(levenshteinDistance('ملك', 'مالك'), 1);
 assert.equal(normalizedSimilarity('ملك', 'مالك'), 0.75);
 console.log('  ✓ Levenshtein & normalized similarity primitives verified');
-
-// 2. Anti-aliased 48kHz -> 16kHz downsampler verification
-{
-  const src48k = new Float32Array(48000);
-  for (let i = 0; i < src48k.length; i++) {
-    src48k[i] = Math.sin((2 * Math.PI * 440 * i) / 48000);
-  }
-  const out16k = downsampleTo16kAntiAliased(src48k, 48000);
-  assert.equal(out16k.length, 16000, '1 second at 48 kHz must resample to exact 16,000 samples');
-  assert.ok(out16k instanceof Float32Array, 'Output must be Float32Array');
-  const out44k = downsampleTo16kAntiAliased(new Float32Array(44100), 44100);
-  assert.equal(out44k.length, 16000, '1 second at 44.1 kHz must resample to exact 16,000 samples');
-  console.log('  ✓ Anti-aliased 16 kHz mono Float32Array resampler verified');
-}
 
 const hafs = JSON.parse(fs.readFileSync(path.resolve('data/riwayat/hafs.json'), 'utf8'));
 const page1Words = hafs.verses
@@ -241,8 +226,9 @@ const page2Words = hafs.verses
     assert.ok(txt.includes('Web Speech API'), `Missing Voice Reveal docs in ${rel}`);
     assert.ok(txt.includes('Supabase'), `Missing Supabase docs in ${rel}`);
     assert.ok(!/GitHub Gist|github\.com\/settings\/tokens/i.test(txt), `Leftover GitHub Gist instructions in ${rel}`);
+    assert.ok(!/Whisper|85\s*MB|85\s*Mo|٨٥/i.test(txt), `Leftover local Whisper reference in ${rel}`);
   }
-  console.log(`  ✓ All ${readmes.length} README files verified (Cloudflare/Supabase + Voice Reveal, zero Gist leftovers)`);
+  console.log(`  ✓ All ${readmes.length} README files verified (Cloudflare/Supabase + Web Speech Voice Reveal, zero Whisper/Gist leftovers)`);
 }
 
 console.log('\nALL VOICE REVEAL & ARCHITECTURE TESTS PASSED SUCCESSFULLY!');

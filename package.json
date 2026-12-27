@@ -1,6 +1,6 @@
 {
   "name": "tathbit",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "private": true,
   "type": "module",
   "description": "Tathbit (تثبيت) — 100% local-first offline PWA for collecting, comparing, and memorizing Quranic Mutashabihat across eight canonical Riwayat.",
@@ -16,7 +16,6 @@
     "test": "node scripts/test-search.mjs && node scripts/test-notebook.mjs && node scripts/test-voice-reveal.mjs"
   },
   "dependencies": {
-    "@huggingface/transformers": "^4.3.2",
     "@supabase/supabase-js": "^2.121.0",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",

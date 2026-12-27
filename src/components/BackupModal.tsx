@@ -16,7 +16,6 @@ import type {
   BackupImportMode,
   Language,
   NavigationUnit,
-  VoiceRevealEngineId,
 } from '../types/quran';
 import type { TranslationDict } from '../i18n/en';
 import { formatNumber, formatTemplate } from '../i18n';
@@ -29,7 +28,6 @@ import { SUPPORT_PAYPAL_URL } from '../config/legal';
 interface BackupModalProps {
   counts: { categories: number; subgroups: number; entries: number };
   preferredFilterUnits: NavigationUnit[];
-  voiceRevealEngine: VoiceRevealEngineId;
   voiceRevealDebug: boolean;
   cloudUser: CloudUserProfile | null;
   lastSyncedAt?: number;
@@ -40,7 +38,6 @@ interface BackupModalProps {
   lang: Language;
   t: TranslationDict;
   onChangePreferredFilterUnits: (units: NavigationUnit[]) => void;
-  onChangeVoiceRevealEngine: (engine: VoiceRevealEngineId) => void;
   onToggleVoiceRevealDebug: (enabled: boolean) => void;
   onSignInWithGoogle: () => Promise<void>;
   onSyncCloudNow: () => Promise<void>;
@@ -65,7 +62,6 @@ interface BackupModalProps {
 export function BackupModal({
   counts,
   preferredFilterUnits,
-  voiceRevealEngine,
   voiceRevealDebug,
   cloudUser,
   lastSyncedAt,
@@ -76,7 +72,6 @@ export function BackupModal({
   lang,
   t,
   onChangePreferredFilterUnits,
-  onChangeVoiceRevealEngine,
   onToggleVoiceRevealDebug,
   onSignInWithGoogle,
   onSyncCloudNow,
@@ -193,13 +188,10 @@ export function BackupModal({
             </div>
           </div>
 
-          {/* Voice Reveal Speech Recognition Engine Selection (Online vs Offline Quran AI) */}
+          {/* Voice Reveal Speech Recognition Info & Debug Toggle */}
           <VoiceRevealSettingsBox
-            engine={voiceRevealEngine}
             debugEnabled={voiceRevealDebug}
-            lang={lang}
             t={t}
-            onChangeEngine={onChangeVoiceRevealEngine}
             onToggleDebug={onToggleVoiceRevealDebug}
           />
 

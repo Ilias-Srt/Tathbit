@@ -16,7 +16,7 @@
 - **17 talen:** volledige LTR- en RTL-ondersteuning.
 - **Betrouwbaar zoeken (met & zonder Tashkeel):** Arabisch zonder klinkers of Latijns/Maghreb (`ghafur`, `3alim`, `5alid`).
 - **15-regels Mushaf, Doorlopend & Focusmodus:** 604 pagina’s of doorlopende tekst met woord-voor-woord Hifz en Papiermodus.
-- **Optionele Spraak-onthulling (Voice Reveal):** alleen in **Doorlopend (Flow)** met **Hifz** actief (microfoon naast `+ Woord` / `+ Vers`), strikt beperkt tot de **huidige pagina** met **startcursor** en **Same-Ayah-vergrendeling**. Kies in Instellingen tussen **Snel online** (Web Speech API) en **Offline Koran-AI** (lokaal Whisper-model ~85 MB).
+- **Optionele Spraak-onthulling (Voice Reveal):** alleen in **Doorlopend (Flow)** met **Hifz** actief (microfoon naast `+ Woord` / `+ Vers`), realtime via de **Web Speech API** van je browser (zonder download), strikt beperkt tot de **huidige pagina** met **startcursor**, **Same-Ayah-vergrendeling**, **Muqatta'at**-herkenning en automatisch omslaan.
 - **Slimme Koran- & Hifz-planner, Notitieboek op Koranvolgorde, Vergelijking & Quiz.**
 - **100% privé, gratis & offline:** geen advertenties, geen trackingcookies en geen account verplicht.
 

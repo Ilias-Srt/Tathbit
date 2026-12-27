@@ -16,7 +16,7 @@
 - **17 Bahasa Antarmuka** dengan dukungan RTL penuh.
 - **Pencarian Akurat (Dengan & Tanpa Harakat):** ketik Arab tanpa harakat atau huruf Latin (`ghafur`, `3alim`, `5alid`).
 - **Mushaf 15 Baris, Aliran (Flow) & Mode Fokus:** sembunyikan kata per kata untuk Hifz dan Mode Kertas.
-- **Buka dengan Suara Opsional (Voice Reveal):** hanya di mode **Aliran (Flow)** saat **Hifz** aktif (mikrofon di samping `+ Kata` / `+ Ayat`), terbatas pada **halaman aktif** dengan **kursor mulai** dan **kunci ayat aktif**. Pilih **Cepat Online** (Web Speech API) atau **AI Al-Qur’an Offline** (Whisper lokal ~85 MB) di Pengaturan.
+- **Buka dengan Suara Opsional (Voice Reveal):** hanya di mode **Aliran (Flow)** saat **Hifz** aktif (mikrofon di samping `+ Kata` / `+ Ayat`), bekerja real-time lewat **Web Speech API** browser (tanpa unduhan), terbatas pada **halaman aktif** dengan **kursor mulai**, **kunci ayat aktif**, pengenalan **Muqatta'at**, dan pindah halaman otomatis.
 - **Perencana Khatam/Hifz, Buku Catatan Urutan Al-Qur’an, Perbandingan & Kuis.**
 - **100% Privat, Gratis & Offline:** tanpa iklan, tanpa cookie pelacak, dan tanpa wajib login.
 

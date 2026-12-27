@@ -2,19 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   VoiceRevealDebugInfo,
   VoiceRevealEngineAdapter,
-  VoiceRevealEngineId,
   VoiceRevealErrorCode,
-  VoiceRevealModelProgress,
   VoiceRevealStatus,
 } from './types';
 import { isWebSpeechSupported, WebSpeechEngine } from './webSpeechEngine';
-import { OfflineWhisperEngine } from './offlineWhisperEngine';
 
 export interface UseVoiceRevealOptions {
   /** Strictly true ONLY when Flow mode + Hifz mode are both active */
   enabled: boolean;
-  /** Selected engine from App Settings */
-  engineId: VoiceRevealEngineId;
   /** Called with recognized Arabic text chunks to feed into the deterministic guided matcher */
   onTranscript: (text: string, isFinal: boolean) => void;
   /** Optional callback fired when a fresh listening session begins (resets initial anchor lock) */
@@ -25,7 +20,6 @@ export interface UseVoiceRevealReturn {
   status: VoiceRevealStatus;
   isActive: boolean;
   audioLevel: number;
-  downloadProgress: VoiceRevealModelProgress | null;
   lastDebug: VoiceRevealDebugInfo | null;
   errorCode: VoiceRevealErrorCode | null;
   errorDetail: string | null;
@@ -38,13 +32,11 @@ export interface UseVoiceRevealReturn {
 
 export function useVoiceReveal({
   enabled,
-  engineId,
   onTranscript,
   onSessionStart,
 }: UseVoiceRevealOptions): UseVoiceRevealReturn {
   const [status, setStatus] = useState<VoiceRevealStatus>('idle');
   const [audioLevel, setAudioLevel] = useState<number>(0);
-  const [downloadProgress, setDownloadProgress] = useState<VoiceRevealModelProgress | null>(null);
   const [lastDebug, setLastDebug] = useState<VoiceRevealDebugInfo | null>(null);
   const [errorCode, setErrorCode] = useState<VoiceRevealErrorCode | null>(null);
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
@@ -62,7 +54,6 @@ export function useVoiceReveal({
     }
     setStatus('idle');
     setAudioLevel(0);
-    setDownloadProgress(null);
   }, []);
 
   const clearError = useCallback(() => {
@@ -76,25 +67,19 @@ export function useVoiceReveal({
     stop();
     setErrorCode(null);
     setErrorDetail(null);
-    setDownloadProgress(null);
     setLastDebug(null);
     onSessionStartRef.current?.();
 
-    const adapter: VoiceRevealEngineAdapter =
-      engineId === 'offline-whisper' ? new OfflineWhisperEngine() : new WebSpeechEngine();
+    const adapter: VoiceRevealEngineAdapter = new WebSpeechEngine();
     adapterRef.current = adapter;
 
     await adapter.start({
       onTranscript: (chunk) => {
-        setLastDebug((prev) =>
-          engineId === 'web-speech'
-            ? {
-                rawText: chunk.text,
-                engine: 'web-speech',
-                timestamp: chunk.timestamp,
-              }
-            : prev,
-        );
+        setLastDebug({
+          rawText: chunk.text,
+          engine: 'web-speech',
+          timestamp: chunk.timestamp,
+        });
         onTranscriptRef.current(chunk.text, chunk.isFinal);
       },
       onLevel: (lvl) => {
@@ -102,12 +87,6 @@ export function useVoiceReveal({
       },
       onStatus: (nextStatus) => {
         setStatus(nextStatus);
-        if (nextStatus === 'listening') {
-          setDownloadProgress(null);
-        }
-      },
-      onProgress: (p) => {
-        setDownloadProgress(p);
       },
       onDebug: (info) => {
         setLastDebug(info);
@@ -115,14 +94,13 @@ export function useVoiceReveal({
       onError: (code, detail) => {
         setErrorCode(code);
         setErrorDetail(detail ?? null);
-        setDownloadProgress(null);
         setAudioLevel(0);
       },
     });
-  }, [enabled, engineId, stop]);
+  }, [enabled, stop]);
 
   const toggle = useCallback(() => {
-    if (status === 'listening' || status === 'processing' || status === 'downloading') {
+    if (status === 'listening' || status === 'processing') {
       stop();
     } else {
       void start();
@@ -139,13 +117,6 @@ export function useVoiceReveal({
   }, [enabled, stop]);
 
   useEffect(() => {
-    stop();
-    setErrorCode(null);
-    setErrorDetail(null);
-    setLastDebug(null);
-  }, [engineId, stop]);
-
-  useEffect(() => {
     return () => {
       if (adapterRef.current) {
         adapterRef.current.stop();
@@ -154,13 +125,12 @@ export function useVoiceReveal({
     };
   }, []);
 
-  const isActive = status === 'listening' || status === 'processing' || status === 'downloading';
+  const isActive = status === 'listening' || status === 'processing';
 
   return {
     status,
     isActive,
     audioLevel,
-    downloadProgress,
     lastDebug,
     errorCode,
     errorDetail,

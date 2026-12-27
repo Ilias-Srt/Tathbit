@@ -40,7 +40,7 @@ export type QuranViewMode = 'cards' | 'continuous' | 'mushaf_page';
 export type MushafStylePreset = 'madani' | 'maghribi';
 export type MushafToolMode = 'read' | 'mark' | 'hifz';
 export type MushafMarkerColor = 'gold' | 'emerald' | 'coral' | 'sky' | 'plum';
-export type VoiceRevealEngineId = 'web-speech' | 'offline-whisper';
+export type VoiceRevealEngineId = 'web-speech';
 export type MushafPageEditionId =
   | 'hafs-v1'
   | 'hafs-v4-tajweed'

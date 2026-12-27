@@ -16,7 +16,7 @@
 - **17 Arayüz Dili:** Tam LTR ve RTL desteği.
 - **Güvenilir Arama (Harekeli & Harekesiz):** Harekeler olmadan Arapça veya Latin/Mağrib harfleriyle (`ghafur`, `3alim`, `5alid`) arama.
 - **15 Satır Mushaf, Akış ve Odak Modu:** 604 sayfa düzeni veya Akış görünümünde kelime bazlı Hifz gizleme ve Kağıt Modu.
-- **İsteğe Bağlı Sesli Açma (Voice Reveal):** Yalnızca **Akış (Flow)** + **Hifz** aktifken (`+ Kelime` / `+ Ayet` yanında) görünür; yalnızca **aktif sayfada** çalışır, **başlangıç imleci** ve **Aynı Ayet Kilidi** içerir. Ayarlardan **Hızlı Çevrimiçi** (Web Speech API) veya **Çevrimdışı Kur’an YZ** (yerel Whisper ~85 MB) seçilebilir.
+- **İsteğe Bağlı Sesli Açma (Voice Reveal):** Yalnızca **Akış (Flow)** + **Hifz** aktifken (`+ Kelime` / `+ Ayet` yanında) görünür; tarayıcının yerleşik **Web Speech API**’si ile indirmeden gerçek zamanlı çalışır, **aktif sayfayla** sınırlıdır, **başlangıç imleci**, **Aynı Ayet Kilidi**, **Huruf-u Mukattaa** tanıma ve otomatik sayfa geçişi içerir.
 - **Akıllı Planlayıcı, Kur’an Sıralı Defter, Karşılaştırma ve Hifz Testi.**
 - **%100 Gizli, Ücretsiz ve Çevrimdışı:** Reklamsız, takip çerezsiz ve hesap zorunluluğu yok.
 

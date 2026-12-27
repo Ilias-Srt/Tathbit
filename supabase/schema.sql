@@ -10,25 +10,32 @@ create table if not exists public.user_notebooks (
   updated_at timestamptz not null default now()
 );
 
--- 2. Enable strict Row Level Security (RLS)
+-- 2. Grant table privileges to signed-in users & enable strict Row Level Security (RLS)
+revoke all on table public.user_notebooks from anon, public;
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on table public.user_notebooks to authenticated;
+
 alter table public.user_notebooks enable row level security;
 
 drop policy if exists "Users can view own notebook" on public.user_notebooks;
 create policy "Users can view own notebook"
   on public.user_notebooks
   for select
+  to authenticated
   using (auth.uid() = user_id);
 
 drop policy if exists "Users can insert own notebook" on public.user_notebooks;
 create policy "Users can insert own notebook"
   on public.user_notebooks
   for insert
+  to authenticated
   with check (auth.uid() = user_id);
 
 drop policy if exists "Users can update own notebook" on public.user_notebooks;
 create policy "Users can update own notebook"
   on public.user_notebooks
   for update
+  to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
@@ -36,6 +43,7 @@ drop policy if exists "Users can delete own notebook" on public.user_notebooks;
 create policy "Users can delete own notebook"
   on public.user_notebooks
   for delete
+  to authenticated
   using (auth.uid() = user_id);
 
 -- 3. GDPR / DSGVO Account & Cloud Data Deletion RPC

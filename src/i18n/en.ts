@@ -372,7 +372,7 @@ export const en = {
       {
         target: 'sidebar-nav',
         title: 'Voice Reveal (Hands-Free Hifz)',
-        body: 'In Flow mode with Hifz active, tap the Microphone button next to + Word / + Verse to recite aloud and reveal hidden words automatically. In Settings, switch anytime between Fast Online (very fast, needs internet) and Offline Quran AI (100% local & offline after a one-time download).',
+        body: 'In Flow mode with Hifz active, tap the Microphone button next to + Word / + Verse to recite aloud and reveal hidden words automatically in real time via your browser’s speech recognition (Web Speech API).',
       },
       {
         target: 'sidebar-categories',
@@ -412,7 +412,7 @@ export const en = {
       },
       {
         title: '6. Voice Reveal (Hands-Free Hifz Recitation)',
-        body: 'Available exclusively in Flow mode when Hifz is active — tap the Microphone button right next to "+ Word" and "+ Verse" to recite aloud and reveal hidden words automatically as you go. Open Backup & Settings to switch between "Fast Online" (real-time via browser speech recognition, requires internet) and "Offline Quran AI" (100% local on-device Quran Whisper model, works offline after a one-time ~85 MB download).',
+        body: 'Available exclusively in Flow mode when Hifz is active — tap the Microphone button right next to "+ Word" and "+ Verse" to recite aloud and reveal hidden words automatically in real time using your browser’s built-in speech recognition (Web Speech API, requires Chrome/Edge/Safari and an internet connection on desktop; Android/iOS can also work offline when the device’s Arabic offline speech pack is installed).',
       },
     ],
   },
@@ -787,35 +787,20 @@ export const en = {
     stopBtn: 'Stop',
     statusListening: 'Listening… recite aloud',
     statusProcessing: 'Matching recitation…',
-    engineOnlineShort: 'Online',
-    engineOfflineShort: 'Offline AI',
     settingsTitle: 'Voice Reveal (Speech Recognition)',
     settingsDesc:
       'Used exclusively in Flow mode when Hifz is active (microphone button next to + Word / + Verse) to reveal hidden words automatically on the active page.',
-    defaultBadge: 'Default',
-    offlineBadge: '100% Offline',
-    engineOnlineTitle: 'Fast Online (Web Speech API)',
+    defaultBadge: 'Ready',
+    engineOnlineTitle: 'Browser Speech Recognition (Web Speech API)',
     engineOnlineDesc:
-      'Very low latency (real-time) with zero download required. Requires an active internet connection (audio is processed by your browser provider).',
-    engineOfflineTitle: 'Offline Quran AI (Local Whisper Model)',
-    engineOfflineDesc:
-      'Runs 100% locally and offline on your device for maximum privacy and stronger Quran/Tajweed recognition. Requires a one-time download (~85 MB) and has a slight delay (~1.5–3 s).',
+      'Real-time recognition with zero download required. Uses your browser’s speech service (requires an internet connection on desktop; on Android/iOS it can also work offline if your device’s Arabic offline speech pack is installed).',
     browserUnsupportedHint:
-      'Your current browser does not support Web Speech API. Switch to Offline Quran AI to use Voice Reveal locally.',
-    switchToOfflineBtn: 'Switch to Offline Quran AI',
-    modelCachedBadge: 'Offline model ready on this device',
-    modelNotDownloadedBadge: 'Model not downloaded yet (~85 MB)',
-    downloadModelBtn: 'Download Model (~85 MB)',
-    removeModelBtn: 'Remove Cached Model',
-    downloadingProgress: 'Downloading {pct}%',
-    downloadingHint: 'Downloading Offline Quran AI model ({pct}%) — stored permanently in your browser for offline use…',
+      'Your current browser does not support Web Speech API. Please use Chrome, Edge, or Safari to enable Voice Reveal.',
     debugToggleLabel: 'Show raw speech debug output in Flow status bar',
-    errorNotSupported: 'Web Speech API is not supported in this browser.',
+    errorNotSupported: 'Web Speech API is not supported in this browser (try Chrome, Edge, or Safari).',
     errorPermissionDenied: 'Microphone permission was denied. Please allow microphone access in your browser settings.',
     errorNoMic: 'No microphone was detected on this device.',
-    errorNetwork: 'Online speech recognition requires an active internet connection. You can switch to Offline Quran AI in Settings.',
-    errorModelLoad: 'Could not load the Offline Quran AI model. Please check your connection for the initial download.',
-    errorModelDownload: 'Model download failed: {detail}',
+    errorNetwork: 'Speech recognition requires an active internet connection (or an offline Arabic speech pack on mobile).',
     errorUnknown: 'Voice recognition stopped unexpectedly. Please try again.',
   },
   support: {
@@ -855,7 +840,7 @@ export const en = {
       'If you voluntarily sign in with Google to synchronize your notebook across devices, authentication (name, email address, avatar) and your synced notebook JSON are stored securely in Supabase with strict Row Level Security (only accessible by your account). No Google Drive permission is requested. You can sign out or permanently delete all cloud data and your account anytime directly in Settings / Personal Space.',
     privacyVoiceTitle: '5. Optional Speech Recognition (Voice Reveal)',
     privacyVoiceBody:
-      'Voice Reveal is strictly optional and only active when you press the microphone button in Flow + Hifz mode. In "Fast Online" mode, your browser’s built-in Web Speech API processes audio via your browser vendor (requires internet). In "Offline Quran AI" mode, the Whisper model runs 100% locally inside your browser after a one-time download — no audio ever leaves your device.',
+      'Voice Reveal is strictly optional and only active when you press the microphone button in Flow + Hifz mode. It uses your browser’s built-in Web Speech API to transcribe recitation (audio is processed by your browser/OS speech provider, never stored by Tathbit).',
     privacyPaypalTitle: '6. Voluntary Support Link (PayPal)',
     privacyPaypalBody:
       'The optional "Support via PayPal" button is a plain external link. No data is sent to PayPal unless you actively click the link and visit PayPal’s website.',

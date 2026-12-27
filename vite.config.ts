@@ -4,10 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * 1. Serves `/data/*` and `/version.json` during dev & preview, copies `/data` into `dist/data`,
- *    writes `dist/version.json` for Service Worker / Cloudflare Pages update detection,
- *    and strips unused >20 MiB local ONNX WASM fallback binaries so `dist/` stays well below
- *    Cloudflare Pages' 25 MiB per-file asset limit (`transformers.web.js` loads & caches WASM from CDN).
+ * Serves `/data/*` and `/version.json` during dev & preview, copies `/data` into `dist/data`,
+ * and writes `dist/version.json` for Service Worker / Cloudflare update detection.
  */
 function tathbitBuildPlugin(): Plugin {
   const dataRoot = path.resolve(__dirname, 'data');
@@ -82,20 +80,6 @@ function tathbitBuildPlugin(): Plugin {
         fs.cpSync(dataRoot, distData, { recursive: true });
       }
       fs.writeFileSync(path.resolve(distDir, 'version.json'), versionPayload, 'utf8');
-
-      // Remove oversized unreferenced onnxruntime-web fallback .wasm (> 20 MiB) so Cloudflare Pages
-      // (25 MiB per-file limit) always succeeds cleanly (`transformers.web.js` fetches & caches WASM via CDN).
-      const assetsDir = path.resolve(distDir, 'assets');
-      if (fs.existsSync(assetsDir)) {
-        for (const file of fs.readdirSync(assetsDir)) {
-          if (file.startsWith('ort-wasm-') && file.endsWith('.wasm')) {
-            const full = path.join(assetsDir, file);
-            if (fs.statSync(full).size > 20 * 1024 * 1024) {
-              fs.unlinkSync(full);
-            }
-          }
-        }
-      }
     },
   };
 }

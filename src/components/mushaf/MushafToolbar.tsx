@@ -6,7 +6,6 @@ import {
   FileImage,
   Highlighter,
   Layers,
-  Loader2,
   Mic,
   MicOff,
   SlidersHorizontal,
@@ -21,16 +20,14 @@ import type {
   MushafPageEditionId,
   MushafToolMode,
   QuranViewMode,
-  VoiceRevealEngineId,
 } from '../../types/quran';
 import type { TranslationDict } from '../../i18n/en';
 import type { MushafEditionOption } from '../../mushaf/mushafAssets';
 import type { HifzRule } from './hifzState';
-import { formatNumber, formatTemplate } from '../../i18n';
+import { formatNumber } from '../../i18n';
 import type {
   VoiceRevealDebugInfo,
   VoiceRevealErrorCode,
-  VoiceRevealModelProgress,
   VoiceRevealStatus,
 } from '../../services/voiceReveal';
 
@@ -382,17 +379,13 @@ export function MushafToolbar({
  * with ONLY the 4 essential buttons: + Opening | + Word | + Verse | Show/Hide All.
  */
 export interface HifzDockVoiceRevealProps {
-  engineId: VoiceRevealEngineId;
   status: VoiceRevealStatus;
   isActive: boolean;
   audioLevel: number;
-  downloadProgress: VoiceRevealModelProgress | null;
   lastDebug?: VoiceRevealDebugInfo | null;
   debugEnabled?: boolean;
   errorCode: VoiceRevealErrorCode | null;
-  lang: Language;
   onToggle: () => void;
-  onSwitchToOffline: () => void;
   onDismissError: () => void;
 }
 
@@ -423,20 +416,18 @@ export function MushafHifzDock({
     if (code === 'permission-denied') return t.voiceReveal.errorPermissionDenied;
     if (code === 'no-mic') return t.voiceReveal.errorNoMic;
     if (code === 'network') return t.voiceReveal.errorNetwork;
-    if (code === 'model-load-failed') return t.voiceReveal.errorModelLoad;
     return t.voiceReveal.errorUnknown;
   };
 
   const showStatusPill =
     voiceReveal &&
-    (voiceReveal.status === 'downloading' ||
-      voiceReveal.status === 'listening' ||
+    (voiceReveal.status === 'listening' ||
       voiceReveal.status === 'processing' ||
       voiceReveal.errorCode !== null);
 
   return (
     <div className="mushaf-hifz-dock-wrap no-print">
-      {/* Subtle Live Voice Reveal Status / Download / Error Pill (Flow + Hifz ONLY) */}
+      {/* Subtle Live Voice Reveal Status / Error Pill (Flow + Hifz ONLY) */}
       {showStatusPill && voiceReveal && (
         <div
           className={`voice-dock-status-pill ${voiceReveal.errorCode ? 'is-error' : ''}`}
@@ -446,16 +437,6 @@ export function MushafHifzDock({
           {voiceReveal.errorCode ? (
             <>
               <span>{getVoiceErrorText(voiceReveal.errorCode)}</span>
-              {voiceReveal.errorCode === 'not-supported' &&
-                voiceReveal.engineId === 'web-speech' && (
-                  <button
-                    type="button"
-                    className="mini-btn active"
-                    onClick={voiceReveal.onSwitchToOffline}
-                  >
-                    {t.voiceReveal.switchToOfflineBtn}
-                  </button>
-                )}
               <button
                 type="button"
                 className="tiny-icon-btn"
@@ -465,21 +446,6 @@ export function MushafHifzDock({
                 <X size={13} />
               </button>
             </>
-          ) : voiceReveal.status === 'downloading' ? (
-            <div className="voice-dock-dl-row">
-              <Loader2 size={13} style={{ animation: 'spin 1s linear infinite', flexShrink: 0 }} />
-              <span>
-                {formatTemplate(t.voiceReveal.downloadingProgress, {
-                  pct: formatNumber(voiceReveal.downloadProgress?.progress ?? 0, voiceReveal.lang),
-                })}
-              </span>
-              <div className="voice-dock-mini-bar">
-                <div
-                  className="voice-dock-mini-fill"
-                  style={{ width: `${Math.max(5, voiceReveal.downloadProgress?.progress ?? 0)}%` }}
-                />
-              </div>
-            </div>
           ) : (
             <div className="voice-dock-live-row">
               <span className="voice-live-dot" />
@@ -505,20 +471,11 @@ export function MushafHifzDock({
                   ? t.voiceReveal.statusProcessing
                   : t.voiceReveal.statusListening}
               </span>
-              <span className="voice-engine-tag">
-                {voiceReveal.engineId === 'offline-whisper'
-                  ? t.voiceReveal.engineOfflineShort
-                  : t.voiceReveal.engineOnlineShort}
-              </span>
               {voiceReveal.debugEnabled && voiceReveal.lastDebug && (
                 <span className="voice-debug-inline" dir="auto">
                   {voiceReveal.lastDebug.error
                     ? `⚠ ${voiceReveal.lastDebug.error}`
-                    : `«${voiceReveal.lastDebug.rawText || '—'}»${
-                        voiceReveal.lastDebug.durationMs !== undefined
-                          ? ` (${voiceReveal.lastDebug.durationMs}ms)`
-                          : ''
-                      }`}
+                    : `«${voiceReveal.lastDebug.rawText || '—'}»`}
                 </span>
               )}
             </div>
@@ -550,20 +507,8 @@ export function MushafHifzDock({
             aria-pressed={voiceReveal.isActive}
             title={voiceReveal.isActive ? t.voiceReveal.stopBtn : t.voiceReveal.startBtnHint}
           >
-            {voiceReveal.status === 'downloading' ? (
-              <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} />
-            ) : voiceReveal.isActive ? (
-              <MicOff size={14} />
-            ) : (
-              <Mic size={14} />
-            )}
-            <span>
-              {voiceReveal.status === 'downloading'
-                ? `${formatNumber(voiceReveal.downloadProgress?.progress ?? 0, voiceReveal.lang)}%`
-                : voiceReveal.isActive
-                  ? t.voiceReveal.stopBtn
-                  : t.voiceReveal.startBtn}
-            </span>
+            {voiceReveal.isActive ? <MicOff size={14} /> : <Mic size={14} />}
+            <span>{voiceReveal.isActive ? t.voiceReveal.stopBtn : t.voiceReveal.startBtn}</span>
           </button>
         )}
 
