@@ -10,9 +10,8 @@ import { createDefaultCategories } from './notebookLogic';
 export interface PreloadedSubgroupRaw {
   id: string;
   categoryId: string;
-  name: string;
-  nameEn: string;
   nameAr: string;
+  meaningEn?: string;
   count: number;
 }
 
@@ -39,31 +38,52 @@ export interface LoadedPreloadedNotebook {
   rawSubgroups: PreloadedSubgroupRaw[];
 }
 
-let cachedRaw: PreloadedMutashabihatRaw | null = null;
-let inflightPromise: Promise<PreloadedMutashabihatRaw> | null = null;
+const BUILTIN_PRELOADED_RIWAYAT = new Set([
+  'hafs',
+  'warsh',
+  'qalun',
+  'shubah',
+  'duri',
+  'susi',
+  'bazzi',
+  'qunbul',
+]);
 
-export async function fetchPreloadedMutashabihatRaw(): Promise<PreloadedMutashabihatRaw> {
-  if (cachedRaw) return cachedRaw;
-  if (inflightPromise) return inflightPromise;
+const cachedByRiwaya = new Map<string, PreloadedMutashabihatRaw>();
+const inflightByRiwaya = new Map<string, Promise<PreloadedMutashabihatRaw>>();
 
-  inflightPromise = fetch('./data/preloaded-mutashabihat.json')
+/**
+ * Fetches the pre-computed static Mutashabihat JSON specifically generated for the active Riwaya
+ * (falls back to `hafs` only for custom user-imported Riwayat). Cached in memory + SW offline cache.
+ */
+export async function fetchPreloadedMutashabihatRaw(
+  riwayaId: string,
+): Promise<PreloadedMutashabihatRaw> {
+  const targetId = BUILTIN_PRELOADED_RIWAYAT.has(riwayaId) ? riwayaId : 'hafs';
+  const cached = cachedByRiwaya.get(targetId);
+  if (cached) return cached;
+  const inflight = inflightByRiwaya.get(targetId);
+  if (inflight) return inflight;
+
+  const p = fetch(`./data/preloaded-mutashabihat/${targetId}.json`)
     .then(async (res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as PreloadedMutashabihatRaw;
-      cachedRaw = json;
+      cachedByRiwaya.set(targetId, json);
       return json;
     })
     .finally(() => {
-      inflightPromise = null;
+      inflightByRiwaya.delete(targetId);
     });
 
-  return inflightPromise;
+  inflightByRiwaya.set(targetId, p);
+  return p;
 }
 
 /**
- * Projects the pre-computed static JSON into standard NotebookCategory / NotebookSubgroup /
- * SavedVerseEntry structures (localized subgroup titles, respecting user-hidden subgroups).
- * Never recomputes Mutashabihat in the browser!
+ * Projects the active Riwaya's pre-computed static JSON into standard Notebook structures.
+ * Subgroup pills stay compact with Arabic text only (meaning is stored in `description` for tooltip/subtitle,
+ * with zero bulky transliteration). Never recomputes Mutashabihat in the browser!
  */
 export function buildPreloadedNotebookView(
   raw: PreloadedMutashabihatRaw,
@@ -81,15 +101,11 @@ export function buildPreloadedNotebookView(
   for (const sg of raw.subgroups) {
     if (hiddenSet.has(sg.id)) continue;
     activeSgIds.add(sg.id);
-    const displayName =
-      lang === 'ar' || lang === 'ur' || lang === 'fa'
-        ? sg.nameAr
-        : `${sg.nameAr} · ${sg.nameEn}`;
     subgroups.push({
       id: sg.id,
       categoryId: sg.categoryId,
-      name: displayName,
-      description: '',
+      name: sg.nameAr,
+      description: lang === 'ar' ? '' : (sg.meaningEn ?? ''),
       createdAt: 0,
       updatedAt: 0,
     });
@@ -100,7 +116,7 @@ export function buildPreloadedNotebookView(
     if (!activeSgIds.has(e.subgroupId)) continue;
     const v = verseLookup?.get(`${e.surah}:${e.ayah}`);
     entries.push({
-      id: `pre:${e.subgroupId}:${e.surah}:${e.ayah}`,
+      id: `pre:${raw.generatedFrom}:${e.subgroupId}:${e.surah}:${e.ayah}`,
       surah: e.surah,
       ayah: e.ayah,
       riwayaId: raw.generatedFrom || 'hafs',

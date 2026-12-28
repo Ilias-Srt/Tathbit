@@ -209,11 +209,12 @@ export function QuranBrowserView({
   const voiceJumpResolvedRef = useRef<boolean>(false);
 
   // Smooth Auto-Scroll controller (active ONLY when continuous scrolling is enabled for the active mode)
-  const AUTO_SCROLL_SPEEDS = [16, 28, 44, 65, 92, 128, 175]; // px/sec
+  // Calm, Tarteel-friendly speed curve (px/sec)
+  const AUTO_SCROLL_SPEEDS = [5, 9, 14, 21, 30, 42, 58];
   const [autoScrollRunning, setAutoScrollRunning] = useState<boolean>(false);
-  const [autoScrollSpeedIdx, setAutoScrollSpeedIdx] = useState<number>(2); // default ~44 px/sec (level 3/7)
+  const [autoScrollSpeedIdx, setAutoScrollSpeedIdx] = useState<number>(2); // default ~14 px/sec (level 3/7)
   const autoScrollSpeedRef = useRef<number>(AUTO_SCROLL_SPEEDS[2]);
-  autoScrollSpeedRef.current = AUTO_SCROLL_SPEEDS[autoScrollSpeedIdx] ?? 44;
+  autoScrollSpeedRef.current = AUTO_SCROLL_SPEEDS[autoScrollSpeedIdx] ?? 14;
   const voiceTranscriptHandlerRef = useRef<((text: string) => void) | null>(null);
   const hifzStateRef = useRef<PersistentHifzState>(hifzState);
   hifzStateRef.current = hifzState;
@@ -1271,19 +1272,6 @@ export function QuranBrowserView({
                 <LayoutList size={13} />
                 <span>{t.mushaf.modeCards}</span>
               </button>
-
-              {/* Always-available Voice Jump to Verse mic button right next to Cards (Mushaf, Flow & Cards) */}
-              <button
-                type="button"
-                className={`pill-btn compact voice-jump-pill-btn ${voiceJump.isActive ? 'is-listening' : ''}`}
-                aria-pressed={voiceJump.isActive}
-                aria-label={voiceJump.isActive ? t.voiceReveal.stopBtn : t.voiceReveal.jumpToVerseBtn}
-                title={voiceJump.isActive ? t.voiceReveal.stopBtn : t.voiceReveal.findListening}
-                onClick={voiceJump.toggle}
-              >
-                {voiceJump.isActive ? <MicOff size={13} /> : <Mic size={13} />}
-                <span>{voiceJump.isActive ? t.voiceReveal.stopBtn : t.voiceReveal.jumpToVerseBtn}</span>
-              </button>
             </div>
 
             <div className="browse-header-actions">
@@ -1305,6 +1293,19 @@ export function QuranBrowserView({
                   })}
                 </span>
               )}
+
+              {/* Always-available Voice Jump to Verse mic button right next to Page/Juz/Hizb (and Compare in Cards) */}
+              <button
+                type="button"
+                className={`pill-btn compact voice-jump-pill-btn ${voiceJump.isActive ? 'is-listening' : ''}`}
+                aria-pressed={voiceJump.isActive}
+                aria-label={voiceJump.isActive ? t.voiceReveal.stopBtn : t.voiceReveal.jumpToVerseBtn}
+                title={voiceJump.isActive ? t.voiceReveal.stopBtn : t.voiceReveal.findListening}
+                onClick={voiceJump.toggle}
+              >
+                {voiceJump.isActive ? <MicOff size={13} /> : <Mic size={13} />}
+                <span>{voiceJump.isActive ? t.voiceReveal.stopBtn : t.voiceReveal.jumpToVerseBtn}</span>
+              </button>
             </div>
           </div>
 
@@ -1473,125 +1474,123 @@ export function QuranBrowserView({
             </div>
           </div>
         )}
-        </div>
-      )}
-
-      {/* Live Voice Jump status / error / heard preview / located-verse feedback (works across Mushaf, Flow & Cards) */}
-      {(voiceJump.isActive || voiceJump.errorCode || voiceFoundLabel || voiceJumpHeardText) && (
-        <div
-          className={`voice-inline-strip no-print ${voiceJump.errorCode ? 'is-error' : ''}`}
-          role="status"
-          aria-live="polite"
-        >
-          {voiceJump.errorCode ? (
-            <>
-              <span>
-                {voiceJump.errorCode === 'not-supported'
-                  ? t.voiceReveal.errorNotSupported
-                  : voiceJump.errorCode === 'permission-denied'
-                    ? t.voiceReveal.errorPermissionDenied
-                    : voiceJump.errorCode === 'no-mic'
-                      ? t.voiceReveal.errorNoMic
-                      : voiceJump.errorCode === 'network'
-                        ? t.voiceReveal.errorNetwork
-                        : t.voiceReveal.errorUnknown}
-              </span>
-              <button
-                type="button"
-                className="tiny-icon-btn"
-                onClick={voiceJump.clearError}
-                aria-label={t.notebook.close}
-              >
-                <X size={13} />
-              </button>
-            </>
-          ) : voiceJump.isActive ? (
-            <>
-              <span className="voice-live-dot" />
-              <span>{t.voiceReveal.findListening}</span>
-              {voiceJumpHeardText && (
-                <span className="voice-heard-preview quran-text" dir="rtl" lang="ar">
-                  «{voiceJumpHeardText}»
-                </span>
-              )}
-            </>
-          ) : (
-            <>
-              {voiceFoundLabel && (
-                <span>{formatTemplate(t.voiceReveal.foundVerse, { ref: voiceFoundLabel })}</span>
-              )}
-              {voiceJumpHeardText && (
-                <span className="voice-heard-preview quran-text" dir="rtl" lang="ar">
-                  «{voiceJumpHeardText}»
-                </span>
-              )}
-              <button
-                type="button"
-                className="tiny-icon-btn"
-                onClick={() => {
-                  setVoiceFoundLabel(null);
-                  setVoiceJumpHeardText('');
-                }}
-                aria-label={t.notebook.close}
-              >
-                <X size={13} />
-              </button>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* Multi-match "Did you mean...?" chooser — shows ALL matching verses across the Quran (Mushaf, Flow & Cards) */}
-      {voiceCandidates.length > 1 && (
-        <div className="voice-didyoumean-card no-print" role="region" aria-label={t.voiceReveal.didYouMeanTitle}>
-          <div className="voice-didyoumean-head">
-            <strong>
-              {t.voiceReveal.didYouMeanTitle} ({formatNumber(voiceCandidates.length, lang)})
-            </strong>
-            <button
-              type="button"
-              className="tiny-icon-btn"
-              onClick={() => setVoiceCandidates([])}
-              aria-label={t.notebook.close}
+          {/* Floating/Sticky Voice Jump status, live heard preview & Did You Mean chooser (stays visible while scrolled anywhere!) */}
+          {(voiceJump.isActive || voiceJump.errorCode || voiceFoundLabel || voiceJumpHeardText) && (
+            <div
+              className={`voice-inline-strip no-print ${voiceJump.errorCode ? 'is-error' : ''}`}
+              role="status"
+              aria-live="polite"
             >
-              <X size={14} />
-            </button>
-          </div>
-          <div className="voice-didyoumean-list">
-            {voiceCandidates.map((cand) => {
-              const sm = surahMap.get(cand.verse.surah);
-              const surahLabel = sm
-                ? lang === 'ar'
-                  ? `سورة ${sm.nameAr}`
-                  : sm.nameEn
-                : String(cand.verse.surah);
-              const pgLabel = formatTemplate(t.verse.page, {
-                page: formatNumber(cand.verse.page, lang),
-              });
-              return (
-                <button
-                  key={cand.verse.id}
-                  type="button"
-                  className="voice-didyoumean-item"
-                  onClick={() => {
-                    setVoiceCandidates([]);
-                    jumpToLocatedVerse(cand.verse);
-                  }}
-                >
-                  <div className="voice-didyoumean-meta">
-                    <span className="surah-ref-badge">
-                      {surahLabel} {formatNumber(cand.verse.surah, lang)}:
-                      {formatNumber(cand.verse.ayah, lang)}
+              {voiceJump.errorCode ? (
+                <>
+                  <span>
+                    {voiceJump.errorCode === 'not-supported'
+                      ? t.voiceReveal.errorNotSupported
+                      : voiceJump.errorCode === 'permission-denied'
+                        ? t.voiceReveal.errorPermissionDenied
+                        : voiceJump.errorCode === 'no-mic'
+                          ? t.voiceReveal.errorNoMic
+                          : voiceJump.errorCode === 'network'
+                            ? t.voiceReveal.errorNetwork
+                            : t.voiceReveal.errorUnknown}
+                  </span>
+                  <button
+                    type="button"
+                    className="tiny-icon-btn"
+                    onClick={voiceJump.clearError}
+                    aria-label={t.notebook.close}
+                  >
+                    <X size={13} />
+                  </button>
+                </>
+              ) : voiceJump.isActive ? (
+                <>
+                  <span className="voice-live-dot" />
+                  <span>{t.voiceReveal.findListening}</span>
+                  {voiceJumpHeardText && (
+                    <span className="voice-heard-preview quran-text" dir="rtl" lang="ar">
+                      «{voiceJumpHeardText}»
                     </span>
-                    <span className="meta-pill gold">{pgLabel}</span>
-                  </div>
-                  <div className="quran-text voice-didyoumean-snippet" dir="rtl" lang="ar">
-                    {cand.verse.text}
-                  </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  {voiceFoundLabel && (
+                    <span>{formatTemplate(t.voiceReveal.foundVerse, { ref: voiceFoundLabel })}</span>
+                  )}
+                  {voiceJumpHeardText && (
+                    <span className="voice-heard-preview quran-text" dir="rtl" lang="ar">
+                      «{voiceJumpHeardText}»
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="tiny-icon-btn"
+                    onClick={() => {
+                      setVoiceFoundLabel(null);
+                      setVoiceJumpHeardText('');
+                    }}
+                    aria-label={t.notebook.close}
+                  >
+                    <X size={13} />
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {voiceCandidates.length > 1 && (
+            <div className="voice-didyoumean-card no-print" role="region" aria-label={t.voiceReveal.didYouMeanTitle}>
+              <div className="voice-didyoumean-head">
+                <strong>
+                  {t.voiceReveal.didYouMeanTitle} ({formatNumber(voiceCandidates.length, lang)})
+                </strong>
+                <button
+                  type="button"
+                  className="tiny-icon-btn"
+                  onClick={() => setVoiceCandidates([])}
+                  aria-label={t.notebook.close}
+                >
+                  <X size={14} />
                 </button>
-              );
-            })}
-          </div>
+              </div>
+              <div className="voice-didyoumean-list">
+                {voiceCandidates.map((cand) => {
+                  const sm = surahMap.get(cand.verse.surah);
+                  const surahLabel = sm
+                    ? lang === 'ar'
+                      ? `سورة ${sm.nameAr}`
+                      : sm.nameEn
+                    : String(cand.verse.surah);
+                  const pgLabel = formatTemplate(t.verse.page, {
+                    page: formatNumber(cand.verse.page, lang),
+                  });
+                  return (
+                    <button
+                      key={cand.verse.id}
+                      type="button"
+                      className="voice-didyoumean-item"
+                      onClick={() => {
+                        setVoiceCandidates([]);
+                        jumpToLocatedVerse(cand.verse);
+                      }}
+                    >
+                      <div className="voice-didyoumean-meta">
+                        <span className="surah-ref-badge">
+                          {surahLabel} {formatNumber(cand.verse.surah, lang)}:
+                          {formatNumber(cand.verse.ayah, lang)}
+                        </span>
+                        <span className="meta-pill gold">{pgLabel}</span>
+                      </div>
+                      <div className="quran-text voice-didyoumean-snippet" dir="rtl" lang="ar">
+                        {cand.verse.text}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

@@ -239,21 +239,21 @@ export function App() {
     [settings.hiddenPreloadedSubgroups],
   );
 
-  // Lazily load static pre-computed Mutashabihat JSON once (never recomputed at runtime!)
+  // Lazily load static pre-computed Mutashabihat JSON for the ACTIVE Riwaya (never recomputed at runtime!)
   useEffect(() => {
-    if (!showPreloadedNotebook || preloadedRaw) return;
+    if (!showPreloadedNotebook) return;
     let active = true;
-    void fetchPreloadedMutashabihatRaw()
+    void fetchPreloadedMutashabihatRaw(settings.activeRiwayaId)
       .then((raw) => {
         if (active) setPreloadedRaw(raw);
       })
       .catch(() => {
-        // Offline before first precache — silently retry on next toggle
+        // Offline before first cache — silently retry on next Riwaya switch or toggle
       });
     return () => {
       active = false;
     };
-  }, [showPreloadedNotebook, preloadedRaw]);
+  }, [showPreloadedNotebook, settings.activeRiwayaId]);
 
   // Modals, Tour, Cloud Sync (Supabase), Legal, Support & Toast
   const [managerOpen, setManagerOpen] = useState(false);

@@ -91,7 +91,7 @@ function tathbitBuildPlugin(): Plugin {
           './manifest.json',
           './fonts/fonts.css',
           './icons/app-icon.svg',
-          './data/preloaded-mutashabihat.json',
+          './data/preloaded-mutashabihat/hafs.json',
           './icons/icon-192.png',
           './icons/icon-512.png',
           './data/riwayat/manifest.json',

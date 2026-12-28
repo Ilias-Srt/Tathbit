@@ -1115,6 +1115,7 @@ export function NotebookView({
                 <button
                   type="button"
                   className={`pill-btn ${selectedSubgroupFilter === sg.id ? 'active' : ''}`}
+                  title={sg.description || undefined}
                   onClick={() => onSelectSubgroup(sg.id)}
                 >
                   {sg.name} ({formatNumber(subgroupCounts.get(sg.id) ?? 0, lang)})

@@ -2454,7 +2454,7 @@ body.tathbit-focus-mode .mushaf-floating-bar {
   display: flex;
   flex-direction: column;
   gap: 0.42rem;
-  max-height: 360px;
+  max-height: min(44vh, 320px);
   overflow-y: auto;
   padding-inline-end: 0.25rem;
 }

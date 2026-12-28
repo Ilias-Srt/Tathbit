@@ -70,14 +70,17 @@ for (const c of defaultCats) {
   assert.notEqual(getCategoryDisplayName(c, 'zh'), getCategoryDisplayName(c, 'en'), 'Chinese category name must differ from English');
   assert.match(c.color, /^#[0-9a-f]{6}$/i);
 }
-const preloadedJson = JSON.parse(
-  fs.readFileSync(path.join(ROOT, 'data', 'preloaded-mutashabihat.json'), 'utf8'),
-);
-assert.equal(preloadedJson.categories.length, 4, 'Preloaded JSON must populate 4 categories');
-assert.ok(preloadedJson.subgroups.length >= 100, 'Preloaded JSON must include >= 100 subgroups');
-assert.ok(preloadedJson.entries.length >= 2000, 'Preloaded JSON must include >= 2000 verse references');
+for (const rid of ['hafs', 'warsh', 'qalun', 'shubah', 'duri', 'susi', 'bazzi', 'qunbul']) {
+  const preloadedJson = JSON.parse(
+    fs.readFileSync(path.join(ROOT, 'data', 'preloaded-mutashabihat', `${rid}.json`), 'utf8'),
+  );
+  assert.equal(preloadedJson.generatedFrom, rid, `Preloaded JSON must match ${rid}`);
+  assert.equal(preloadedJson.categories.length, 4, `${rid} Preloaded JSON must populate 4 categories`);
+  assert.ok(preloadedJson.subgroups.length >= 170, `${rid} Preloaded JSON must include >= 170 subgroups`);
+  assert.ok(preloadedJson.entries.length >= 2400, `${rid} Preloaded JSON must include >= 2400 verse references`);
+}
 console.log(
-  `  ✓ 5 harmonized default categories (17 langs) & preloaded Mutashabihat JSON (${preloadedJson.subgroups.length} groups, ${preloadedJson.entries.length} refs) verified`,
+  '  ✓ 5 harmonized default categories (17 langs) & per-Riwaya preloaded Mutashabihat JSONs (all 8 Riwayat) verified',
 );
 
 // 2. Canonical Quran ordering (surah ASC, ayah ASC) regardless of insertion order
