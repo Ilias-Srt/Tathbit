@@ -73,7 +73,7 @@ export async function fetchPreloadedMutashabihatRaw(
   const inflight = inflightByRiwaya.get(targetId);
   if (inflight) return inflight;
 
-  const p = fetch(`./data/preloaded-mutashabihat/${targetId}.json?v=3`)
+  const p = fetch(`./data/preloaded-mutashabihat/${targetId}.json?v=4`)
     .then(async (res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as PreloadedMutashabihatRaw;

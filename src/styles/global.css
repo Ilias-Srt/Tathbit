@@ -776,6 +776,11 @@ html[lang='ar'] .sidebar-section-title {
   display: flex;
   flex-direction: column;
   gap: 0.22rem;
+  max-height: 15.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-inline-end: 0.2rem;
 }
 
 .sidebar-cat-item {
@@ -1760,11 +1765,33 @@ html[lang='ar'] .group-label {
 .subgroup-pills-bar {
   margin-top: 0.85rem;
   padding-top: 0.75rem;
+  padding-bottom: 0.25rem;
+  padding-inline-end: 0.25rem;
   border-top: 1px solid var(--border);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.42rem;
+  max-height: 9.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.subvariant-pills-bar {
+  margin-top: 0.55rem;
+  padding-top: 0.55rem;
+  padding-bottom: 0.2rem;
+  padding-inline-end: 0.25rem;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.36rem;
+  max-height: 6.8rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .subgroup-pill-wrap {
@@ -2889,10 +2916,16 @@ html[lang='ar'] .group-label {
 .study-category-tabs {
   margin-top: 0.8rem;
   padding-top: 0.75rem;
+  padding-bottom: 0.2rem;
+  padding-inline-end: 0.2rem;
   border-top: 1px solid var(--border);
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
+  max-height: 7.2rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .study-grouped-sections {
@@ -3020,6 +3053,10 @@ html[lang='ar'] .group-label {
   background: var(--bg-app);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
+  max-height: calc(var(--quran-font-size) * var(--quran-line-height) * 4 + 1.85rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .quiz-ref-hero {
@@ -3069,6 +3106,14 @@ html[lang='ar'] .group-label {
   border-radius: var(--radius-md);
 }
 
+.quiz-answer-reveal-box .quran-text:not(.quiz-surah-name-ar) {
+  max-height: calc(var(--quran-font-size) * var(--quran-line-height) * 4 + 0.55rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-inline-end: 0.35rem;
+}
+
 .quiz-note-box {
   padding: 0.65rem 0.85rem;
   background: var(--gold-soft);
@@ -3114,6 +3159,11 @@ html[lang='ar'] .group-label {
   flex-direction: column;
   gap: 0.65rem;
   margin-top: 0.75rem;
+  max-height: calc(var(--quran-font-size) * var(--quran-line-height) * 4.5 + 2.4rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-inline-end: 0.25rem;
 }
 
 .quiz-chain-completed-item {

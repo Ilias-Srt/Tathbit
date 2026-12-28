@@ -223,8 +223,16 @@ const DIVINE_NAME_CANON = new Map([
   ['متكبر', ['متكبر', 'Supreme']],
   ['خلاق', ['خلاق', 'All-Creator']],
   ['رزاق', ['رزاق', 'Provider']],
-  ['مؤمن', ['مؤمن', 'Giver of Security']],
+  ['مومن', ['مؤمن', 'Giver of Security']],
   ['مهيمن', ['مهيمن', 'Overseer']],
+  ['حافظ', ['حافظ', 'Protector']],
+  ['مولي', ['مولى', 'Master & Protector']],
+  ['متعال', ['متعال', 'Most Exalted']],
+  ['خالق', ['خالق', 'Creator']],
+  ['باري', ['بارئ', 'Inventor']],
+  ['مصور', ['مصور', 'Fashioner']],
+  ['قدوس', ['قدوس', 'Most Holy']],
+  ['ملك', ['ملك', 'Sovereign']],
 ]);
 
 function matchDivineStem(word) {
@@ -250,7 +258,13 @@ function matchDivineStem(word) {
           word.raw.includes('\u0651');
         if (!hasAlOrTanwin) return null;
       }
-      if (key === 'مؤمن' && !word.raw.includes('ٱل') && !word.raw.includes('ال')) return null;
+      if (
+        (key === 'مومن' || key === 'ملك' || key === 'سلام' || key === 'حافظ') &&
+        !word.raw.includes('ٱل') &&
+        !word.raw.includes('ال')
+      ) {
+        return null;
+      }
       return DIVINE_NAME_CANON.get(key);
     }
   }
@@ -300,18 +314,62 @@ const DIVINE_CLAUSES = [
   {
     id: 'pre-names-bima-tamalun',
     nameAr: 'بما تعملون / يعملون …',
-    meaningEn: 'Aware / Seeing / Knowing of what you or they do',
+    meaningEn: 'Aware / Seeing / Knowing / Not unaware of what you or they do (both word orders)',
     match: (ws) => {
+      const attrs = ['خبير', 'بصير', 'عليم', 'محيط', 'غافل', 'شهيد'];
+      const verbs = ['يعملون', 'يصنعون', 'يفعلون', 'يكسبون', 'يمكرون', 'يصفون', 'ينفقون', 'يكتمون', 'يقولون'];
       for (let i = 0; i <= ws.length - 3; i++) {
         const w0 = ws[i].bare;
         const w1 = morphFold(ws[i + 1].bare);
         const w2 = ws[i + 2].root;
-        if (
-          (w0 === 'بما' || w0 === 'عما') &&
-          (w1 === 'يعملون' || w1 === 'يصنعون' || w1 === 'يفعلون') &&
-          ['خبير', 'بصير', 'عليم', 'محيط', 'غافل', 'شهيد'].includes(w2)
-        ) {
+        // Order A: بما/عما تعملون خبير/بصير/عليم...
+        if ((w0 === 'بما' || w0 === 'عما') && verbs.includes(w1) && attrs.includes(w2)) {
           return [ws[i].rawIdx, ws[i + 1].rawIdx, ws[i + 2].rawIdx];
+        }
+        // Order B: خبير/بصير/عليم/غافل بما/عما تعملون...
+        if (attrs.includes(ws[i].root) && (ws[i + 1].bare === 'بما' || ws[i + 1].bare === 'عما') && verbs.includes(morphFold(ws[i + 2].bare))) {
+          return [ws[i].rawIdx, ws[i + 1].rawIdx, ws[i + 2].rawIdx];
+        }
+        // Order C: خبير/عليم بما كانوا يعملون
+        if (
+          i + 3 < ws.length &&
+          attrs.includes(ws[i].root) &&
+          (ws[i + 1].bare === 'بما' || ws[i + 1].bare === 'عما') &&
+          (ws[i + 2].bare === 'كانوا' || ws[i + 2].bare === 'كنتم') &&
+          verbs.includes(morphFold(ws[i + 3].bare))
+        ) {
+          return [ws[i].rawIdx, ws[i + 1].rawIdx, ws[i + 2].rawIdx, ws[i + 3].rawIdx];
+        }
+      }
+      return null;
+    },
+  },
+  {
+    id: 'pre-names-kafa-billahi',
+    nameAr: 'وكفى بالله …',
+    meaningEn: 'Sufficient is Allah as Disposer / Witness / Knower / Reckoner / Protector',
+    match: (ws) => {
+      for (let i = 0; i <= ws.length - 3; i++) {
+        if (stripConj(ws[i].norm) === 'كفي' && ws[i + 1].norm === 'بالله') {
+          return [ws[i].rawIdx, ws[i + 1].rawIdx, ws[i + 2].rawIdx];
+        }
+      }
+      return null;
+    },
+  },
+  {
+    id: 'pre-names-inna-allaha-la',
+    nameAr: 'إن الله لا يهدي · لا يحب · لا يظلم · لا يضيع',
+    meaningEn: 'Indeed Allah does not guide / love / wrong / waste / fail His promise',
+    match: (ws) => {
+      for (let i = 0; i <= ws.length - 4; i++) {
+        if (
+          (ws[i].norm === 'ان' || ws[i].norm === 'فان' || ws[i].norm === 'وان') &&
+          ws[i + 1].norm === 'الله' &&
+          ws[i + 2].norm === 'لا' &&
+          ['يهدي', 'يحب', 'يظلم', 'يضيع', 'يخلف', 'يصلح', 'يغير', 'يغفر', 'يستحيي', 'يستحي', 'يخفي'].includes(ws[i + 3].norm)
+        ) {
+          return [ws[i].rawIdx, ws[i + 1].rawIdx, ws[i + 2].rawIdx, ws[i + 3].rawIdx];
         }
       }
       return null;
@@ -487,17 +545,18 @@ const OPENING_PATTERNS = [
   },
   {
     id: 'pre-open-ya-bani-ahl-qawm',
-    nameAr: 'يا بني إسرائيل · يا أهل الكتاب · يا قوم',
-    meaningEn: 'O Children of Israel / People of the Book / O my people',
+    nameAr: 'يا بني إسرائيل · يا أهل الكتاب · يا قوم · يا عباد',
+    meaningEn: 'O Children of Israel / People of the Book / O my people / O My servants',
     keepConj: true,
     match: (ws) => {
-      if (ws.length >= 2 && (ws[0].norm === 'يبني' || ws[0].norm === 'يابني') && ws[1].norm.startsWith('اسرا')) {
+      const w0 = stripConj(ws[0]?.norm ?? '');
+      if (ws.length >= 2 && (w0 === 'يبني' || w0 === 'يابني') && ws[1].norm.startsWith('اسرا')) {
         return [ws[0].rawIdx, ws[1].rawIdx];
       }
-      if (ws.length >= 2 && (ws[0].norm === 'ياهل' || ws[0].norm === 'يااهل') && ws[1].norm === 'الكتاب') {
+      if (ws.length >= 2 && (w0 === 'ياهل' || w0 === 'يااهل') && ws[1].norm === 'الكتاب') {
         return [ws[0].rawIdx, ws[1].rawIdx];
       }
-      if (ws.length >= 1 && (ws[0].norm === 'يقوم' || ws[0].norm === 'ياقوم')) {
+      if (ws.length >= 1 && (w0 === 'يقوم' || w0 === 'ياقوم' || w0 === 'يعباد' || w0 === 'ياعباد' || w0 === 'يعبادي' || w0 === 'ياعبادي')) {
         return [ws[0].rawIdx];
       }
       return null;
@@ -505,30 +564,23 @@ const OPENING_PATTERNS = [
   },
   {
     id: 'pre-open-wa-idh-qala',
-    nameAr: 'وإذ قال · قلنا · إذ قال',
-    meaningEn: 'And when he / We / they said',
+    nameAr: 'وإذ … · إذ …',
+    meaningEn: 'And when he said / We said / We took / We saved (all Wa-idh openings)',
     keepConj: true,
     match: (ws) =>
-      ws.length >= 2 &&
-      (ws[0].norm === 'واذ' || ws[0].norm === 'اذ') &&
-      ['قال', 'قلنا', 'قالت', 'قالوا'].includes(ws[1].norm)
+      ws.length >= 2 && (ws[0].norm === 'واذ' || ws[0].norm === 'اذ')
         ? [ws[0].rawIdx, ws[1].rawIdx]
         : null,
   },
   {
     id: 'pre-open-wa-idha-qila',
-    nameAr: 'وإذا قيل · تتلى · مس · أنعمنا',
-    meaningEn: 'And when it is said / recited / adversity touches',
+    nameAr: 'وإذا … · إذا …',
+    meaningEn: 'And when it is said / recited / they see / meet / adversity touches (all Wa-idha openings)',
     keepConj: true,
-    match: (ws) => {
-      if (ws.length >= 3 && (ws[0].norm === 'واذا' || ws[0].norm === 'اذا')) {
-        if (ws[1].norm === 'قيل' && (ws[2].norm === 'لهم' || ws[2].norm === 'له')) return [ws[0].rawIdx, ws[1].rawIdx, ws[2].rawIdx];
-        if (ws[1].norm === 'تتلي' && ws[2].norm === 'عليهم') return [ws[0].rawIdx, ws[1].rawIdx, ws[2].rawIdx];
-        if (ws[1].norm === 'مس' && ws[2].norm === 'الانسان') return [ws[0].rawIdx, ws[1].rawIdx, ws[2].rawIdx];
-        if (ws[1].norm === 'انعمنا' && ws[2].norm === 'علي') return [ws[0].rawIdx, ws[1].rawIdx, ws[2].rawIdx];
-      }
-      return null;
-    },
+    match: (ws) =>
+      ws.length >= 2 && (ws[0].norm === 'واذا' || ws[0].norm === 'اذا')
+        ? [ws[0].rawIdx, ws[1].rawIdx]
+        : null,
   },
   {
     id: 'pre-open-alam-tara',
@@ -548,39 +600,37 @@ const OPENING_PATTERNS = [
     match: (ws) =>
       ws.length >= 2 &&
       ['اولم', 'افلم', 'الم'].includes(ws[0].norm) &&
-      ['يروا', 'يسيروا', 'ينظروا', 'يعلموا'].includes(ws[1].norm)
+      ['يروا', 'يسيروا', 'ينظروا', 'يعلموا', 'يهد', 'تاتكم', 'ياتهم', 'يتفكروا', 'يكفهم'].includes(ws[1].norm)
         ? [ws[0].rawIdx, ws[1].rawIdx]
         : null,
   },
   {
     id: 'pre-open-walaqad',
-    nameAr: 'ولقد …',
-    meaningEn: 'And We have certainly sent / given / created',
+    nameAr: 'ولقد … · لقد …',
+    meaningEn: 'And We have certainly sent / given / created / come (all Wa-laqad openings)',
     keepConj: true,
     match: (ws) =>
-      ws.length >= 2 &&
-      (ws[0].norm === 'ولقد' || ws[0].norm === 'لقد') &&
-      ['ارسلنا', 'اتينا', 'صرفنا', 'يسرنا', 'خلقنا', 'انزلنا', 'ضربنا', 'فتنا', 'اخذنا', 'علمتم'].includes(ws[1].norm)
+      ws.length >= 2 && (ws[0].norm === 'ولقد' || ws[0].norm === 'لقد')
         ? [ws[0].rawIdx, ws[1].rawIdx]
         : null,
   },
   {
     id: 'pre-open-inna-alladhina',
     nameAr: 'إن الذين …',
-    meaningEn: 'Indeed, those who believed / disbelieved',
+    meaningEn: 'Indeed, those who believed / disbelieved / said / fear (all Inna alladhina openings)',
     keepConj: true,
     match: (ws) =>
-      ws.length >= 3 && ws[0].norm === 'ان' && ws[1].norm === 'الذين' && ['امنوا', 'كفروا', 'يتلون', 'يخشون', 'ياكلون', 'يكتمون', 'يشترون'].includes(ws[2].norm)
+      ws.length >= 3 && ws[0].norm === 'ان' && ws[1].norm === 'الذين'
         ? [ws[0].rawIdx, ws[1].rawIdx, ws[2].rawIdx]
         : null,
   },
   {
     id: 'pre-open-wa-alladhina',
     nameAr: 'والذين …',
-    meaningEn: 'And those who believed / disbelieved / strive',
+    meaningEn: 'And those who believed / disbelieved / strive / are patient (all Walladhina openings)',
     keepConj: true,
     match: (ws) =>
-      ws.length >= 2 && ws[0].norm === 'والذين' && ['امنوا', 'كفروا', 'جاهدوا', 'هاجروا', 'يقيمون', 'ينفقون', 'يؤتون', 'يتوفون'].includes(ws[1].norm)
+      ws.length >= 2 && ws[0].norm === 'والذين'
         ? [ws[0].rawIdx, ws[1].rawIdx]
         : null,
   },
@@ -590,22 +640,19 @@ const OPENING_PATTERNS = [
     meaningEn: 'And those who disbelieved / believed said',
     keepConj: true,
     match: (ws) =>
-      ws.length >= 3 && stripConj(ws[0].norm) === 'قال' && ws[1].norm === 'الذين' && ['كفروا', 'امنوا', 'اوتوا', 'لا', 'اتبعوا'].includes(ws[2].norm)
+      ws.length >= 3 && stripConj(ws[0].norm) === 'قال' && ws[1].norm === 'الذين'
         ? [ws[0].rawIdx, ws[1].rawIdx, ws[2].rawIdx]
         : null,
   },
   {
     id: 'pre-open-qul-openings',
-    nameAr: 'قل أرأيتم · يا أيها · لو كان · إنما',
-    meaningEn: 'Say: Have you considered / O mankind / If there were',
+    nameAr: 'قل أرأيتم · إن · يا أيها · هل · من · لو · إنما',
+    meaningEn: 'Say: Indeed / Have you considered / O mankind / Who / Is it / If',
     keepConj: true,
     match: (ws) => {
       if (ws.length >= 2 && ws[0].norm === 'قل') {
-        if (['ارايتكم', 'ارايتم', 'يايها', 'ياهل', 'ياعبادي', 'يعبادي', 'انما', 'لو'].includes(ws[1].norm)) {
+        if (['ارايتكم', 'ارايتم', 'يايها', 'ياهل', 'ياعبادي', 'يعبادي', 'انما', 'لو', 'هل', 'من', 'لا', 'ان', 'اني', 'انا', 'الله'].includes(ws[1].norm)) {
           return [ws[0].rawIdx, ws[1].rawIdx];
-        }
-        if (ws.length >= 3 && ws[1].norm === 'ان' && (ws[2].norm === 'ربي' || ws[2].norm === 'الله')) {
-          return [ws[0].rawIdx, ws[1].rawIdx, ws[2].rawIdx];
         }
       }
       return null;
@@ -691,11 +738,11 @@ const OPENING_PATTERNS = [
   },
   {
     id: 'pre-open-wa-ma-kana',
-    nameAr: 'وما كان …',
-    meaningEn: 'And it is not for Allah / a believer / a prophet',
+    nameAr: 'وما كان … · ما كان …',
+    meaningEn: 'And it was not for Allah / a believer / a prophet / their answer',
     keepConj: true,
     match: (ws) =>
-      ws.length >= 3 && (ws[0].norm === 'وما' || ws[0].norm === 'ما') && ws[1].norm === 'كان' && (ws[2].norm === 'الله' || ws[2].norm.startsWith('ل'))
+      ws.length >= 3 && (ws[0].norm === 'وما' || ws[0].norm === 'ما') && ws[1].norm === 'كان'
         ? [ws[0].rawIdx, ws[1].rawIdx, ws[2].rawIdx]
         : null,
   },
@@ -825,6 +872,51 @@ const OPENING_PATTERNS = [
       return null;
     },
   },
+  {
+    id: 'pre-open-hatta-idha',
+    nameAr: 'حتى إذا …',
+    meaningEn: 'Until, when they came / reached / despaired',
+    keepConj: true,
+    match: (ws) =>
+      ws.length >= 3 && ws[0].norm === 'حتي' && ws[1].norm === 'اذا'
+        ? [ws[0].rawIdx, ws[1].rawIdx, ws[2].rawIdx]
+        : null,
+  },
+  {
+    id: 'pre-open-walain',
+    nameAr: 'ولئن …',
+    meaningEn: 'And if you ask them / We give them a taste / We send',
+    keepConj: true,
+    match: (ws) =>
+      ws.length >= 2 && (ws[0].norm === 'ولين' || ws[0].norm === 'ولئن' || ws[0].norm === 'لين')
+        ? [ws[0].rawIdx, ws[1].rawIdx]
+        : null,
+  },
+  {
+    id: 'pre-open-kadhalika',
+    nameAr: 'كذلك … · وكذلك …',
+    meaningEn: 'Thus does Allah make clear / Thus We made / Thus was decreed',
+    keepConj: true,
+    match: (ws) =>
+      ws.length >= 2 && (ws[0].norm === 'كذلك' || ws[0].norm === 'وكذلك')
+        ? [ws[0].rawIdx, ws[1].rawIdx]
+        : null,
+  },
+  {
+    id: 'pre-open-qala-rabbi',
+    nameAr: 'قال رب … · ربنا …',
+    meaningEn: 'He said: My Lord… / Our Lord… (supplication openings)',
+    keepConj: true,
+    match: (ws) => {
+      if (ws.length >= 2 && ws[0].norm === 'قال' && ws[1].norm === 'رب') {
+        return [ws[0].rawIdx, ws[1].rawIdx];
+      }
+      if (ws.length >= 2 && ws[0].norm === 'ربنا') {
+        return [ws[0].rawIdx, ws[1].rawIdx];
+      }
+      return null;
+    },
+  },
 ];
 
 const ENDING_PATTERNS = [
@@ -844,10 +936,10 @@ const ENDING_PATTERNS = [
   {
     id: 'pre-end-laallakum',
     nameAr: 'لعلكم · لعلهم …',
-    meaningEn: 'That you/they may be righteous / reason / be grateful',
+    meaningEn: 'That you/they may be righteous / reason / be grateful (all forms incl. ولعلكم)',
     match: (ws) => {
       const n = ws.length;
-      return n >= 2 && (ws[n - 2].norm === 'لعلكم' || ws[n - 2].norm === 'لعلهم')
+      return n >= 2 && (stripConj(ws[n - 2].norm) === 'لعلكم' || stripConj(ws[n - 2].norm) === 'لعلهم')
         ? [ws[n - 2].rawIdx, ws[n - 1].rawIdx]
         : null;
     },
@@ -897,12 +989,15 @@ const ENDING_PATTERNS = [
   {
     id: 'pre-end-adhab',
     nameAr: 'عذاب …',
-    meaningEn: 'Painful / Great / Humiliating / Severe punishment',
+    meaningEn: 'Painful / Great / Humiliating / Severe / Burning punishment (all positions)',
     match: (ws) => {
-      const n = ws.length;
-      return n >= 2 && ws[n - 2].root === 'عذاب' && ['اليم', 'عظيم', 'مهين', 'شديد', 'مقيم', 'غليظ', 'كبير', 'نكر'].includes(ws[n - 1].root)
-        ? [ws[n - 2].rawIdx, ws[n - 1].rawIdx]
-        : null;
+      const adjs = ['اليم', 'عظيم', 'مهين', 'شديد', 'مقيم', 'غليظ', 'كبير', 'نكر', 'حريق', 'سعير', 'خزي', 'هون', 'سموم', 'خلد', 'جحيم', 'واصب'];
+      for (let i = 0; i <= ws.length - 2; i++) {
+        if (ws[i].root === 'عذاب' && adjs.includes(ws[i + 1].root)) {
+          return [ws[i].rawIdx, ws[i + 1].rawIdx];
+        }
+      }
+      return null;
     },
   },
   {
@@ -995,27 +1090,58 @@ const ENDING_PATTERNS = [
   {
     id: 'pre-end-khalidin-fiha',
     nameAr: 'خالدين فيها (أبدا)',
-    meaningEn: 'Abiding eternally therein',
+    meaningEn: 'Abiding eternally therein (all positions & forms)',
     match: (ws) => {
-      const n = ws.length;
-      if (n >= 3 && morphFold(ws[n - 3].bare) === 'خالدون' && ws[n - 2].norm === 'فيها' && ws[n - 1].root === 'ابد') {
-        return [ws[n - 3].rawIdx, ws[n - 2].rawIdx, ws[n - 1].rawIdx];
-      }
-      if (n >= 2 && morphFold(ws[n - 2].bare) === 'خالدون' && ws[n - 1].norm === 'فيها') {
-        return [ws[n - 2].rawIdx, ws[n - 1].rawIdx];
+      for (let i = 0; i <= ws.length - 2; i++) {
+        if (morphFold(ws[i].bare) === 'خالدون' && (ws[i + 1].norm === 'فيها' || ws[i + 1].norm === 'فيه')) {
+          if (i + 2 < ws.length && ws[i + 2].root === 'ابد') {
+            return [ws[i].rawIdx, ws[i + 1].rawIdx, ws[i + 2].rawIdx];
+          }
+          return [ws[i].rawIdx, ws[i + 1].rawIdx];
+        }
       }
       return null;
     },
   },
   {
     id: 'pre-end-la-verbs',
-    nameAr: 'لا يشعرون · يفقهون · يشكرون · يؤمنون · يظلمون',
-    meaningEn: 'Do not perceive / understand / give thanks / believe / are not wronged',
+    nameAr: 'لا يشعرون · يفقهون · يشكرون · يؤمنون · يظلمون · …',
+    meaningEn: 'Do not perceive / understand / give thanks / believe / see / succeed',
     match: (ws) => {
       const n = ws.length;
+      const verbs = [
+        'يشعرون',
+        'يفقهون',
+        'يشكرون',
+        'يومنون',
+        'يوقنون',
+        'يظلمون',
+        'ينصرون',
+        'يرجعون',
+        'يبصرون',
+        'يسمعون',
+        'يتفكرون',
+        'ينظرون',
+        'يرحمون',
+        'يفلحون',
+        'يهتدون',
+        'يتقون',
+        'يتذكرون',
+        'يذكرون',
+        'يشاوون',
+        'يستطيعون',
+        'يقدرون',
+        'يملكون',
+        'يسالون',
+        'يموتون',
+        'يحزنون',
+        'يخافون',
+        'يشركون',
+        'يعقلون',
+      ];
       return n >= 2 &&
-        (ws[n - 2].norm === 'لا' || ws[n - 2].norm === 'وما') &&
-        ['يشعرون', 'يفقهون', 'يشكرون', 'يومنون', 'يوقنون', 'يظلمون', 'ينصرون', 'يرجعون', 'يبصرون', 'يسمعون', 'يتفكرون'].includes(morphFold(ws[n - 1].bare))
+        ['لا', 'ولا', 'فلا', 'وما'].includes(ws[n - 2].norm) &&
+        verbs.includes(morphFold(ws[n - 1].bare))
         ? [ws[n - 2].rawIdx, ws[n - 1].rawIdx]
         : null;
     },
@@ -1033,8 +1159,8 @@ const ENDING_PATTERNS = [
   },
   {
     id: 'pre-end-min-al',
-    nameAr: 'من الصالحين · الظالمين · الخاسرين · …',
-    meaningEn: 'Among the righteous / wrongdoers / losers / grateful',
+    nameAr: 'من الصالحين · الظالمين · الخاسرين · المؤمنين · …',
+    meaningEn: 'Among the righteous / wrongdoers / losers / believers / grateful',
     match: (ws) => {
       const n = ws.length;
       if (
@@ -1057,9 +1183,73 @@ const ENDING_PATTERNS = [
           'صابرين',
           'محسنين',
           'متقين',
+          'مومنين',
+          'مسلمين',
+          'مفلحين',
+          'مقربين',
+          'منذرين',
+          'مرسلين',
+          'مكذبين',
+          'مشركين',
+          'معتدين',
+          'مستكبرين',
+          'مستغفرين',
+          'مخلصين',
+          'قانتين',
+          'ساجدين',
+          'راكعين',
+          'شاهدين',
+          'عالمين',
+          'جاهلين',
+          'كاذبين',
+          'نادمين',
+          'ضالين',
+          'غاوين',
+          'امنين',
+          'فايزين',
+          'مكرمين',
         ].includes(ws[n - 1].root)
       ) {
         return [ws[n - 2].rawIdx, ws[n - 1].rawIdx];
+      }
+      return null;
+    },
+  },
+  {
+    id: 'pre-end-ulul-albab',
+    nameAr: 'أولو الألباب · أولي الألباب',
+    meaningEn: 'Those of understanding',
+    match: (ws) => {
+      for (let i = 0; i <= ws.length - 2; i++) {
+        if (['اولوا', 'اولو', 'اولي', 'ياولي'].includes(stripConj(ws[i].norm)) && ws[i + 1].root === 'الباب') {
+          return [ws[i].rawIdx, ws[i + 1].rawIdx];
+        }
+      }
+      return null;
+    },
+  },
+  {
+    id: 'pre-end-qalilan-ma',
+    nameAr: 'قليلا ما …',
+    meaningEn: 'Little is it that you give thanks / remember / believe',
+    match: (ws) => {
+      for (let i = 0; i <= ws.length - 3; i++) {
+        if (ws[i].root === 'قليل' && ws[i + 1].norm === 'ما') {
+          return [ws[i].rawIdx, ws[i + 1].rawIdx, ws[i + 2].rawIdx];
+        }
+      }
+      return null;
+    },
+  },
+  {
+    id: 'pre-end-falyatawakkal',
+    nameAr: 'وعلى الله فليتوكل …',
+    meaningEn: 'And upon Allah let the believers / reliant rely',
+    match: (ws) => {
+      for (let i = 0; i <= ws.length - 3; i++) {
+        if (stripConj(ws[i].norm) === 'علي' && ws[i + 1].norm === 'الله' && ws[i + 2].norm.includes('توكل')) {
+          return ws.slice(i, Math.min(ws.length, i + 4)).map((w) => w.rawIdx);
+        }
       }
       return null;
     },
@@ -1161,7 +1351,12 @@ const MID_VERSE_PATTERNS = [
         const w1 = ws[i + 1].norm;
         const w2 = stripConj(ws[i + 2].norm);
         const w3 = ws[i + 3].norm;
-        if ((w0.includes('قيم') || w0.includes('قام')) && w1.includes('صلا') && (w2.includes('اتو') || w2.includes('وتو') || w2.includes('يتا')) && w3.includes('زكا')) {
+        if (
+          (w0.includes('قيم') || w0.includes('قام')) &&
+          (w1.includes('صلا') || w1.includes('صلو')) &&
+          (w2.includes('اتو') || w2.includes('اتي') || w2.includes('وتو') || w2.includes('وتي') || w2.includes('يتا')) &&
+          (w3.includes('زكا') || w3.includes('زكو'))
+        ) {
           return [ws[i].rawIdx, ws[i + 1].rawIdx, ws[i + 2].rawIdx, ws[i + 3].rawIdx];
         }
       }
@@ -1171,11 +1366,16 @@ const MID_VERSE_PATTERNS = [
   {
     id: 'pre-mid-la-khawfun',
     nameAr: 'لا خوف عليهم ولا هم يحزنون',
-    meaningEn: 'No fear upon them, nor shall they grieve',
+    meaningEn: 'No fear upon them, nor shall they grieve (all forms incl. 3:170 & 43:68)',
     match: (ws) => {
       for (let i = 0; i <= ws.length - 5; i++) {
-        if (stripConj(ws[i].norm) === 'لا' && ws[i + 1].norm === 'خوف' && ['عليهم', 'عليكم'].includes(ws[i + 2].norm) && ws[i + 3].norm === 'ولا' && ['هم', 'انتم'].includes(ws[i + 4].norm)) {
-          return ws.slice(i, Math.min(ws.length, i + 6)).map((w) => w.rawIdx);
+        const w0 = stripConj(ws[i].norm);
+        if ((w0 === 'لا' || w0 === 'الا') && ws[i + 1].norm === 'خوف' && ['عليهم', 'عليكم'].includes(ws[i + 2].norm)) {
+          // Handle optional "اليوم" before "ولا" (43:68)
+          const idxWala = ws[i + 3].norm === 'ولا' ? i + 3 : i + 4 < ws.length && ws[i + 4].norm === 'ولا' ? i + 4 : -1;
+          if (idxWala !== -1 && idxWala + 1 < ws.length && ['هم', 'انتم'].includes(ws[idxWala + 1].norm)) {
+            return ws.slice(i, Math.min(ws.length, idxWala + 3)).map((w) => w.rawIdx);
+          }
         }
       }
       return null;
@@ -1197,11 +1397,28 @@ const MID_VERSE_PATTERNS = [
   {
     id: 'pre-mid-maruf-munkar',
     nameAr: 'بالمعروف … عن المنكر',
-    meaningEn: 'Enjoin what is right and forbid what is wrong',
+    meaningEn: 'Enjoin what is right and forbid what is wrong (all 8 verses)',
     match: (ws) => {
-      for (let i = 0; i <= ws.length - 4; i++) {
-        if (ws[i].norm.includes('معروف') && (ws[i + 1].norm.includes('نه') || (i + 2 < ws.length && ws[i + 2].norm.includes('منكر')))) {
-          return ws.slice(Math.max(0, i - 1), Math.min(ws.length, i + 4)).map((w) => w.rawIdx);
+      for (let i = 0; i <= ws.length - 3; i++) {
+        if (ws[i].norm.includes('معروف')) {
+          for (let j = i + 1; j <= Math.min(ws.length - 1, i + 4); j++) {
+            if (ws[j].norm.includes('منكر')) {
+              return ws.slice(Math.max(0, i - 1), j + 1).map((w) => w.rawIdx);
+            }
+          }
+        }
+      }
+      return null;
+    },
+  },
+  {
+    id: 'pre-mid-jannat-adn',
+    nameAr: 'جنات عدن · جنات النعيم',
+    meaningEn: 'Gardens of perpetual residence / Gardens of Pleasure',
+    match: (ws) => {
+      for (let i = 0; i <= ws.length - 2; i++) {
+        if (ws[i].root === 'جنات' && ['عدن', 'نعيم', 'فردوس', 'ماوي'].includes(ws[i + 1].root)) {
+          return [ws[i].rawIdx, ws[i + 1].rawIdx];
         }
       }
       return null;
@@ -1363,11 +1580,11 @@ const MID_VERSE_PATTERNS = [
   {
     id: 'pre-mid-yuhyi',
     nameAr: 'يحيي الأرض · يحيي ويميت',
-    meaningEn: 'Gives life to the earth / gives life and causes death',
+    meaningEn: 'Gives life to the earth / gives life and causes death (handles Uthmani يُحْيِۦ)',
     match: (ws) => {
       for (let i = 0; i <= ws.length - 2; i++) {
         const w0 = stripConj(ws[i].norm);
-        if (['يحيي', 'نحيي', 'احيا', 'احيينا'].includes(w0)) {
+        if (['يحيي', 'يحي', 'نحيي', 'نحي', 'احيا', 'احيينا'].includes(w0)) {
           if (ws[i + 1].norm === 'ويميت' || ws[i + 1].norm === 'ونميت') return [ws[i].rawIdx, ws[i + 1].rawIdx];
           if (i + 3 < ws.length && ws[i + 1].norm === 'الارض' && ws[i + 2].norm === 'بعد') return [ws[i].rawIdx, ws[i + 1].rawIdx, ws[i + 2].rawIdx, ws[i + 3].rawIdx];
         }
@@ -1485,12 +1702,59 @@ const MID_VERSE_PATTERNS = [
   },
   {
     id: 'pre-mid-ashab-jannah-nar',
-    nameAr: 'أصحاب الجنة · النار هم فيها خالدون',
-    meaningEn: 'Companions of Paradise / Fire, abiding eternally therein',
+    nameAr: 'أصحاب الجنة · أصحاب النار',
+    meaningEn: 'Companions of Paradise / Companions of the Fire (all occurrences)',
+    match: (ws) => {
+      for (let i = 0; i <= ws.length - 2; i++) {
+        if (ws[i].root === 'اصحاب' && (ws[i + 1].norm === 'الجنه' || ws[i + 1].norm === 'النار')) {
+          const end =
+            i + 4 < ws.length && ws[i + 2].norm === 'هم' && ws[i + 3].norm === 'فيها'
+              ? i + 5
+              : i + 2;
+          return ws.slice(i, end).map((w) => w.rawIdx);
+        }
+      }
+      return null;
+    },
+  },
+  {
+    id: 'pre-mid-samawat-baynahuma',
+    nameAr: 'السماوات والأرض وما بينهما',
+    meaningEn: 'The heavens and the earth and whatever is between them',
     match: (ws) => {
       for (let i = 0; i <= ws.length - 4; i++) {
-        if (ws[i].norm === 'اصحاب' && (ws[i + 1].norm === 'الجنه' || ws[i + 1].norm === 'النار') && ws[i + 2].norm === 'هم' && ws[i + 3].norm === 'فيها') {
-          return ws.slice(i, Math.min(ws.length, i + 5)).map((w) => w.rawIdx);
+        if (ws[i].norm === 'السماوات' && ws[i + 1].norm === 'والارض' && ws[i + 2].norm === 'وما' && ws[i + 3].norm === 'بينهما') {
+          return [ws[i].rawIdx, ws[i + 1].rawIdx, ws[i + 2].rawIdx, ws[i + 3].rawIdx];
+        }
+      }
+      return null;
+    },
+  },
+  {
+    id: 'pre-mid-saaltahum-man-khalaqa',
+    nameAr: 'ولئن سألتهم من خلق …',
+    meaningEn: 'And if you asked them who created the heavens and earth…',
+    match: (ws) => {
+      for (let i = 0; i <= ws.length - 3; i++) {
+        if (ws[i].norm.includes('سالتهم') && ws[i + 1].norm === 'من') {
+          return ws.slice(Math.max(0, i - 1), Math.min(ws.length, i + 4)).map((w) => w.rawIdx);
+        }
+      }
+      return null;
+    },
+  },
+  {
+    id: 'pre-mid-muminin-muminat',
+    nameAr: 'المؤمنين والمؤمنات · المسلمين والمسلمات',
+    meaningEn: 'Believing men and believing women / Muslim men and women',
+    match: (ws) => {
+      for (let i = 0; i <= ws.length - 2; i++) {
+        if (
+          (ws[i].root === 'مومنين' && ws[i + 1].root === 'مومنات') ||
+          (ws[i].root === 'مسلمين' && ws[i + 1].root === 'مسلمات') ||
+          (ws[i].root === 'منافقين' && ws[i + 1].root === 'منافقات')
+        ) {
+          return [ws[i].rawIdx, ws[i + 1].rawIdx];
         }
       }
       return null;
@@ -1830,13 +2094,10 @@ function buildForRiwaya(riwayaId) {
     addSubgroupWithEntries('cat-openings-transitions', pat.id, pat.nameAr, pat.meaningEn, matched, Boolean(pat.keepConj));
   }
 
-  // 3. Verse Endings
+  // 3. Verse Endings (do NOT suppress legitimate endings just because a Divine Name appeared earlier!)
   for (const pat of ENDING_PATTERNS) {
     const matched = [];
     for (const pv of parsedVerses) {
-      if (pat.id !== 'pre-end-hamdu-lillahi' && divineCoveredVerseEnd.has(`${pv.verse.surah}:${pv.verse.ayah}`)) {
-        continue;
-      }
       const idx = pat.match(pv.words);
       if (idx) matched.push({ verse: pv.verse, rawTokens: pv.rawTokens, indices: idx });
     }
@@ -1920,7 +2181,7 @@ function buildForRiwaya(riwayaId) {
       const fb = b[0].verse;
       return fa.surah !== fb.surah ? fa.surah - fb.surah : fa.ayah - fb.ayah;
     })
-    .slice(0, 75);
+    .slice(0, 90);
 
   rankedClusters.forEach((cluster, idx) => {
     const sorted = [...cluster].sort((a, b) =>
@@ -1962,7 +2223,7 @@ function buildForRiwaya(riwayaId) {
   }
 
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     generatedFrom: riwayaId,
     categories: [
       'cat-names-attributes',
