@@ -41,7 +41,7 @@ import {
   useVoiceReveal,
 } from '../services/voiceReveal';
 
-type QuizSource = 'notebook' | 'quran';
+type QuizSource = 'notebook' | 'preloaded' | 'quran';
 type QuizType = 'guess_verse' | 'next_verse' | 'prev_verse' | 'guess_surah';
 type StarterHintMode = 'none' | 'one' | 'two' | 'three';
 type NextPrevHintMode = 'none' | 'first' | 'last';
@@ -108,6 +108,9 @@ interface QuizCandidate {
 interface QuizViewProps {
   categories: NotebookCategory[];
   entries: SavedVerseEntry[];
+  preloadedCategories: NotebookCategory[];
+  preloadedEntries: SavedVerseEntry[];
+  showPreloadedNotebook: boolean;
   sessions: QuizSessionRecord[];
   activeDataset: RiwayaDataset | null;
   activeVerseLookup: Map<string, QuranVerse>;
@@ -155,6 +158,9 @@ function computeDailyStreak(sessions: readonly QuizSessionRecord[]): number {
 export function QuizView({
   categories,
   entries,
+  preloadedCategories,
+  preloadedEntries,
+  showPreloadedNotebook,
   sessions,
   activeDataset,
   activeVerseLookup,
@@ -323,7 +329,10 @@ export function QuizView({
     () => buildHafsSpanLookup(activeDataset),
     [activeDataset],
   );
-  const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+  const categoryMap = useMemo(
+    () => new Map([...preloadedCategories, ...categories].map((c) => [c.id, c])),
+    [categories, preloadedCategories],
+  );
 
   const totalAnswered = knownCount + missedCount;
   const accuracyPct = totalAnswered > 0 ? Math.round((knownCount / totalAnswered) * 100) : 0;
@@ -333,11 +342,12 @@ export function QuizView({
     if (!activeDataset) return [];
     let raw: QuizCandidate[] = [];
 
-    if (source === 'notebook') {
+    if (source === 'notebook' || source === 'preloaded') {
+      const sourceEntries = source === 'preloaded' ? preloadedEntries : entries;
       const filtered =
         selectedCatId === 'ALL'
-          ? entries
-          : entries.filter((e) => e.categoryId === selectedCatId);
+          ? sourceEntries
+          : sourceEntries.filter((e) => e.categoryId === selectedCatId);
       for (const e of filtered) {
         const resolved = resolveSavedEntryInDataset(
           e,
@@ -388,6 +398,7 @@ export function QuizView({
     source,
     selectedCatId,
     entries,
+    preloadedEntries,
     juzFrom,
     juzTo,
     hizbFrom,
@@ -1129,10 +1140,25 @@ export function QuizView({
             <button
               type="button"
               className={`pill-btn ${source === 'notebook' ? 'active' : ''}`}
-              onClick={() => setSource('notebook')}
+              onClick={() => {
+                setSource('notebook');
+                setSelectedCatId('ALL');
+              }}
             >
               {t.quiz.sourceNotebook} ({formatNumber(entries.length, lang)})
             </button>
+            {showPreloadedNotebook && (
+              <button
+                type="button"
+                className={`pill-btn ${source === 'preloaded' ? 'active' : ''}`}
+                onClick={() => {
+                  setSource('preloaded');
+                  setSelectedCatId('ALL');
+                }}
+              >
+                {t.quiz.sourcePreloaded} ({formatNumber(preloadedEntries.length, lang)})
+              </button>
+            )}
             <button
               type="button"
               className={`pill-btn ${source === 'quran' ? 'active' : ''}`}
@@ -1158,7 +1184,7 @@ export function QuizView({
             ))}
           </div>
 
-          {source === 'notebook' ? (
+          {source === 'notebook' || source === 'preloaded' ? (
             <div className="control-group">
               <span className="group-label">{t.quiz.categoryFilter}</span>
               <select
@@ -1167,7 +1193,7 @@ export function QuizView({
                 onChange={(e) => setSelectedCatId(e.target.value)}
               >
                 <option value="ALL">{t.quiz.allCategories}</option>
-                {categories.map((c) => (
+                {(source === 'preloaded' ? preloadedCategories : categories).map((c) => (
                   <option key={c.id} value={c.id}>
                     {getCategoryDisplayName(c, lang)}
                   </option>
@@ -1441,7 +1467,12 @@ export function QuizView({
                       <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>
                         {dateStr} · {timeStr}{' '}
                         <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>
-                          ({s.source === 'notebook' ? t.quiz.sourceNotebook : t.quiz.sourceQuran}
+                          (
+                          {s.source === 'notebook'
+                            ? t.quiz.sourceNotebook
+                            : s.source === 'preloaded'
+                              ? t.quiz.sourcePreloaded
+                              : t.quiz.sourceQuran}
                           {s.categoryLabel ? ` · ${s.categoryLabel}` : ''})
                         </span>
                       </div>

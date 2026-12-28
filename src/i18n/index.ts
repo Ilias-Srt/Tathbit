@@ -16,6 +16,7 @@ import { v22Locales } from './v22Locales';
 import { v23VoiceLocales } from './v23VoiceLocales';
 import { v24TourEurope } from './v24TourEurope';
 import { v24TourAsia } from './v24TourAsia';
+import { v26Locales } from './v26Locales';
 import type { Language } from '../types/quran';
 
 function withV14(code: Language, base: TranslationDict): TranslationDict {
@@ -51,6 +52,10 @@ function withV14(code: Language, base: TranslationDict): TranslationDict {
         sections: v24.help.sections,
       },
     });
+  }
+  const v26 = v26Locales[code];
+  if (v26) {
+    out = mergeDict(out, v26);
   }
   return out;
 }

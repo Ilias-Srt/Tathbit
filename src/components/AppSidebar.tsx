@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserCircle2,
   X,
@@ -33,6 +34,9 @@ import { getCategoryDisplayName } from '../notebook/notebookLogic';
 
 interface AppSidebarProps {
   activeView: ActiveView;
+  notebookSource: 'mine' | 'preloaded';
+  showPreloadedNotebook: boolean;
+  preloadedCount: number;
   categories: NotebookCategory[];
   subgroups: NotebookSubgroup[];
   entries: SavedVerseEntry[];
@@ -47,6 +51,7 @@ interface AppSidebarProps {
   onSelectBrowse: () => void;
   onSelectPlanner: () => void;
   onSelectQuiz: () => void;
+  onSelectPreloadedNotebook: () => void;
   onSelectNotebookCategory: (catId: string | 'ALL', sgFilter?: 'ALL' | 'NONE' | string) => void;
   onOpenNewCategory: () => void;
   onOpenEditCategory: (cat: NotebookCategory) => void;
@@ -64,6 +69,9 @@ interface AppSidebarProps {
 
 export function AppSidebar({
   activeView,
+  notebookSource,
+  showPreloadedNotebook,
+  preloadedCount,
   categories,
   subgroups,
   entries,
@@ -78,6 +86,7 @@ export function AppSidebar({
   onSelectBrowse,
   onSelectPlanner,
   onSelectQuiz,
+  onSelectPreloadedNotebook,
   onSelectNotebookCategory,
   onOpenNewCategory,
   onOpenEditCategory,
@@ -239,7 +248,7 @@ export function AppSidebar({
 
         <button
           type="button"
-          className={`sidebar-cat-item ${activeView === 'notebook' && selectedCategoryId === 'ALL' ? 'active' : ''}`}
+          className={`sidebar-cat-item ${activeView === 'notebook' && notebookSource === 'mine' && selectedCategoryId === 'ALL' ? 'active' : ''}`}
           onClick={() => {
             onSelectNotebookCategory('ALL', 'ALL');
             onCloseMobile();
@@ -252,9 +261,26 @@ export function AppSidebar({
           <span className="sidebar-count">{formatNumber(entries.length, lang)}</span>
         </button>
 
+        {showPreloadedNotebook && (
+          <button
+            type="button"
+            className={`sidebar-cat-item ${activeView === 'notebook' && notebookSource === 'preloaded' ? 'active' : ''}`}
+            onClick={() => {
+              onSelectPreloadedNotebook();
+              onCloseMobile();
+            }}
+          >
+            <span className="sidebar-cat-label">
+              <Sparkles size={14} />
+              <span>{t.notebook.preloadedTab}</span>
+            </span>
+            <span className="sidebar-count">{formatNumber(preloadedCount, lang)}</span>
+          </button>
+        )}
+
         <div className="sidebar-cat-list">
           {categories.map((cat) => {
-            const isSelected = activeView === 'notebook' && selectedCategoryId === cat.id;
+            const isSelected = activeView === 'notebook' && notebookSource === 'mine' && selectedCategoryId === cat.id;
             const catCount = categoryCounts.get(cat.id) ?? 0;
             const catSgs = subgroupsByCat.get(cat.id) ?? [];
             const catName = getCategoryDisplayName(cat, lang);
@@ -333,7 +359,7 @@ export function AppSidebar({
           <span>{t.notebook.newCategory}</span>
         </button>
 
-        {categories.length < 7 && (
+        {categories.length < 5 && (
           <button
             type="button"
             className="sidebar-add-cat-btn"

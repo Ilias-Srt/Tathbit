@@ -5,6 +5,7 @@ import {
   BookOpenText,
   ChevronDown,
   ChevronUp,
+  CopyPlus,
   Edit3,
   Eye,
   EyeOff,
@@ -15,7 +16,9 @@ import {
   Languages,
   Plus,
   Printer,
+  RotateCcw,
   SlidersHorizontal,
+  Sparkles,
   StickyNote,
   Trash2,
 } from 'lucide-react';
@@ -49,6 +52,11 @@ import { ContextVersesBox } from './ContextVersesBox';
 import { CompareVersesModal, type ComparableVerseItem } from './CompareVersesModal';
 
 interface NotebookViewProps {
+  notebookSource: 'mine' | 'preloaded';
+  showPreloadedNotebook: boolean;
+  myEntriesTotalCount: number;
+  preloadedTotalCount: number;
+  hiddenPreloadedCount: number;
   categories: NotebookCategory[];
   subgroups: NotebookSubgroup[];
   entries: SavedVerseEntry[];
@@ -62,6 +70,11 @@ interface NotebookViewProps {
   onExitFocusMode: () => void;
   lang: Language;
   t: TranslationDict;
+  onChangeNotebookSource: (src: 'mine' | 'preloaded') => void;
+  onToggleShowPreloaded: (show: boolean) => void;
+  onHidePreloadedSubgroup: (subgroupId: string) => void;
+  onRestorePreloadedSubgroups: () => void;
+  onCopyPreloadedEntries: (items: SavedVerseEntry[], subgroupName?: string) => void;
   onSelectCategory: (catId: string | 'ALL') => void;
   onSelectSubgroup: (sgFilter: 'ALL' | 'NONE' | string) => void;
   onUpdateCategoryNote: (categoryId: string, note: string) => void;
@@ -84,6 +97,11 @@ const INITIAL_STUDY_MODE: StudyModeConfig = {
 };
 
 export function NotebookView({
+  notebookSource,
+  showPreloadedNotebook,
+  myEntriesTotalCount,
+  preloadedTotalCount,
+  hiddenPreloadedCount,
   categories,
   subgroups,
   entries,
@@ -97,6 +115,11 @@ export function NotebookView({
   onExitFocusMode,
   lang,
   t,
+  onChangeNotebookSource,
+  onToggleShowPreloaded,
+  onHidePreloadedSubgroup,
+  onRestorePreloadedSubgroups,
+  onCopyPreloadedEntries,
   onSelectCategory,
   onSelectSubgroup,
   onUpdateCategoryNote,
@@ -109,6 +132,7 @@ export function NotebookView({
   onMoveEntry,
   onDeleteEntry,
 }: NotebookViewProps) {
+  const isPreloaded = notebookSource === 'preloaded';
   const [filters, setFilters] = useState<NotebookFilterState>(EMPTY_NOTEBOOK_FILTERS);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [surahSearch, setSurahSearch] = useState('');
@@ -532,8 +556,8 @@ export function NotebookView({
           </div>
 
           <div className="card-actions no-print">
-            {/* Mark Specific Words manually */}
-            {!studyMode.enabled && (
+            {/* Mark Specific Words manually (My Notebook only) */}
+            {!isPreloaded && !studyMode.enabled && (
               <button
                 type="button"
                 className={`card-action-btn ${isMarking || userMarkedSet.size > 0 ? 'saved' : ''}`}
@@ -596,44 +620,57 @@ export function NotebookView({
               <span>{t.verse.compareRiwayatBtn}</span>
             </button>
 
-            {/* Collapsible Note */}
-            <button
-              type="button"
-              className={`card-action-btn ${noteOpen || entry.note.trim() ? 'saved' : ''}`}
-              onClick={() =>
-                setOpenNotesByEntry((prev) => ({ ...prev, [entry.id]: !prev[entry.id] }))
-              }
-            >
-              <StickyNote size={13} />
-              <span>{t.notebook.verseNoteToggle}</span>
-              {entry.note.trim() && <span className="note-filled-dot" />}
-            </button>
-
-            {/* Move to another category/subgroup */}
-            <div className="move-select-wrap" title={t.notebook.moveEntry}>
-              <ArrowRightLeft size={13} />
-              <select
-                className="move-select"
-                value={`${entry.categoryId}::${entry.subgroupId ?? ''}`}
-                onChange={(e) => {
-                  const [nextCatId, nextSgId] = e.target.value.split('::');
-                  if (nextCatId) onMoveEntry(entry.id, nextCatId, nextSgId || null);
-                }}
-                aria-label={t.notebook.moveEntry}
+            {isPreloaded ? (
+              <button
+                type="button"
+                className="card-action-btn"
+                onClick={() => onCopyPreloadedEntries([entry], sg?.name)}
               >
-                {moveSelectOptions}
-              </select>
-            </div>
+                <CopyPlus size={13} />
+                <span>{t.notebook.copyToMyNotebook}</span>
+              </button>
+            ) : (
+              <>
+                {/* Collapsible Note */}
+                <button
+                  type="button"
+                  className={`card-action-btn ${noteOpen || entry.note.trim() ? 'saved' : ''}`}
+                  onClick={() =>
+                    setOpenNotesByEntry((prev) => ({ ...prev, [entry.id]: !prev[entry.id] }))
+                  }
+                >
+                  <StickyNote size={13} />
+                  <span>{t.notebook.verseNoteToggle}</span>
+                  {entry.note.trim() && <span className="note-filled-dot" />}
+                </button>
 
-            <button
-              type="button"
-              className="card-action-btn danger-hover"
-              onClick={() => onDeleteEntry(entry.id)}
-              aria-label={t.notebook.removeEntry}
-              title={t.notebook.removeEntry}
-            >
-              <Trash2 size={13} />
-            </button>
+                {/* Move to another category/subgroup */}
+                <div className="move-select-wrap" title={t.notebook.moveEntry}>
+                  <ArrowRightLeft size={13} />
+                  <select
+                    className="move-select"
+                    value={`${entry.categoryId}::${entry.subgroupId ?? ''}`}
+                    onChange={(e) => {
+                      const [nextCatId, nextSgId] = e.target.value.split('::');
+                      if (nextCatId) onMoveEntry(entry.id, nextCatId, nextSgId || null);
+                    }}
+                    aria-label={t.notebook.moveEntry}
+                  >
+                    {moveSelectOptions}
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  className="card-action-btn danger-hover"
+                  onClick={() => onDeleteEntry(entry.id)}
+                  aria-label={t.notebook.removeEntry}
+                  title={t.notebook.removeEntry}
+                >
+                  <Trash2 size={13} />
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -890,6 +927,68 @@ export function NotebookView({
             : undefined
         }
       >
+        {/* Notebook Source Switcher: My Notebook | Preloaded Mutashabihat (hideable & restorable anytime!) */}
+        <div
+          className="notebook-source-bar"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.45rem',
+            paddingBottom: '0.65rem',
+            marginBottom: '0.65rem',
+            borderBottom: '1px solid var(--border)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`pill-btn ${notebookSource === 'mine' ? 'active' : ''}`}
+              onClick={() => onChangeNotebookSource('mine')}
+            >
+              {t.notebook.myNotebookTab} ({formatNumber(myEntriesTotalCount, lang)})
+            </button>
+            {showPreloadedNotebook && (
+              <button
+                type="button"
+                className={`pill-btn ${notebookSource === 'preloaded' ? 'active' : ''}`}
+                onClick={() => onChangeNotebookSource('preloaded')}
+              >
+                <Sparkles size={13} style={{ marginInlineEnd: 4 }} />
+                {t.notebook.preloadedTab} ({formatNumber(preloadedTotalCount, lang)})
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+            {isPreloaded && hiddenPreloadedCount > 0 && (
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={onRestorePreloadedSubgroups}
+              >
+                <RotateCcw size={12} />
+                <span>
+                  {t.notebook.restoreHiddenBtn} ({formatNumber(hiddenPreloadedCount, lang)})
+                </span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="mini-btn"
+              onClick={() => onToggleShowPreloaded(!showPreloadedNotebook)}
+            >
+              {showPreloadedNotebook ? <EyeOff size={12} /> : <Eye size={12} />}
+              <span>
+                {showPreloadedNotebook
+                  ? t.notebook.hidePreloadedBtn
+                  : t.notebook.showPreloadedBtn}
+              </span>
+            </button>
+          </div>
+        </div>
+
         <div className="notebook-top-row">
           <div style={{ minWidth: 0 }}>
             <h2 className="notebook-view-title">
@@ -903,7 +1002,11 @@ export function NotebookView({
               )}
               <span>{currentTitle}</span>
             </h2>
-            {currentSubtitle && <p className="notebook-view-desc">{currentSubtitle}</p>}
+            {isPreloaded && !activeCategory ? (
+              <p className="notebook-view-desc">{t.notebook.preloadedDesc}</p>
+            ) : (
+              currentSubtitle && <p className="notebook-view-desc">{currentSubtitle}</p>
+            )}
           </div>
 
           <div className="notebook-top-actions">
@@ -946,8 +1049,8 @@ export function NotebookView({
           </div>
         </div>
 
-        {/* Category Tabs right inside Study Mode */}
-        {studyMode.enabled && (
+        {/* Category Tabs — always shown in Preloaded mode OR inside Study Mode */}
+        {(isPreloaded || studyMode.enabled) && (
           <div className="study-category-tabs">
             <button
               type="button"
@@ -997,13 +1100,15 @@ export function NotebookView({
               {formatNumber(categoryCounts.get(activeCategory.id) ?? 0, lang)})
             </button>
 
-            <button
-              type="button"
-              className={`pill-btn ${selectedSubgroupFilter === 'NONE' ? 'active' : ''}`}
-              onClick={() => onSelectSubgroup('NONE')}
-            >
-              {t.notebook.unassignedSubgroup}
-            </button>
+            {!isPreloaded && (
+              <button
+                type="button"
+                className={`pill-btn ${selectedSubgroupFilter === 'NONE' ? 'active' : ''}`}
+                onClick={() => onSelectSubgroup('NONE')}
+              >
+                {t.notebook.unassignedSubgroup}
+              </button>
+            )}
 
             {activeCategorySubgroups.map((sg) => (
               <div key={sg.id} className="subgroup-pill-wrap">
@@ -1014,36 +1119,65 @@ export function NotebookView({
                 >
                   {sg.name} ({formatNumber(subgroupCounts.get(sg.id) ?? 0, lang)})
                 </button>
-                <button
-                  type="button"
-                  className="tiny-icon-btn"
-                  title={t.notebook.editSubgroup}
-                  onClick={() => onOpenEditSubgroup(sg)}
-                >
-                  <Edit3 size={11} />
-                </button>
-                <button
-                  type="button"
-                  className="tiny-icon-btn danger"
-                  title={t.notebook.deleteSubgroup}
-                  onClick={() => onDeleteSubgroup(sg)}
-                >
-                  <Trash2 size={11} />
-                </button>
+                {isPreloaded ? (
+                  <button
+                    type="button"
+                    className="tiny-icon-btn"
+                    title={t.notebook.hideSubgroupBtn}
+                    onClick={() => {
+                      if (selectedSubgroupFilter === sg.id) onSelectSubgroup('ALL');
+                      onHidePreloadedSubgroup(sg.id);
+                    }}
+                  >
+                    <EyeOff size={11} />
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="tiny-icon-btn"
+                      title={t.notebook.editSubgroup}
+                      onClick={() => onOpenEditSubgroup(sg)}
+                    >
+                      <Edit3 size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      className="tiny-icon-btn danger"
+                      title={t.notebook.deleteSubgroup}
+                      onClick={() => onDeleteSubgroup(sg)}
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </>
+                )}
               </div>
             ))}
 
-            <button
-              type="button"
-              className="mini-btn"
-              onClick={() => onOpenNewSubgroup(activeCategory.id)}
-            >
-              <Plus size={12} style={{ verticalAlign: 'middle' }} /> {t.notebook.newSubgroup}
-            </button>
+            {isPreloaded && activeSubgroup && visibleEntries.length > 0 && (
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() => onCopyPreloadedEntries(visibleEntries, activeSubgroup.name)}
+              >
+                <CopyPlus size={12} style={{ verticalAlign: 'middle' }} />{' '}
+                {t.notebook.copyToMyNotebook} ({formatNumber(visibleEntries.length, lang)})
+              </button>
+            )}
+
+            {!isPreloaded && (
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() => onOpenNewSubgroup(activeCategory.id)}
+              >
+                <Plus size={12} style={{ verticalAlign: 'middle' }} /> {t.notebook.newSubgroup}
+              </button>
+            )}
           </div>
         )}
 
-        {(activeCategory || activeSubgroup) && (
+        {!isPreloaded && (activeCategory || activeSubgroup) && (
           <div className="group-note-collapsible">
             <button
               type="button"

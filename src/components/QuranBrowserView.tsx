@@ -7,6 +7,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  ChevronsDown,
   EyeOff,
   FileText,
   FolderPlus,
@@ -16,6 +17,9 @@ import {
   Loader2,
   Mic,
   MicOff,
+  Minus,
+  Pause,
+  Plus,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
@@ -200,7 +204,16 @@ export function QuranBrowserView({
   // Isolated Voice Reveal controller — active in Flow + Hifz AND in word-level Hafs Mushaf Page + Hifz
   const [voiceSessionSeq, setVoiceSessionSeq] = useState<number>(0);
   const [voiceFoundLabel, setVoiceFoundLabel] = useState<string | null>(null);
+  const [voiceJumpHeardText, setVoiceJumpHeardText] = useState<string>('');
   const [voiceCandidates, setVoiceCandidates] = useState<RecitedVerseMatch[]>([]);
+  const voiceJumpResolvedRef = useRef<boolean>(false);
+
+  // Smooth Auto-Scroll controller (active ONLY when continuous scrolling is enabled for the active mode)
+  const AUTO_SCROLL_SPEEDS = [16, 28, 44, 65, 92, 128, 175]; // px/sec
+  const [autoScrollRunning, setAutoScrollRunning] = useState<boolean>(false);
+  const [autoScrollSpeedIdx, setAutoScrollSpeedIdx] = useState<number>(2); // default ~44 px/sec (level 3/7)
+  const autoScrollSpeedRef = useRef<number>(AUTO_SCROLL_SPEEDS[2]);
+  autoScrollSpeedRef.current = AUTO_SCROLL_SPEEDS[autoScrollSpeedIdx] ?? 44;
   const voiceTranscriptHandlerRef = useRef<((text: string) => void) | null>(null);
   const hifzStateRef = useRef<PersistentHifzState>(hifzState);
   hifzStateRef.current = hifzState;
@@ -308,23 +321,26 @@ export function QuranBrowserView({
       if (matches.length === 0) {
         if (forceStopOnEmpty) {
           voiceFindLatestTextRef.current = '';
-          stopFn();
+          voiceJumpResolvedRef.current = true;
+          window.setTimeout(() => stopFn(), 0);
         }
         return;
       }
 
       voiceFindLatestTextRef.current = '';
+      voiceJumpResolvedRef.current = true;
       if (matches.length > 1 && voiceDidYouMeanRef.current) {
         // Multiple verses match across the Quran -> NEVER jump blindly to one; show ALL choices!
         setVoiceCandidates(matches);
-        stopFn();
+        // Defer stop outside Chrome's onresult callback so subsequent mic sessions never deadlock!
+        window.setTimeout(() => stopFn(), 0);
         return;
       }
 
       // Exactly 1 unique match (or "Did you mean...?" disabled in Settings) -> jump straight there!
       setVoiceCandidates([]);
       jumpToLocatedVerse(matches[0].verse);
-      stopFn();
+      window.setTimeout(() => stopFn(), 0);
     },
     [jumpToLocatedVerse],
   );
@@ -335,8 +351,10 @@ export function QuranBrowserView({
     transcriptMode: 'full',
     onSessionStart: () => {
       voiceRevealStopRef.current();
+      voiceJumpResolvedRef.current = false;
       setVoiceCandidates([]);
       setVoiceFoundLabel(null);
+      setVoiceJumpHeardText('');
       voiceFindLatestTextRef.current = '';
       if (voiceFindSettleTimerRef.current !== null) {
         window.clearTimeout(voiceFindSettleTimerRef.current);
@@ -344,9 +362,11 @@ export function QuranBrowserView({
       }
     },
     onTranscript: (text, isFinal) => {
+      if (voiceJumpResolvedRef.current) return;
       const clean = text.trim();
       if (!clean) return;
       voiceFindLatestTextRef.current = clean;
+      setVoiceJumpHeardText(clean);
       if (voiceFindSettleTimerRef.current !== null) {
         window.clearTimeout(voiceFindSettleTimerRef.current);
         voiceFindSettleTimerRef.current = null;
@@ -358,6 +378,7 @@ export function QuranBrowserView({
       const wordCount = clean.split(/\s+/).filter(Boolean).length;
       if (wordCount >= 2) {
         voiceFindSettleTimerRef.current = window.setTimeout(() => {
+          if (voiceJumpResolvedRef.current) return;
           resolveReciteToFind(voiceFindLatestTextRef.current, false, () =>
             voiceJumpStopRef.current(),
           );
@@ -440,6 +461,45 @@ export function QuranBrowserView({
 
   // Exclusive to Browse Complete Quran: Full-Section Riwayat Comparison mode
   const [sectionCompareOn, setSectionCompareOn] = useState<boolean>(false);
+
+  const isContinuousScrollActiveHere =
+    (viewMode === 'mushaf_page' && pageContinuousScroll) ||
+    (viewMode === 'continuous' && flowContinuousScroll) ||
+    (viewMode === 'cards' && cardsContinuousScroll && !sectionCompareOn);
+
+  useEffect(() => {
+    if (!isContinuousScrollActiveHere && autoScrollRunning) {
+      setAutoScrollRunning(false);
+    }
+  }, [isContinuousScrollActiveHere, autoScrollRunning]);
+
+  useEffect(() => {
+    if (!autoScrollRunning || !isContinuousScrollActiveHere) return;
+    let rafId = 0;
+    let lastTs = 0;
+    let carry = 0;
+    const step = (ts: number) => {
+      if (lastTs > 0) {
+        const dt = Math.min(0.1, (ts - lastTs) / 1000);
+        carry += autoScrollSpeedRef.current * dt;
+        const wholePx = Math.floor(carry);
+        if (wholePx >= 1) {
+          carry -= wholePx;
+          window.scrollBy(0, wholePx);
+          const atBottom =
+            window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+          if (atBottom) {
+            setAutoScrollRunning(false);
+            return;
+          }
+        }
+      }
+      lastTs = ts;
+      rafId = window.requestAnimationFrame(step);
+    };
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [autoScrollRunning, isContinuousScrollActiveHere]);
   const [comparePrecision, setComparePrecision] = useState<DiffPrecision>('words');
   const [includeWaqf, setIncludeWaqf] = useState<boolean>(false);
   const [onlyShowDiffs, setOnlyShowDiffs] = useState<boolean>(false);
@@ -1217,11 +1277,12 @@ export function QuranBrowserView({
                 type="button"
                 className={`pill-btn compact voice-jump-pill-btn ${voiceJump.isActive ? 'is-listening' : ''}`}
                 aria-pressed={voiceJump.isActive}
-                aria-label={voiceJump.isActive ? t.voiceReveal.stopBtn : t.voiceReveal.findListening}
+                aria-label={voiceJump.isActive ? t.voiceReveal.stopBtn : t.voiceReveal.jumpToVerseBtn}
                 title={voiceJump.isActive ? t.voiceReveal.stopBtn : t.voiceReveal.findListening}
                 onClick={voiceJump.toggle}
               >
                 {voiceJump.isActive ? <MicOff size={13} /> : <Mic size={13} />}
+                <span>{voiceJump.isActive ? t.voiceReveal.stopBtn : t.voiceReveal.jumpToVerseBtn}</span>
               </button>
             </div>
 
@@ -1415,8 +1476,8 @@ export function QuranBrowserView({
         </div>
       )}
 
-      {/* Live Voice Jump status / error / located-verse feedback (works across Mushaf, Flow & Cards) */}
-      {(voiceJump.isActive || voiceJump.errorCode || voiceFoundLabel) && (
+      {/* Live Voice Jump status / error / heard preview / located-verse feedback (works across Mushaf, Flow & Cards) */}
+      {(voiceJump.isActive || voiceJump.errorCode || voiceFoundLabel || voiceJumpHeardText) && (
         <div
           className={`voice-inline-strip no-print ${voiceJump.errorCode ? 'is-error' : ''}`}
           role="status"
@@ -1444,22 +1505,37 @@ export function QuranBrowserView({
                 <X size={13} />
               </button>
             </>
-          ) : voiceFoundLabel && !voiceJump.isActive ? (
+          ) : voiceJump.isActive ? (
             <>
-              <span>{formatTemplate(t.voiceReveal.foundVerse, { ref: voiceFoundLabel })}</span>
+              <span className="voice-live-dot" />
+              <span>{t.voiceReveal.findListening}</span>
+              {voiceJumpHeardText && (
+                <span className="voice-heard-preview quran-text" dir="rtl" lang="ar">
+                  «{voiceJumpHeardText}»
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              {voiceFoundLabel && (
+                <span>{formatTemplate(t.voiceReveal.foundVerse, { ref: voiceFoundLabel })}</span>
+              )}
+              {voiceJumpHeardText && (
+                <span className="voice-heard-preview quran-text" dir="rtl" lang="ar">
+                  «{voiceJumpHeardText}»
+                </span>
+              )}
               <button
                 type="button"
                 className="tiny-icon-btn"
-                onClick={() => setVoiceFoundLabel(null)}
+                onClick={() => {
+                  setVoiceFoundLabel(null);
+                  setVoiceJumpHeardText('');
+                }}
                 aria-label={t.notebook.close}
               >
                 <X size={13} />
               </button>
-            </>
-          ) : (
-            <>
-              <span className="voice-live-dot" />
-              <span>{t.voiceReveal.findListening}</span>
             </>
           )}
         </div>
@@ -2024,6 +2100,56 @@ export function QuranBrowserView({
           }}
           onClose={() => setMushafSelectedVerse(null)}
         />
+      )}
+
+      {/* Floating Auto-Scroll Control (ONLY when continuous scroll is active) */}
+      {isContinuousScrollActiveHere && (
+        <div
+          className={`quran-autoscroll-fab no-print ${autoScrollRunning ? 'is-running' : ''} ${
+            isMushafMode && toolMode === 'hifz' ? 'has-hifz-dock' : ''
+          }`}
+          role="region"
+          aria-label={t.mushaf.autoScrollStart}
+        >
+          <button
+            type="button"
+            className="autoscroll-main-btn"
+            aria-pressed={autoScrollRunning}
+            title={autoScrollRunning ? t.mushaf.autoScrollPause : t.mushaf.autoScrollStart}
+            onClick={() => setAutoScrollRunning((v) => !v)}
+          >
+            {autoScrollRunning ? <Pause size={14} /> : <ChevronsDown size={15} />}
+          </button>
+          {autoScrollRunning && (
+            <>
+              <button
+                type="button"
+                className="autoscroll-step-btn"
+                disabled={autoScrollSpeedIdx <= 0}
+                title={t.mushaf.autoScrollSlower}
+                aria-label={t.mushaf.autoScrollSlower}
+                onClick={() => setAutoScrollSpeedIdx((i) => Math.max(0, i - 1))}
+              >
+                <Minus size={13} />
+              </button>
+              <span className="autoscroll-speed-label">
+                {formatNumber(autoScrollSpeedIdx + 1, lang)}×
+              </span>
+              <button
+                type="button"
+                className="autoscroll-step-btn"
+                disabled={autoScrollSpeedIdx >= AUTO_SCROLL_SPEEDS.length - 1}
+                title={t.mushaf.autoScrollFaster}
+                aria-label={t.mushaf.autoScrollFaster}
+                onClick={() =>
+                  setAutoScrollSpeedIdx((i) => Math.min(AUTO_SCROLL_SPEEDS.length - 1, i + 1))
+                }
+              >
+                <Plus size={13} />
+              </button>
+            </>
+          )}
+        </div>
       )}
 
       {/* Slim Bottom Hifz Recitation Dock — visible in BOTH Normal and Focus Mode */}

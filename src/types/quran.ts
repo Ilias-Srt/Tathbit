@@ -184,6 +184,8 @@ export interface UserSettings {
   voiceRevealEngine?: VoiceRevealEngineId;
   voiceRevealDebug?: boolean;
   voiceDidYouMean?: boolean;
+  showPreloadedNotebook?: boolean;
+  hiddenPreloadedSubgroups?: string[];
 }
 
 // === Phase 2 & 3: Categories, Subgroups & Saved Verses Notebook ===
@@ -313,7 +315,7 @@ export interface QuizSessionRecord {
   id: string;
   timestamp: number; // ms epoch
   dateKey: string; // YYYY-MM-DD (local date for daily streak)
-  source: 'notebook' | 'quran';
+  source: 'notebook' | 'preloaded' | 'quran';
   categoryLabel?: string;
   quizType: string;
   knownCount: number;

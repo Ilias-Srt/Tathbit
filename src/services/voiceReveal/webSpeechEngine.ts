@@ -69,18 +69,24 @@ export function isWebSpeechSupported(): boolean {
  * Automatically restarts on transient silence stops (common on Android Chrome) while active,
  * and cleanly releases the microphone the instant `stop()` is called.
  */
+// Module-level cooldown tracker so rapid sequential WebSpeechEngine sessions never collide
+// inside Chrome's single shared SpeechRecognitionService!
+let lastEngineStoppedAt = 0;
+
 export class WebSpeechEngine implements VoiceRevealEngineAdapter {
   readonly id = 'web-speech' as const;
 
   private recognition: SpeechRecognitionLike | null = null;
   private active = false;
   private restartTimer: number | null = null;
+  private startCooldownTimer: number | null = null;
   private pulseTimer: number | null = null;
   private speechDetected = false;
   private callbacks: VoiceRevealEngineCallbacks | null = null;
   private lastResultIdx = -1;
   private lastSentLength = 0;
   private transcriptMode: 'delta' | 'full';
+  private retryAttempted = false;
 
   constructor(options?: { transcriptMode?: 'delta' | 'full' }) {
     this.transcriptMode = options?.transcriptMode ?? 'delta';
@@ -98,10 +104,26 @@ export class WebSpeechEngine implements VoiceRevealEngineAdapter {
 
     this.callbacks = callbacks;
     this.active = true;
+    this.retryAttempted = false;
     this.lastResultIdx = -1;
     this.lastSentLength = 0;
 
-    this.spawnSession(Ctor);
+    // Immediately report listening state so UI toggles cleanly even before Chrome fires onstart
+    callbacks.onStatus('listening');
+    callbacks.onLevel(0.14);
+
+    // If a previous SpeechRecognition just stopped, wait briefly so Chrome finishes releasing
+    // the OS microphone stream before spawning the next recognition instance!
+    const sinceLastStop = Date.now() - lastEngineStoppedAt;
+    if (sinceLastStop < 220) {
+      const waitMs = 220 - sinceLastStop;
+      this.startCooldownTimer = window.setTimeout(() => {
+        this.startCooldownTimer = null;
+        if (this.active) this.spawnSession(Ctor);
+      }, waitMs);
+    } else {
+      this.spawnSession(Ctor);
+    }
   }
 
   private spawnSession(Ctor: SpeechRecognitionCtor) {
@@ -233,8 +255,18 @@ export class WebSpeechEngine implements VoiceRevealEngineAdapter {
     try {
       rec.start();
     } catch (err) {
-      this.active = false;
+      // Chrome occasionally throws InvalidStateError if the prior native recognizer is still
+      // finalizing teardown -> retry once cleanly after 260ms before surfacing an error!
       this.cleanupRecognitionOnly();
+      if (!this.retryAttempted && this.active) {
+        this.retryAttempted = true;
+        this.restartTimer = window.setTimeout(() => {
+          this.restartTimer = null;
+          if (this.active) this.spawnSession(Ctor);
+        }, 260);
+        return;
+      }
+      this.active = false;
       cb.onStatus('error');
       cb.onError('unknown', err instanceof Error ? err.message : String(err));
     }
@@ -263,6 +295,10 @@ export class WebSpeechEngine implements VoiceRevealEngineAdapter {
   }
 
   private cleanupRecognitionOnly() {
+    if (this.startCooldownTimer !== null) {
+      window.clearTimeout(this.startCooldownTimer);
+      this.startCooldownTimer = null;
+    }
     if (this.restartTimer !== null) {
       window.clearTimeout(this.restartTimer);
       this.restartTimer = null;
@@ -274,6 +310,7 @@ export class WebSpeechEngine implements VoiceRevealEngineAdapter {
     if (this.recognition) {
       const r = this.recognition;
       this.recognition = null;
+      lastEngineStoppedAt = Date.now();
       r.onstart = null;
       r.onsoundstart = null;
       r.onsoundend = null;
@@ -282,11 +319,13 @@ export class WebSpeechEngine implements VoiceRevealEngineAdapter {
       r.onresult = null;
       r.onerror = null;
       r.onend = null;
+      // Prefer graceful r.stop() FIRST — calling r.abort() synchronously inside onresult on Chrome
+      // can wedge the browser's SpeechRecognitionService until page reload!
       try {
-        r.abort();
+        r.stop();
       } catch {
         try {
-          r.stop();
+          r.abort();
         } catch {
           // Ignore already stopped
         }

@@ -59,9 +59,9 @@ const getVerse = (ds, s, a) => ds.verses.find((v) => v.surah === s && v.ayah ===
 
 console.log('=== Tathbit — Notebook, Categories, Diff, Transliteration & Sync Test Suite ===\n');
 
-// 1. Default 7 categories across 17 languages (EN, AR, DE, ES, IT, RU, UK, MS, ZH, UR, FA, etc.)
+// 1. Default 5 streamlined categories across ALL 17 languages + Preloaded Mutashabihat static JSON audit
 const defaultCats = createDefaultCategories(1000);
-assert.equal(defaultCats.length, 7, 'Must create 7 default categories');
+assert.equal(defaultCats.length, 5, 'Must create 5 default categories');
 for (const c of defaultCats) {
   for (const l of ['en', 'ar', 'de', 'fr', 'es', 'it', 'nl', 'tr', 'ru', 'uk', 'bs', 'id', 'ms', 'zh', 'ur', 'bn', 'fa']) {
     assert.ok(getCategoryDisplayName(c, l).length > 0, `Category ${c.id} missing name for ${l}`);
@@ -70,7 +70,15 @@ for (const c of defaultCats) {
   assert.notEqual(getCategoryDisplayName(c, 'zh'), getCategoryDisplayName(c, 'en'), 'Chinese category name must differ from English');
   assert.match(c.color, /^#[0-9a-f]{6}$/i);
 }
-console.log('  ✓ 7 harmonized default categories localized across ALL 17 languages verified');
+const preloadedJson = JSON.parse(
+  fs.readFileSync(path.join(ROOT, 'data', 'preloaded-mutashabihat.json'), 'utf8'),
+);
+assert.equal(preloadedJson.categories.length, 4, 'Preloaded JSON must populate 4 categories');
+assert.ok(preloadedJson.subgroups.length >= 100, 'Preloaded JSON must include >= 100 subgroups');
+assert.ok(preloadedJson.entries.length >= 2000, 'Preloaded JSON must include >= 2000 verse references');
+console.log(
+  `  ✓ 5 harmonized default categories (17 langs) & preloaded Mutashabihat JSON (${preloadedJson.subgroups.length} groups, ${preloadedJson.entries.length} refs) verified`,
+);
 
 // 2. Canonical Quran ordering (surah ASC, ayah ASC) regardless of insertion order
 const v114 = getVerse(hafs, 114, 1);

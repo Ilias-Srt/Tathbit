@@ -2472,6 +2472,106 @@ body.tathbit-focus-mode .mushaf-floating-bar {
   color: #ffffff;
 }
 
+.voice-heard-preview {
+  display: inline-block;
+  margin-inline-start: 0.45rem;
+  padding: 0.08rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: 1rem;
+  line-height: 1.55;
+  max-width: min(100%, 460px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Floating Auto-Scroll Control (visible when continuous scrolling is enabled in Quran tab) */
+.quran-autoscroll-fab {
+  position: fixed;
+  inset-inline-end: 1.1rem;
+  bottom: 1.15rem;
+  z-index: 44;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.3rem 0.42rem;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.quran-autoscroll-fab.has-hifz-dock {
+  bottom: 4.9rem;
+}
+
+.quran-autoscroll-fab.is-running {
+  border-color: var(--accent);
+}
+
+.autoscroll-main-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+  height: 32px;
+  padding: 0 0.62rem;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.quran-autoscroll-fab.is-running .autoscroll-main-btn {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.autoscroll-step-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.autoscroll-step-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.autoscroll-speed-label {
+  min-width: 2.1rem;
+  text-align: center;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 767px) {
+  .quran-autoscroll-fab {
+    inset-inline-end: 0.75rem;
+    bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .quran-autoscroll-fab.has-hifz-dock {
+    bottom: calc(8.6rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 .voice-didyoumean-item {
   text-align: start;
   width: 100%;

@@ -79,6 +79,11 @@ import {
   makeDuplicateKey,
   sortEntriesCanonically,
 } from './notebook/notebookLogic';
+import {
+  buildPreloadedNotebookView,
+  fetchPreloadedMutashabihatRaw,
+  type PreloadedMutashabihatRaw,
+} from './notebook/preloadedNotebook';
 import { CURATED_THEMES } from './styles/themes';
 import { Header } from './components/Header';
 import { AppSidebar } from './components/AppSidebar';
@@ -225,6 +230,30 @@ export function App() {
   const [redoStack, setRedoStack] = useState<HistorySnapshot[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | 'ALL'>('ALL');
   const [selectedSubgroupFilter, setSelectedSubgroupFilter] = useState<'ALL' | 'NONE' | string>('ALL');
+  const [notebookSource, setNotebookSource] = useState<'mine' | 'preloaded'>('mine');
+  const [preloadedRaw, setPreloadedRaw] = useState<PreloadedMutashabihatRaw | null>(null);
+
+  const showPreloadedNotebook = settings.showPreloadedNotebook !== false;
+  const hiddenPreloadedSubgroups = useMemo(
+    () => settings.hiddenPreloadedSubgroups ?? [],
+    [settings.hiddenPreloadedSubgroups],
+  );
+
+  // Lazily load static pre-computed Mutashabihat JSON once (never recomputed at runtime!)
+  useEffect(() => {
+    if (!showPreloadedNotebook || preloadedRaw) return;
+    let active = true;
+    void fetchPreloadedMutashabihatRaw()
+      .then((raw) => {
+        if (active) setPreloadedRaw(raw);
+      })
+      .catch(() => {
+        // Offline before first precache — silently retry on next toggle
+      });
+    return () => {
+      active = false;
+    };
+  }, [showPreloadedNotebook, preloadedRaw]);
 
   // Modals, Tour, Cloud Sync (Supabase), Legal, Support & Toast
   const [managerOpen, setManagerOpen] = useState(false);
@@ -565,6 +594,19 @@ export function App() {
     }
     return map;
   }, [activeDataset]);
+
+  const preloadedNotebook = useMemo(
+    () =>
+      preloadedRaw
+        ? buildPreloadedNotebookView(
+            preloadedRaw,
+            settings.language,
+            hiddenPreloadedSubgroups,
+            activeVerseLookup,
+          )
+        : { categories: [], subgroups: [], entries: [], rawSubgroups: [] },
+    [preloadedRaw, settings.language, hiddenPreloadedSubgroups, activeVerseLookup],
+  );
 
   const surahMap = useMemo(
     () => new Map((activeDataset?.surahs ?? []).map((s) => [s.number, s])),
@@ -1950,6 +1992,9 @@ export function App() {
         {/* Persistent Desktop Sidebar (Left in EN/LTR, Right in AR/RTL) + Slide-over Mobile Drawer */}
         <AppSidebar
           activeView={activeView}
+          notebookSource={notebookSource}
+          showPreloadedNotebook={showPreloadedNotebook}
+          preloadedCount={preloadedNotebook.entries.length}
           categories={categories}
           subgroups={subgroups}
           entries={savedEntries}
@@ -1964,7 +2009,14 @@ export function App() {
           onSelectBrowse={() => setActiveView('browse')}
           onSelectPlanner={() => setActiveView('planner')}
           onSelectQuiz={() => setActiveView('quiz')}
+          onSelectPreloadedNotebook={() => {
+            setNotebookSource('preloaded');
+            setSelectedCategoryId('ALL');
+            setSelectedSubgroupFilter('ALL');
+            setActiveView('notebook');
+          }}
           onSelectNotebookCategory={(catId, sgFilter = 'ALL') => {
+            setNotebookSource('mine');
             setSelectedCategoryId(catId);
             setSelectedSubgroupFilter(sgFilter);
             setActiveView('notebook');
@@ -2252,9 +2304,26 @@ export function App() {
             />
           ) : activeView === 'notebook' ? (
             <NotebookView
-              categories={categories}
-              subgroups={subgroups}
-              entries={savedEntries}
+              notebookSource={showPreloadedNotebook ? notebookSource : 'mine'}
+              showPreloadedNotebook={showPreloadedNotebook}
+              myEntriesTotalCount={savedEntries.length}
+              preloadedTotalCount={preloadedNotebook.entries.length}
+              hiddenPreloadedCount={hiddenPreloadedSubgroups.length}
+              categories={
+                showPreloadedNotebook && notebookSource === 'preloaded'
+                  ? preloadedNotebook.categories
+                  : categories
+              }
+              subgroups={
+                showPreloadedNotebook && notebookSource === 'preloaded'
+                  ? preloadedNotebook.subgroups
+                  : subgroups
+              }
+              entries={
+                showPreloadedNotebook && notebookSource === 'preloaded'
+                  ? preloadedNotebook.entries
+                  : savedEntries
+              }
               selectedCategoryId={selectedCategoryId}
               selectedSubgroupFilter={selectedSubgroupFilter}
               activeDataset={activeDataset}
@@ -2265,6 +2334,85 @@ export function App() {
               onExitFocusMode={() => setFocusMode(false)}
               lang={settings.language}
               t={t}
+              onChangeNotebookSource={(src) => {
+                setNotebookSource(src);
+                setSelectedCategoryId('ALL');
+                setSelectedSubgroupFilter('ALL');
+              }}
+              onToggleShowPreloaded={(show) => {
+                updateSettings({ showPreloadedNotebook: show });
+                if (!show && notebookSource === 'preloaded') {
+                  setNotebookSource('mine');
+                  setSelectedCategoryId('ALL');
+                  setSelectedSubgroupFilter('ALL');
+                }
+              }}
+              onHidePreloadedSubgroup={(sgId) => {
+                if (hiddenPreloadedSubgroups.includes(sgId)) return;
+                updateSettings({
+                  hiddenPreloadedSubgroups: [...hiddenPreloadedSubgroups, sgId],
+                });
+              }}
+              onRestorePreloadedSubgroups={() => {
+                updateSettings({ hiddenPreloadedSubgroups: [] });
+              }}
+              onCopyPreloadedEntries={(items, sgName) => {
+                if (items.length === 0 || !activeDataset) return;
+                const targetCatId = items[0].categoryId;
+                const now = Date.now();
+                pushUndoSnapshot();
+                if (!categories.some((c) => c.id === targetCatId)) {
+                  const defCat = createDefaultCategories(now).find((c) => c.id === targetCatId);
+                  if (defCat) {
+                    setCategories((prev) => [...prev, defCat]);
+                    void putCategory(defCat);
+                  }
+                }
+                let targetSgId: string | null = null;
+                if (sgName) {
+                  const existingSg = subgroups.find(
+                    (s) => s.categoryId === targetCatId && s.name === sgName,
+                  );
+                  if (existingSg) {
+                    targetSgId = existingSg.id;
+                  } else {
+                    const createdSg: NotebookSubgroup = {
+                      id: `sg-${now}-${Math.random().toString(36).slice(2, 6)}`,
+                      categoryId: targetCatId,
+                      name: sgName,
+                      description: '',
+                      createdAt: now,
+                      updatedAt: now,
+                    };
+                    targetSgId = createdSg.id;
+                    setSubgroups((prev) => [...prev, createdSg]);
+                    void putSubgroup(createdSg);
+                  }
+                }
+                const mappedVerses = items
+                  .map((it) => {
+                    const v = activeVerseLookup.get(`${it.surah}:${it.ayah}`);
+                    return v
+                      ? {
+                          verse: v,
+                          riwayaId: settings.activeRiwayaId,
+                          highlightedWordIndices: it.highlightedWordIndices,
+                        }
+                      : null;
+                  })
+                  .filter((x): x is NonNullable<typeof x> => x !== null);
+                const res = addVersesWithDuplicateGuard(
+                  savedEntries,
+                  mappedVerses,
+                  targetCatId,
+                  targetSgId,
+                );
+                if (res.addedEntries.length > 0) {
+                  setSavedEntries(res.nextEntries);
+                  void putSavedEntriesBatch(res.addedEntries);
+                }
+                announceAssignment(res.addedCount, res.skippedCount, targetCatId, targetSgId);
+              }}
               onSelectCategory={setSelectedCategoryId}
               onSelectSubgroup={setSelectedSubgroupFilter}
               onUpdateCategoryNote={handleUpdateCategoryNote}
@@ -2285,6 +2433,9 @@ export function App() {
             <QuizView
               categories={categories}
               entries={savedEntries}
+              preloadedCategories={preloadedNotebook.categories}
+              preloadedEntries={preloadedNotebook.entries}
+              showPreloadedNotebook={showPreloadedNotebook}
               sessions={quizSessions}
               activeDataset={activeDataset}
               activeVerseLookup={activeVerseLookup}
