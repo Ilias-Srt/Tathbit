@@ -516,9 +516,12 @@ export function matchSpokenOnActivePage(
     };
   }
 
+  // Track which spoken indices matched during direct forward scan so we can rescan earlier
+  // incomplete verses on the active page if the user repeats an earlier verse to fill a missed word!
   const runFromCursor = (startIdx: number) => {
     const remainingHidden = new Set(hiddenKeySet);
     const revealedKeys: string[] = [];
+    const consumedSpokenIndices = new Set<number>();
     let cursor = findNextHiddenIndex(pageWords, remainingHidden, startIdx);
     let consumedSpokenCount = 0;
 
@@ -534,6 +537,11 @@ export function matchSpokenOnActivePage(
         }
       }
       cursor = findNextHiddenIndex(pageWords, remainingHidden, advanceAfterIdx + 1);
+    };
+
+    const markSpokenConsumed = (fromIdx: number, count: number) => {
+      for (let i = fromIdx; i < fromIdx + count; i++) consumedSpokenIndices.add(i);
+      consumedSpokenCount = Math.max(consumedSpokenCount, fromIdx + count);
     };
 
     for (let sIdx = 0; sIdx < spokenTokens.length && cursor < pageWords.length; sIdx++) {
@@ -565,8 +573,8 @@ export function matchSpokenOnActivePage(
           const muqSpan = matchMuqattaatTokens(spokenTokens, sIdx, target);
           if (muqSpan > 0) {
             revealExactIndices([targetIdx], targetIdx);
+            markSpokenConsumed(sIdx, muqSpan);
             sIdx += muqSpan - 1;
-            consumedSpokenCount = sIdx + 1;
             break;
           }
         }
@@ -574,8 +582,8 @@ export function matchSpokenOnActivePage(
         // 1. Check 2-spoken -> 1-target contraction (e.g. "يا أيها" -> "يَـٰٓأَيُّهَا")
         if (nextSForms && matchesTwoSpokenToOneTarget(sForms, nextSForms, target, offset)) {
           revealExactIndices([targetIdx], targetIdx);
+          markSpokenConsumed(sIdx, 2);
           sIdx += 1;
-          consumedSpokenCount = sIdx + 1;
           break;
         }
 
@@ -583,7 +591,7 @@ export function matchSpokenOnActivePage(
         const { score, maxLen } = bestVariantPairScore(sForms, target.singleVariants);
         if (isAcceptableWordMatch(score, maxLen, offset)) {
           revealExactIndices([targetIdx], targetIdx);
-          consumedSpokenCount = sIdx + 1;
+          markSpokenConsumed(sIdx, 1);
           break;
         }
 
@@ -600,8 +608,8 @@ export function matchSpokenOnActivePage(
           const nextCheck = bestVariantPairScore(nextSForms, pageWords[targetIdx + 1].singleVariants);
           if (isAcceptableWordMatch(nextCheck.score, nextCheck.maxLen, 0)) {
             revealExactIndices([targetIdx, targetIdx + 1], targetIdx + 1);
+            markSpokenConsumed(sIdx, 2);
             sIdx += 1;
-            consumedSpokenCount = sIdx + 1;
             break;
           }
         }
@@ -614,26 +622,250 @@ export function matchSpokenOnActivePage(
           matchesOneSpokenToTwoTargets(sForms, target, pageWords[targetIdx + 1], offset)
         ) {
           revealExactIndices([targetIdx, targetIdx + 1], targetIdx + 1);
-          consumedSpokenCount = sIdx + 1;
+          markSpokenConsumed(sIdx, 1);
           break;
         }
       }
     }
 
-    return { revealedKeys, nextCursorIndex: cursor, consumedSpokenCount };
+    return {
+      revealedKeys,
+      nextCursorIndex: cursor,
+      consumedSpokenCount,
+      remainingHidden,
+      consumedSpokenIndices,
+    };
+  };
+
+  /**
+   * Rescans earlier (and current) incomplete verses on the active page — strictly up through
+   * `maxVerseKey` (never peeking ahead into future verses!) — when a verse still has >= 1 hidden
+   * word and the learner repeats that verse (or its missed phrase) to fill the gap.
+   */
+  const rescanIncompleteEarlierVerses = (
+    maxPageIdx: number,
+    remainingHidden: Set<string>,
+    alreadyConsumedSpoken: ReadonlySet<number>,
+  ): { revealedKeys: string[]; consumedMax: number } => {
+    // Group pageWords into ordered verses up through the verse containing `maxPageIdx`
+    const maxVerseKey =
+      maxPageIdx < pageWords.length
+        ? pageWords[maxPageIdx].verseKey
+        : pageWords[pageWords.length - 1].verseKey;
+
+    const verseGroups: Array<{ verseKey: string; words: PreparedTargetWord[] }> = [];
+    for (let i = 0; i < pageWords.length; i++) {
+      const w = pageWords[i];
+      if (verseGroups.length === 0 || verseGroups[verseGroups.length - 1].verseKey !== w.verseKey) {
+        if (verseGroups.length > 0 && verseGroups[verseGroups.length - 1].verseKey === maxVerseKey) {
+          break; // HARD STOP: never scan verses AFTER current cursor's Ayah!
+        }
+        verseGroups.push({ verseKey: w.verseKey, words: [w] });
+      } else {
+        verseGroups[verseGroups.length - 1].words.push(w);
+      }
+    }
+
+    // Filter to verses that have >= 1 hidden word AND were already started (or strictly earlier than cursor)
+    const latestOrderIdx = verseGroups.length - 1;
+    const incompleteVerses = verseGroups
+      .map((vg, orderIdx) => {
+        const hasHidden = vg.words.some((w) => remainingHidden.has(w.key));
+        const hasRevealed = vg.words.some((w) => !remainingHidden.has(w.key));
+        return { ...vg, orderIdx, hasHidden, hasRevealed };
+      })
+      .filter((vg) => vg.hasHidden && (vg.hasRevealed || vg.orderIdx < latestOrderIdx));
+
+    if (incompleteVerses.length === 0) {
+      return { revealedKeys: [], consumedMax: 0 };
+    }
+
+    // Build contiguous unconsumed spoken segments so a repeat spoken before or after a direct match is checked cleanly
+    const spokenSegments: Array<{ startS: number; tokens: string[][] }> = [];
+    let segStart = -1;
+    for (let i = 0; i <= spokenTokens.length; i++) {
+      const isFree = i < spokenTokens.length && !alreadyConsumedSpoken.has(i);
+      if (isFree && segStart === -1) {
+        segStart = i;
+      } else if (!isFree && segStart !== -1) {
+        spokenSegments.push({ startS: segStart, tokens: spokenTokens.slice(segStart, i) });
+        segStart = -1;
+      }
+    }
+    if (spokenSegments.length === 0) {
+      return { revealedKeys: [], consumedMax: 0 };
+    }
+
+    const revealedKeys: string[] = [];
+    let consumedMax = 0;
+
+    // Scan from most-recent incomplete verse backwards (learners usually repeat the verse just recited)
+    for (let gIdx = incompleteVerses.length - 1; gIdx >= 0; gIdx--) {
+      const vg = incompleteVerses[gIdx];
+      const vWords = vg.words;
+      const isRecentVerse = vg.orderIdx >= latestOrderIdx - 1;
+
+      for (const seg of spokenSegments) {
+        const segToks = seg.tokens;
+        if (segToks.length === 0) continue;
+
+        let bestMatchCount = 0;
+        let bestHiddenHits: string[] = [];
+        let bestEndS = -1;
+
+        // Slide start position across the full verse (including already-revealed context words!)
+        // If an earlier verse has 0 revealed words yet, require starting from its very first word (startW === 0).
+        const maxStartW = vg.hasRevealed ? vWords.length : 1;
+        for (let startW = 0; startW < maxStartW; startW++) {
+          let wIdx = startW;
+          let sIdx = 0;
+          let matchedTotal = 0;
+          let hiddenHits: string[] = [];
+          let lastS = -1;
+          let consecutiveMisses = 0;
+
+          while (sIdx < segToks.length && wIdx < vWords.length) {
+            const sp = segToks[sIdx];
+            const nextSp = sIdx + 1 < segToks.length ? segToks[sIdx + 1] : null;
+            const tw = vWords[wIdx];
+
+            if (tw.muqattaatSequence) {
+              const muq = matchMuqattaatTokens(segToks, sIdx, tw);
+              if (muq > 0) {
+                matchedTotal++;
+                if (remainingHidden.has(tw.key)) hiddenHits.push(tw.key);
+                lastS = sIdx + muq - 1;
+                sIdx += muq;
+                wIdx++;
+                consecutiveMisses = 0;
+                continue;
+              }
+            }
+
+            if (nextSp && matchesTwoSpokenToOneTarget(sp, nextSp, tw, 0)) {
+              matchedTotal++;
+              if (remainingHidden.has(tw.key)) hiddenHits.push(tw.key);
+              lastS = sIdx + 1;
+              sIdx += 2;
+              wIdx++;
+              consecutiveMisses = 0;
+              continue;
+            }
+
+            const { score, maxLen } = bestVariantPairScore(sp, tw.singleVariants);
+            if (isAcceptableWordMatch(score, maxLen, 0)) {
+              matchedTotal++;
+              if (remainingHidden.has(tw.key)) hiddenHits.push(tw.key);
+              lastS = sIdx;
+              sIdx++;
+              wIdx++;
+              consecutiveMisses = 0;
+              continue;
+            }
+
+            if (
+              wIdx + 1 < vWords.length &&
+              matchesOneSpokenToTwoTargets(sp, tw, vWords[wIdx + 1], 0)
+            ) {
+              matchedTotal += 2;
+              if (remainingHidden.has(tw.key)) hiddenHits.push(tw.key);
+              if (remainingHidden.has(vWords[wIdx + 1].key)) hiddenHits.push(vWords[wIdx + 1].key);
+              lastS = sIdx;
+              sIdx++;
+              wIdx += 2;
+              consecutiveMisses = 0;
+              continue;
+            }
+
+            // Allow skipping 1 verse word if the next verse word matches strongly (without unlocking skipped word)
+            if (matchedTotal > 0 && wIdx + 1 < vWords.length) {
+              const la = bestVariantPairScore(sp, vWords[wIdx + 1].singleVariants);
+              if (isAcceptableWordMatch(la.score, la.maxLen, 1)) {
+                matchedTotal++;
+                if (remainingHidden.has(vWords[wIdx + 1].key)) hiddenHits.push(vWords[wIdx + 1].key);
+                lastS = sIdx;
+                sIdx++;
+                wIdx += 2;
+                consecutiveMisses = 0;
+                continue;
+              }
+            }
+
+            if (matchedTotal === 0) {
+              break;
+            }
+            consecutiveMisses++;
+            if (consecutiveMisses > 1) break;
+            sIdx++;
+          }
+
+          if (
+            hiddenHits.length > 0 &&
+            (hiddenHits.length > bestHiddenHits.length ||
+              (hiddenHits.length === bestHiddenHits.length && matchedTotal > bestMatchCount))
+          ) {
+            bestMatchCount = matchedTotal;
+            bestHiddenHits = hiddenHits;
+            bestEndS = lastS;
+          }
+        }
+
+        // Strict verification: require either a genuine >=2-word repeat of the verse/phrase
+        // OR (when user spoke just 1 isolated correction word for a recent verse) a very strict single-word match.
+        let accept = bestHiddenHits.length > 0 && bestMatchCount >= 2;
+        if (!accept && bestHiddenHits.length === 1 && segToks.length === 1 && isRecentVerse) {
+          const targetWord = vWords.find((w) => w.key === bestHiddenHits[0]);
+          if (targetWord) {
+            const check = bestVariantPairScore(segToks[0], targetWord.singleVariants);
+            if (check.maxLen >= 3 && check.score >= 0.85) {
+              accept = true;
+            }
+          }
+        }
+
+        if (accept) {
+          for (const k of bestHiddenHits) {
+            if (remainingHidden.has(k)) {
+              remainingHidden.delete(k);
+              revealedKeys.push(k);
+            }
+          }
+          if (bestEndS >= 0) {
+            consumedMax = Math.max(consumedMax, seg.startS + bestEndS + 1);
+          }
+        }
+      }
+    }
+
+    return { revealedKeys, consumedMax };
   };
 
   // Attempt 1: Match strictly from the active cursor
   const direct = runFromCursor(initialCursor);
-  if (direct.revealedKeys.length > 0) {
+  // Also rescan earlier/current incomplete verses on the active page in case the learner repeated
+  // an earlier verse to fill a skipped/hidden word (respecting strict Same-Ayah-Locking: never scans future verses!)
+  const repeatRescan = rescanIncompleteEarlierVerses(
+    initialCursor,
+    direct.remainingHidden,
+    direct.consumedSpokenIndices,
+  );
+
+  const combinedRevealed = [...repeatRescan.revealedKeys, ...direct.revealedKeys];
+  if (combinedRevealed.length > 0) {
+    const finalCursor =
+      direct.revealedKeys.length > 0
+        ? direct.nextCursorIndex
+        : findNextHiddenIndex(pageWords, direct.remainingHidden, initialCursor);
     return {
-      revealedKeys: direct.revealedKeys,
-      nextCursorIndex: direct.nextCursorIndex,
-      nextCursorKey:
-        direct.nextCursorIndex < pageWords.length ? pageWords[direct.nextCursorIndex].key : null,
-      lastRevealedKey: direct.revealedKeys[direct.revealedKeys.length - 1],
+      revealedKeys: combinedRevealed,
+      nextCursorIndex: finalCursor,
+      nextCursorKey: finalCursor < pageWords.length ? pageWords[finalCursor].key : null,
+      lastRevealedKey:
+        direct.revealedKeys.length > 0
+          ? direct.revealedKeys[direct.revealedKeys.length - 1]
+          : repeatRescan.revealedKeys[repeatRescan.revealedKeys.length - 1],
       anchoredMidPage: false,
-      consumedSpokenCount: direct.consumedSpokenCount,
+      consumedSpokenCount: Math.max(direct.consumedSpokenCount, repeatRescan.consumedMax),
       totalSpokenCount: spokenTokens.length,
     };
   }
@@ -1133,6 +1365,100 @@ function isStrictQuizWordMatch(score: number, maxLen: number, isLookahead: boole
   return score >= 0.8;
 }
 
+function runOrderedQuizPass(
+  spokenTokens: readonly string[][],
+  startS: number,
+  targetEntries: ReadonlyArray<{ prepared: PreparedTargetWord; rawTokenIdx: number }>,
+  startT: number,
+): {
+  matchedTargets: Map<number, number>; // targetIndex -> best similarity
+  consumedSpoken: Set<number>;
+  lastMatchedTargetIdx: number;
+} {
+  const total = targetEntries.length;
+  const matchedTargets = new Map<number, number>();
+  const consumedSpoken = new Set<number>();
+  let sIdx = startS;
+  let tIdx = startT;
+  let lastMatchedTargetIdx = -1;
+
+  while (sIdx < spokenTokens.length && tIdx < total) {
+    const sp = spokenTokens[sIdx];
+    const { prepared: tw } = targetEntries[tIdx];
+
+    // 0. Muqatta'at sequence check (e.g. الم -> ألف لام ميم)
+    if (tw.muqattaatSequence) {
+      const muq = matchMuqattaatTokens(spokenTokens, sIdx, tw);
+      if (muq > 0) {
+        matchedTargets.set(tIdx, Math.max(matchedTargets.get(tIdx) ?? 0, 0.95));
+        for (let k = sIdx; k < sIdx + muq; k++) consumedSpoken.add(k);
+        lastMatchedTargetIdx = tIdx;
+        sIdx += muq;
+        tIdx++;
+        continue;
+      }
+    }
+
+    // 1. Direct 1-to-1 strict match at tIdx
+    const direct = bestVariantPairScore(sp, tw.singleVariants);
+    if (isStrictQuizWordMatch(direct.score, direct.maxLen, false)) {
+      matchedTargets.set(tIdx, Math.max(matchedTargets.get(tIdx) ?? 0, direct.score));
+      consumedSpoken.add(sIdx);
+      lastMatchedTargetIdx = tIdx;
+      sIdx++;
+      tIdx++;
+      continue;
+    }
+
+    // 2. 2 spoken -> 1 Uthmani contraction (e.g. يا ايها -> يأيها)
+    if (
+      sIdx + 1 < spokenTokens.length &&
+      matchesTwoSpokenToOneTarget(sp, spokenTokens[sIdx + 1], tw, 0)
+    ) {
+      matchedTargets.set(tIdx, Math.max(matchedTargets.get(tIdx) ?? 0, 0.9));
+      consumedSpoken.add(sIdx);
+      consumedSpoken.add(sIdx + 1);
+      lastMatchedTargetIdx = tIdx;
+      sIdx += 2;
+      tIdx++;
+      continue;
+    }
+
+    // 3. 1 spoken -> 2 adjacent targets (e.g. يايها -> يا ايها)
+    if (
+      tIdx + 1 < total &&
+      matchesOneSpokenToTwoTargets(sp, tw, targetEntries[tIdx + 1].prepared, 0)
+    ) {
+      matchedTargets.set(tIdx, Math.max(matchedTargets.get(tIdx) ?? 0, 0.9));
+      matchedTargets.set(tIdx + 1, Math.max(matchedTargets.get(tIdx + 1) ?? 0, 0.9));
+      consumedSpoken.add(sIdx);
+      lastMatchedTargetIdx = tIdx + 1;
+      sIdx++;
+      tIdx += 2;
+      continue;
+    }
+
+    // 4. Strict 1-word lookahead (allows skipping a single missed word WITHOUT revealing the skipped word!)
+    if (tIdx + 1 < total) {
+      const nextEntry = targetEntries[tIdx + 1];
+      const la = bestVariantPairScore(sp, nextEntry.prepared.singleVariants);
+      if (isStrictQuizWordMatch(la.score, la.maxLen, true)) {
+        matchedTargets.set(tIdx + 1, Math.max(matchedTargets.get(tIdx + 1) ?? 0, la.score));
+        consumedSpoken.add(sIdx);
+        lastMatchedTargetIdx = tIdx + 1;
+        sIdx++;
+        tIdx += 2;
+        continue;
+      }
+    }
+
+    // Otherwise skip this noisy spoken token
+    sIdx++;
+  }
+
+  return { matchedTargets, consumedSpoken, lastMatchedTargetIdx };
+}
+
 function evaluateQuizAgainstSlice(
   spokenTokens: readonly string[][],
   targetEntries: ReadonlyArray<{ prepared: PreparedTargetWord; rawTokenIdx: number }>,
@@ -1149,90 +1475,76 @@ function evaluateQuizAgainstSlice(
     };
   }
 
-  // Strict ordered word-by-word alignment (max 1-word lookahead with high bar)
-  // Reveals ONLY words that actually sound very close to the target word!
-  let sIdx = 0;
-  let tIdx = 0;
-  let matchedWords = 0;
+  // Pass 1: Strict ordered word-by-word alignment from start of verse
+  const pass1 = runOrderedQuizPass(spokenTokens, 0, targetEntries, 0);
+  const mergedTargets = new Map<number, number>(pass1.matchedTargets);
+  const allConsumed = new Set<number>(pass1.consumedSpoken);
+  let lastMatchedTargetIdx = pass1.lastMatchedTargetIdx;
+
+  // Pass 2 (Repeat Rescan): If >= 1 word was missed and the learner repeated the verse
+  // (either full repeat from word 0 or repeating a phrase containing the missed word),
+  // rescan unconsumed spoken tokens and merge newly heard words!
+  if (mergedTargets.size < total && allConsumed.size < spokenTokens.length) {
+    // 2a. Check for full-verse repeat starting at any unconsumed spoken token that matches targetEntries[0]
+    for (let s = 0; s < spokenTokens.length && mergedTargets.size < total; s++) {
+      if (allConsumed.has(s)) continue;
+      const firstCheck = bestVariantPairScore(spokenTokens[s], targetEntries[0].prepared.singleVariants);
+      const isMuqStart =
+        Boolean(targetEntries[0].prepared.muqattaatSequence) &&
+        matchMuqattaatTokens(spokenTokens, s, targetEntries[0].prepared) > 0;
+      if (isMuqStart || isStrictQuizWordMatch(firstCheck.score, firstCheck.maxLen, false)) {
+        const repeatPass = runOrderedQuizPass(spokenTokens, s, targetEntries, 0);
+        if (repeatPass.matchedTargets.size >= 2 || repeatPass.matchedTargets.size === total) {
+          for (const [ti, sc] of repeatPass.matchedTargets) {
+            mergedTargets.set(ti, Math.max(mergedTargets.get(ti) ?? 0, sc));
+            if (ti > lastMatchedTargetIdx) lastMatchedTargetIdx = ti;
+          }
+          for (const ci of repeatPass.consumedSpoken) allConsumed.add(ci);
+        }
+      }
+    }
+
+    // 2b. Check for partial-phrase or isolated-word repeat of any still-missing word(s)
+    if (mergedTargets.size < total) {
+      const missingIndices: number[] = [];
+      for (let ti = 0; ti < total; ti++) {
+        if (!mergedTargets.has(ti)) missingIndices.push(ti);
+      }
+
+      for (let s = 0; s < spokenTokens.length && mergedTargets.size < total; s++) {
+        if (allConsumed.has(s)) continue;
+        for (const mIdx of missingIndices) {
+          if (mergedTargets.has(mIdx)) continue;
+          const anchorT = Math.max(0, mIdx - 1);
+          const subPass = runOrderedQuizPass(spokenTokens, s, targetEntries, anchorT);
+          if (subPass.matchedTargets.has(mIdx)) {
+            const unlocksWithContext = subPass.matchedTargets.size >= 2;
+            const singleScore = subPass.matchedTargets.get(mIdx) ?? 0;
+            const targetMaxLen = targetEntries[mIdx].prepared.singleVariants[0]?.length ?? 0;
+            const isStrictSingleTail =
+              s >= spokenTokens.length - 2 && targetMaxLen >= 3 && singleScore >= 0.85;
+            if (unlocksWithContext || isStrictSingleTail) {
+              for (const [ti, sc] of subPass.matchedTargets) {
+                mergedTargets.set(ti, Math.max(mergedTargets.get(ti) ?? 0, sc));
+                if (ti > lastMatchedTargetIdx) lastMatchedTargetIdx = ti;
+              }
+              for (const ci of subPass.consumedSpoken) allConsumed.add(ci);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const matchedWords = mergedTargets.size;
   let simSum = 0;
-  let lastMatchedTargetIdx = -1;
   const revealedTokenIndices: number[] = [];
-
-  while (sIdx < spokenTokens.length && tIdx < total) {
-    const sp = spokenTokens[sIdx];
-    const { prepared: tw, rawTokenIdx } = targetEntries[tIdx];
-
-    // 0. Muqatta'at sequence check (e.g. الم -> ألف لام ميم)
-    if (tw.muqattaatSequence) {
-      const muq = matchMuqattaatTokens(spokenTokens, sIdx, tw);
-      if (muq > 0) {
-        matchedWords++;
-        simSum += 0.95;
-        lastMatchedTargetIdx = tIdx;
-        revealedTokenIndices.push(rawTokenIdx);
-        sIdx += muq;
-        tIdx++;
-        continue;
-      }
+  for (let ti = 0; ti < total; ti++) {
+    const sc = mergedTargets.get(ti);
+    if (sc !== undefined) {
+      simSum += sc;
+      revealedTokenIndices.push(targetEntries[ti].rawTokenIdx);
     }
-
-    // 1. Direct 1-to-1 strict match at tIdx
-    const direct = bestVariantPairScore(sp, tw.singleVariants);
-    if (isStrictQuizWordMatch(direct.score, direct.maxLen, false)) {
-      matchedWords++;
-      simSum += direct.score;
-      lastMatchedTargetIdx = tIdx;
-      revealedTokenIndices.push(rawTokenIdx);
-      sIdx++;
-      tIdx++;
-      continue;
-    }
-
-    // 2. 2 spoken -> 1 Uthmani contraction (e.g. يا ايها -> يأيها)
-    if (
-      sIdx + 1 < spokenTokens.length &&
-      matchesTwoSpokenToOneTarget(sp, spokenTokens[sIdx + 1], tw, 0)
-    ) {
-      matchedWords++;
-      simSum += 0.9;
-      lastMatchedTargetIdx = tIdx;
-      revealedTokenIndices.push(rawTokenIdx);
-      sIdx += 2;
-      tIdx++;
-      continue;
-    }
-
-    // 3. 1 spoken -> 2 adjacent targets (e.g. يايها -> يا ايها)
-    if (
-      tIdx + 1 < total &&
-      matchesOneSpokenToTwoTargets(sp, tw, targetEntries[tIdx + 1].prepared, 0)
-    ) {
-      matchedWords += 2;
-      simSum += 1.8;
-      lastMatchedTargetIdx = tIdx + 1;
-      revealedTokenIndices.push(rawTokenIdx, targetEntries[tIdx + 1].rawTokenIdx);
-      sIdx++;
-      tIdx += 2;
-      continue;
-    }
-
-    // 4. Strict 1-word lookahead (allows skipping a single missed word WITHOUT revealing the skipped word!)
-    if (tIdx + 1 < total) {
-      const nextEntry = targetEntries[tIdx + 1];
-      const la = bestVariantPairScore(sp, nextEntry.prepared.singleVariants);
-      if (isStrictQuizWordMatch(la.score, la.maxLen, true)) {
-        matchedWords++;
-        simSum += la.score;
-        lastMatchedTargetIdx = tIdx + 1;
-        revealedTokenIndices.push(nextEntry.rawTokenIdx);
-        sIdx++;
-        tIdx += 2;
-        continue;
-      }
-    }
-
-    // Otherwise skip this noisy spoken token
-    sIdx++;
   }
 
   const coverage = matchedWords / total;
@@ -1253,6 +1565,97 @@ function evaluateQuizAgainstSlice(
     avgSimilarity,
     revealedTokenIndices,
   };
+}
+
+// Well-known alternate Arabic Surah names & Muqatta'at spoken forms for Surah Order Voice Quiz
+const SURAH_SPOKEN_ALIASES: Record<number, string[]> = {
+  1: ['الفاتحه', 'فاتحه', 'ام الكتاب'],
+  9: ['التوبه', 'براءه', 'براه'],
+  17: ['الاسراء', 'اسراء', 'بني اسرائيل'],
+  20: ['طه', 'طاها', 'طا ها', 'طاء هاء'],
+  36: ['يس', 'ياسين', 'يا سين', 'ياء سين'],
+  38: ['ص', 'صاد', 'صاض'],
+  40: ['غافر', 'المؤمن'],
+  41: ['فصلت'],
+  50: ['ق', 'قاف'],
+  94: ['الشرح', 'الانشراح', 'الم نشرح'],
+  111: ['المسد', 'اللهب', 'تبت'],
+  112: ['الاخلاص', 'اخلاص', 'التوحيد'],
+};
+
+function normalizeSurahNameTokens(raw: string): string[] {
+  const toks = tokenizeSpokenArabic(raw);
+  const primaries = toks.map((forms) => forms[0] ?? '').filter(Boolean);
+  // Drop optional spoken prefix "سورة" / "سوره"
+  if (primaries.length > 1 && (primaries[0] === 'سوره' || primaries[0] === 'سورة')) {
+    return primaries.slice(1);
+  }
+  return primaries;
+}
+
+/**
+ * Deterministically checks whether a spoken Arabic transcript names the target Surah
+ * (strips optional "سورة", handles Alif/Hamza/Ta-Marbuta/Alif-Maqsura, Muqatta'at names
+ * like يس/طه/ص/ق, and classic Surah aliases like الشرح/الانشراح, المسد/اللهب).
+ */
+export function matchSpokenSurahName(
+  transcript: string,
+  surahNumber: number,
+  nameAr: string,
+): boolean {
+  const spoken = normalizeSurahNameTokens(transcript);
+  if (spoken.length === 0) return false;
+
+  const candidatePhrases: string[][] = [];
+  const canonical = normalizeSurahNameTokens(nameAr);
+  if (canonical.length > 0) {
+    candidatePhrases.push(canonical);
+    // Also accept dropping leading definite article "ال" (e.g. "بقرة" for "البقرة")
+    if (canonical.length === 1 && canonical[0].startsWith('ال') && canonical[0].length >= 4) {
+      candidatePhrases.push([canonical[0].slice(2)]);
+    }
+  }
+  for (const alias of SURAH_SPOKEN_ALIASES[surahNumber] ?? []) {
+    const norm = normalizeSurahNameTokens(alias);
+    if (norm.length > 0) candidatePhrases.push(norm);
+  }
+
+  for (const cand of candidatePhrases) {
+    const len = cand.length;
+    if (len === 0) continue;
+
+    // 1. Sliding window match over spoken tokens (handles "سورة البقرة", "امم سورة آل عمران", etc.)
+    for (let i = 0; i + len <= spoken.length; i++) {
+      let ok = true;
+      for (let j = 0; j < len; j++) {
+        const s = spoken[i + j];
+        const c = cand[j];
+        const maxLen = Math.max(s.length, c.length);
+        const sim = normalizedSimilarity(s, c);
+        const minSim = maxLen <= 2 ? 1.0 : maxLen === 3 ? 0.85 : 0.78;
+        if (sim < minSim) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) return true;
+    }
+
+    // 2. Joined comparison (e.g. "ال عمران" vs "العمران" or "يا سين" vs "ياسين")
+    const joinedCand = cand.join('');
+    if (joinedCand.length >= 3) {
+      const tailWindow = spoken.slice(-Math.min(3, spoken.length)).join('');
+      const sim = normalizedSimilarity(tailWindow, joinedCand);
+      if (sim >= (joinedCand.length <= 3 ? 0.9 : 0.8)) return true;
+      for (const tok of spoken) {
+        if (normalizedSimilarity(tok, joinedCand) >= (joinedCand.length <= 3 ? 0.9 : 0.8)) {
+          return true;
+        }
+      }
+    }
+  }
+
+  return false;
 }
 
 /**

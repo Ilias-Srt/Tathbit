@@ -194,6 +194,92 @@ function syncedPrefsValuesEqual(a: SyncedPreferences, b: SyncedPreferences): boo
 
 const PAGE_SIZE = 60;
 
+const RETIRED_DEFAULT_CAT_IDS = new Set([
+  'cat-verb-endings',
+  'cat-hereafter-warnings',
+  'cat-parables-oaths',
+]);
+
+const RETIRED_DEFAULT_CAT_NAMES = new Set([
+  'Verb Endings & Grammar',
+  'Hereafter, Paradise & Warnings',
+  'Parables, Oaths & Commands',
+]);
+
+function pruneRetiredEmptyCategories(
+  cats: readonly NotebookCategory[],
+  sgs: readonly NotebookSubgroup[],
+  entries: readonly SavedVerseEntry[],
+  catTombstones: Readonly<Record<string, number>> = {},
+): {
+  categories: NotebookCategory[];
+  removedIds: string[];
+  updatedCats: NotebookCategory[];
+  addedCats: NotebookCategory[];
+  changed: boolean;
+} {
+  if (cats.length === 0) {
+    return { categories: [], removedIds: [], updatedCats: [], addedCats: [], changed: false };
+  }
+  const usedCatIds = new Set<string>();
+  for (const e of entries) usedCatIds.add(e.categoryId);
+  for (const sg of sgs) usedCatIds.add(sg.categoryId);
+
+  const kept: NotebookCategory[] = [];
+  const removedIds: string[] = [];
+  const updatedCats: NotebookCategory[] = [];
+  const addedCats: NotebookCategory[] = [];
+  const now = Date.now();
+
+  for (const c of cats) {
+    const isRetired =
+      RETIRED_DEFAULT_CAT_IDS.has(c.id) ||
+      (Boolean(c.isDefault) && RETIRED_DEFAULT_CAT_NAMES.has(c.nameEn));
+    if (isRetired && !usedCatIds.has(c.id)) {
+      removedIds.push(c.id);
+      continue;
+    }
+    if (
+      c.id === 'cat-openings-transitions' &&
+      c.isDefault &&
+      c.nameEn === 'Verse Openings & Transitions'
+    ) {
+      const updated: NotebookCategory = {
+        ...c,
+        nameEn: 'Verse Openings',
+        nameAr: 'بدايات الآيات',
+        descriptionEn: 'Recurring verse openings such as Wa idh qala, Ya ayyuha alladhina amanu.',
+        descriptionAr: 'فواتح وبدايات الآيات المتكررة مثل: وإذ قال، يا أيها الذين آمنوا.',
+        updatedAt: now,
+      };
+      updatedCats.push(updated);
+      kept.push(updated);
+      continue;
+    }
+    kept.push(c);
+  }
+
+  if (
+    !kept.some((c) => c.id === 'cat-verse-endings') &&
+    !(catTombstones['cat-verse-endings'] > 0)
+  ) {
+    const verseEndingsDef = createDefaultCategories(now).find((c) => c.id === 'cat-verse-endings');
+    if (verseEndingsDef) {
+      addedCats.push(verseEndingsDef);
+      kept.push(verseEndingsDef);
+    }
+  }
+
+  kept.sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
+  return {
+    categories: kept,
+    removedIds,
+    updatedCats,
+    addedCats,
+    changed: removedIds.length > 0 || updatedCats.length > 0 || addedCats.length > 0,
+  };
+}
+
 export function App() {
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
@@ -515,56 +601,48 @@ export function App() {
         await setMetaFlag('notebook_v2_seeded', true);
       }
 
-      // 1-time safe declutter migration for existing users (v2.7.0):
-      // Remove empty retired default categories (Verb Endings & Grammar, Hereafter, Parables),
-      // keep non-empty ones untouched (zero data loss!), ensure new "Verse Endings" exists,
-      // and update unmodified "Verse Openings & Transitions" -> "Verse Openings".
-      const v27Migrated = await getMetaFlag('notebook_v27_cats_cleaned');
-      if (!v27Migrated && loadedCats.length > 0) {
-        const retiredIds = new Set([
-          'cat-verb-endings',
-          'cat-hereafter-warnings',
-          'cat-parables-oaths',
-        ]);
-        const usedCatIds = new Set<string>();
-        for (const e of loadedEntries) usedCatIds.add(e.categoryId);
-        for (const sg of loadedSgs) usedCatIds.add(sg.categoryId);
-
-        const keptCats: NotebookCategory[] = [];
-        for (const c of loadedCats) {
-          if (retiredIds.has(c.id) && !usedCatIds.has(c.id)) {
-            await deleteCategoryCascade(c.id);
-            continue;
+      // Idempotent safe declutter cleanup for ALL existing & cloud-synced users:
+      // Always remove empty retired default categories (Verb Endings & Grammar, Hereafter, Parables),
+      // keep any non-empty ones untouched (zero data loss!), record tombstones so Cloud Sync
+      // never resurrects them, and ensure "Verse Endings" exists unless explicitly deleted.
+      if (loadedCats.length > 0) {
+        const currentSyncMeta = loadLocalSyncMeta();
+        const pruned = pruneRetiredEmptyCategories(
+          loadedCats,
+          loadedSgs,
+          loadedEntries,
+          currentSyncMeta.tombstones.categories,
+        );
+        if (pruned.changed) {
+          for (const rid of pruned.removedIds) {
+            await deleteCategoryCascade(rid);
           }
-          if (
-            c.id === 'cat-openings-transitions' &&
-            c.isDefault &&
-            c.nameEn === 'Verse Openings & Transitions'
-          ) {
-            const updated: NotebookCategory = {
-              ...c,
-              nameEn: 'Verse Openings',
-              nameAr: 'بدايات الآيات',
-              descriptionEn: 'Recurring verse openings such as Wa idh qala, Ya ayyuha alladhina amanu.',
-              descriptionAr: 'فواتح وبدايات الآيات المتكررة مثل: وإذ قال، يا أيها الذين آمنوا.',
+          for (const uc of pruned.updatedCats) {
+            await putCategory(uc);
+          }
+          for (const ac of pruned.addedCats) {
+            await putCategory(ac);
+          }
+          loadedCats = pruned.categories;
+
+          if (pruned.removedIds.length > 0) {
+            const delTs = Date.now();
+            const nextCatTombs = { ...currentSyncMeta.tombstones.categories };
+            for (const rid of pruned.removedIds) {
+              nextCatTombs[rid] = Math.max(nextCatTombs[rid] ?? 0, delTs);
+            }
+            const nextMeta: LocalSyncMeta = {
+              ...currentSyncMeta,
+              pendingPush: true,
+              tombstones: {
+                ...currentSyncMeta.tombstones,
+                categories: nextCatTombs,
+              },
             };
-            await putCategory(updated);
-            keptCats.push(updated);
-            continue;
-          }
-          keptCats.push(c);
-        }
-
-        if (!keptCats.some((c) => c.id === 'cat-verse-endings')) {
-          const verseEndingsDef = createDefaultCategories().find((c) => c.id === 'cat-verse-endings');
-          if (verseEndingsDef) {
-            await putCategory(verseEndingsDef);
-            keptCats.push(verseEndingsDef);
+            saveLocalSyncMeta(nextMeta);
+            setSyncMeta(nextMeta);
           }
         }
-        keptCats.sort((a, b) => a.order - b.order);
-        loadedCats = keptCats;
-        await setMetaFlag('notebook_v27_cats_cleaned', true);
       }
 
       if (cancelled) return;
@@ -1873,9 +1951,33 @@ export function App() {
       try {
         const localPayload = buildCurrentSyncPayload();
         const remotePayload = await pullCloudPayload(activeUser.id);
-        const merged = remotePayload
+        let merged = remotePayload
           ? mergeSyncPayloads(localPayload, remotePayload)
           : localPayload;
+
+        // Ensure cloud-synced legacy notebooks also prune empty retired default categories & tombstone them
+        const cloudPruned = pruneRetiredEmptyCategories(
+          merged.categories,
+          merged.subgroups,
+          merged.entries,
+          merged.tombstones.categories,
+        );
+        if (cloudPruned.changed) {
+          const now = Date.now();
+          const nextCatTombs = { ...merged.tombstones.categories };
+          for (const rid of cloudPruned.removedIds) {
+            nextCatTombs[rid] = Math.max(nextCatTombs[rid] ?? 0, now);
+          }
+          merged = {
+            ...merged,
+            updatedAt: Math.max(merged.updatedAt, now),
+            categories: cloudPruned.categories,
+            tombstones: {
+              ...merged.tombstones,
+              categories: nextCatTombs,
+            },
+          };
+        }
 
         const mergedSig = syncPayloadContentSignature(merged);
         const localChanged = mergedSig !== syncPayloadContentSignature(localPayload);

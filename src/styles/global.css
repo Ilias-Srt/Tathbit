@@ -3086,6 +3086,130 @@ html[lang='ar'] .group-label {
   border-top: 1px solid var(--border);
 }
 
+.quiz-chain-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.36rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-app);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.quiz-chain-toggle input[type='checkbox'] {
+  accent-color: var(--accent);
+  width: 0.95rem;
+  height: 0.95rem;
+  margin: 0;
+  cursor: pointer;
+}
+
+.quiz-chain-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.quiz-chain-completed-item {
+  padding-top: 0.65rem;
+  border-top: 1px dashed var(--border);
+}
+
+.quiz-surah-hero-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 1.25rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+.quiz-surah-big-number {
+  font-size: 2.35rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--accent);
+  line-height: 1.1;
+}
+
+.quiz-surah-name-ar {
+  font-size: calc(var(--quran-font-size) * 1.2);
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.quiz-surah-name-en {
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.quiz-surah-answer-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  text-align: center;
+}
+
+.quiz-surah-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.quiz-surah-num-input {
+  width: 7.5rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.quiz-surah-num-input.is-wrong {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.18);
+}
+
+.quiz-surah-num-input.is-correct {
+  border-color: var(--accent);
+}
+
+.quiz-surah-feedback.is-wrong {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.48rem 0.85rem;
+  border-radius: var(--radius-sm);
+  background: rgba(220, 38, 38, 0.12);
+  border: 1px solid rgba(220, 38, 38, 0.4);
+  color: #dc2626;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+[data-theme='midnight-slate'] .quiz-surah-feedback.is-wrong,
+[data-theme='deep-emerald-night'] .quiz-surah-feedback.is-wrong {
+  color: #fca5a5;
+  background: rgba(220, 38, 38, 0.22);
+}
+
+.quiz-surah-trail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+}
+
 /* === Phase 5: Quran Browser, Qari Pairs, Word Marking, Quiz Sessions & Interactive Spotlight Tour === */
 
 .qari-pairs-bar {

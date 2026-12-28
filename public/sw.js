@@ -1,6 +1,12 @@
-const CACHE_NAME = 'tathbit-shell-v28';
+const CACHE_NAME = 'tathbit-shell-v29';
 const DATA_CACHE_NAME = 'tathbit-static-data-v1';
-const PRESERVED_CACHES = new Set([CACHE_NAME, DATA_CACHE_NAME, 'tathbit-mushaf-assets-v1']);
+const PRELOADED_CACHE_NAME = 'tathbit-preloaded-v3';
+const PRESERVED_CACHES = new Set([
+  CACHE_NAME,
+  DATA_CACHE_NAME,
+  PRELOADED_CACHE_NAME,
+  'tathbit-mushaf-assets-v1',
+]);
 
 // Automatically injected at build time by vite.config.ts with every hashed ./assets/*.js & ./assets/*.css bundle
 const PRECACHE_REL_PATHS = /*__TATHBIT_PRECACHE__*/ [
@@ -66,6 +72,20 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(keys.filter((k) => !PRESERVED_CACHES.has(k)).map((k) => caches.delete(k))),
       )
+      .then(async () => {
+        // Purge any legacy preloaded-mutashabihat JSONs trapped in persistent DATA_CACHE_NAME
+        try {
+          const dataCache = await caches.open(DATA_CACHE_NAME);
+          const reqs = await dataCache.keys();
+          await Promise.all(
+            reqs
+              .filter((r) => r.url.includes('/data/preloaded-mutashabihat/'))
+              .map((r) => dataCache.delete(r)),
+          );
+        } catch {
+          // Ignore cache cleanup errors
+        }
+      })
       .then(() => self.clients.claim()),
   );
 });
@@ -139,6 +159,23 @@ self.addEventListener('fetch', (event) => {
         const response = await fetch(request);
         if (response.ok) {
           cache.put(assetKey, response.clone());
+        }
+        return response;
+      }),
+    );
+    return;
+  }
+
+  // 3b. Preloaded Mutashabihat JSONs: Versioned cache (PRELOADED_CACHE_NAME) so schema updates replace old files immediately
+  if (relPath.startsWith('data/preloaded-mutashabihat/')) {
+    const preKey = scopeUrl(`./${relPath}`);
+    event.respondWith(
+      caches.open(PRELOADED_CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(preKey, { ignoreSearch: true });
+        if (cached) return cached;
+        const response = await fetch(request, { cache: 'reload' });
+        if (response.ok) {
+          cache.put(preKey, response.clone());
         }
         return response;
       }),

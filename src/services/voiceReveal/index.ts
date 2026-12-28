@@ -21,6 +21,7 @@ export {
   findRecitedVerseInDataset,
   findApproximateSearchSuggestions,
   evaluateQuizVoiceRecitation,
+  matchSpokenSurahName,
   type PreparedTargetWord,
   type PageGuidedMatchOptions,
   type PageGuidedMatchResult,

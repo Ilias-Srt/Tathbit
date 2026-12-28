@@ -37,12 +37,14 @@ import {
 } from '../search/riwayaAlign';
 import {
   evaluateQuizVoiceRecitation,
+  matchSpokenSurahName,
   tokenizeSpokenArabic,
   useVoiceReveal,
 } from '../services/voiceReveal';
 
 type QuizSource = 'notebook' | 'preloaded' | 'quran';
-type QuizType = 'guess_verse' | 'next_verse' | 'prev_verse' | 'guess_surah';
+type QuizType = 'guess_verse' | 'next_verse' | 'prev_verse' | 'guess_surah' | 'surah_order';
+type SurahOrderSubMode = 'num_to_name' | 'name_to_num' | 'chain_next';
 type StarterHintMode = 'none' | 'one' | 'two' | 'three';
 type NextPrevHintMode = 'none' | 'first' | 'last';
 
@@ -53,6 +55,7 @@ interface SavedQuizHintPrefs {
   hideSurahAyah: boolean;
   nextVerseHint: NextPrevHintMode;
   prevVerseHint: NextPrevHintMode;
+  continueVoiceChain: boolean;
 }
 
 function loadSavedQuizHintPrefs(): SavedQuizHintPrefs {
@@ -61,6 +64,7 @@ function loadSavedQuizHintPrefs(): SavedQuizHintPrefs {
     hideSurahAyah: true,
     nextVerseHint: 'none',
     prevVerseHint: 'none',
+    continueVoiceChain: false,
   };
   try {
     const raw = localStorage.getItem(QUIZ_HINT_PREFS_KEY);
@@ -91,6 +95,10 @@ function loadSavedQuizHintPrefs(): SavedQuizHintPrefs {
         typeof parsed.hideSurahAyah === 'boolean' ? parsed.hideSurahAyah : defaults.hideSurahAyah,
       nextVerseHint: validNext,
       prevVerseHint: validPrev,
+      continueVoiceChain:
+        typeof parsed.continueVoiceChain === 'boolean'
+          ? parsed.continueVoiceChain
+          : defaults.continueVoiceChain,
     };
   } catch {
     return defaults;
@@ -197,10 +205,29 @@ export function QuizView({
   const [prevVerseHint, setPrevVerseHint] = useState<NextPrevHintMode>(
     initialHintPrefs.prevVerseHint,
   );
+  const [continueVoiceChain, setContinueVoiceChain] = useState<boolean>(
+    initialHintPrefs.continueVoiceChain,
+  );
   const [showPrevHint, setShowPrevHint] = useState(false);
   const [extraAfterCount, setExtraAfterCount] = useState(0);
 
-  // Remember the user's last-chosen Quiz hints as their new automatic default
+  // Continuous voice chaining state (forward in guess_verse/next_verse, backward in prev_verse)
+  const [completedChainVerses, setCompletedChainVerses] = useState<QuranVerse[]>([]);
+  const [activeChainVerse, setActiveChainVerse] = useState<QuranVerse | null>(null);
+
+  // 5th Quiz Mode: Surah Order & Numbers state
+  const [surahOrderFrom, setSurahOrderFrom] = useState<number>(1);
+  const [surahOrderTo, setSurahOrderTo] = useState<number>(114);
+  const [surahSubMode, setSurahSubMode] = useState<SurahOrderSubMode>('num_to_name');
+  const [surahOrderRandom, setSurahOrderRandom] = useState<boolean>(false);
+  const [surahChainStart, setSurahChainStart] = useState<number>(1);
+  const [activeSurahNum, setActiveSurahNum] = useState<number>(1);
+  const [surahAnswerRevealed, setSurahAnswerRevealed] = useState<boolean>(false);
+  const [surahNumberInput, setSurahNumberInput] = useState<string>('');
+  const [surahInputFeedback, setSurahInputFeedback] = useState<'none' | 'correct' | 'wrong'>('none');
+  const [surahChainTrail, setSurahChainTrail] = useState<number[]>([]);
+
+  // Remember the user's last-chosen Quiz hints & continuous-voice checkbox across reloads
   useEffect(() => {
     try {
       const payload: SavedQuizHintPrefs = {
@@ -208,12 +235,13 @@ export function QuizView({
         hideSurahAyah,
         nextVerseHint,
         prevVerseHint,
+        continueVoiceChain,
       };
       localStorage.setItem(QUIZ_HINT_PREFS_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage quota errors
     }
-  }, [starterHint, hideSurahAyah, nextVerseHint, prevVerseHint]);
+  }, [starterHint, hideSurahAyah, nextVerseHint, prevVerseHint, continueVoiceChain]);
 
   // Active session state
   const [currentCard, setCurrentCard] = useState<QuizCandidate | null>(null);
@@ -226,6 +254,31 @@ export function QuizView({
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
   const [voiceFeedback, setVoiceFeedback] = useState<'none' | 'matched' | 'not-close'>('none');
   const [voiceRevealedIndices, setVoiceRevealedIndices] = useState<Set<number>>(new Set());
+
+  const surahMap = useMemo(
+    () => new Map((activeDataset?.surahs ?? []).map((s) => [s.number, s])),
+    [activeDataset],
+  );
+  const verseIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    const list = activeDataset?.verses ?? [];
+    for (let i = 0; i < list.length; i++) {
+      map.set(`${list[i].surah}:${list[i].ayah}`, i);
+    }
+    return map;
+  }, [activeDataset]);
+
+  const getAdjacentVerse = useCallback(
+    (anchor: QuranVerse | null, delta: 1 | -1): QuranVerse | null => {
+      if (!anchor || !activeDataset) return null;
+      const idx = verseIndexMap.get(`${anchor.surah}:${anchor.ayah}`);
+      if (idx === undefined) return null;
+      const targetIdx = idx + delta;
+      if (targetIdx < 0 || targetIdx >= activeDataset.verses.length) return null;
+      return activeDataset.verses[targetIdx];
+    },
+    [activeDataset, verseIndexMap],
+  );
 
   // Target verse for voice verification in guess_verse, next_verse, and prev_verse
   const activeVoiceTargetVerse = useMemo<QuranVerse | null>(() => {
@@ -255,18 +308,45 @@ export function QuizView({
           ? 1
           : 0;
 
-  // Keep microphone allowed continuously across cards (including after an answer is revealed)
-  // so pressing "Got it" / "Next" lets the learner immediately recite the next verse hands-free!
-  const voiceQuizAllowed =
-    Boolean(activeVoiceTargetVerse) &&
-    (quizType === 'guess_verse' || quizType === 'next_verse' || quizType === 'prev_verse');
+  // Surah voice target (enabled in num_to_name and chain_next; strictly disabled in name_to_num!)
+  const surahVoiceTargetNum = useMemo<number | null>(() => {
+    if (quizType !== 'surah_order') return null;
+    if (surahSubMode === 'num_to_name') return activeSurahNum;
+    if (surahSubMode === 'chain_next') {
+      return activeSurahNum < surahOrderTo ? activeSurahNum + 1 : null;
+    }
+    return null;
+  }, [quizType, surahSubMode, activeSurahNum, surahOrderTo]);
 
+  // Keep microphone allowed continuously across cards (including after an answer is revealed)
+  // so pressing "Got it" / "Next" OR continuous voice chaining works hands-free!
+  const voiceQuizAllowed =
+    (Boolean(activeVoiceTargetVerse) &&
+      (quizType === 'guess_verse' || quizType === 'next_verse' || quizType === 'prev_verse')) ||
+    (quizType === 'surah_order' && surahVoiceTargetNum !== null);
+
+  const quizTypeRef = useRef<QuizType>(quizType);
+  quizTypeRef.current = quizType;
   const quizVoiceTargetRef = useRef<QuranVerse | null>(activeVoiceTargetVerse);
   quizVoiceTargetRef.current = activeVoiceTargetVerse;
   const quizStarterSkipRef = useRef<number>(quizStarterSkipCount);
   quizStarterSkipRef.current = quizStarterSkipCount;
   const answerRevealedRef = useRef<boolean>(revealed.has('answer'));
   answerRevealedRef.current = revealed.has('answer');
+  const continueVoiceChainRef = useRef<boolean>(continueVoiceChain);
+  continueVoiceChainRef.current = continueVoiceChain;
+  const activeChainVerseRef = useRef<QuranVerse | null>(activeChainVerse);
+  activeChainVerseRef.current = activeChainVerse;
+  const getAdjacentVerseRef = useRef(getAdjacentVerse);
+  getAdjacentVerseRef.current = getAdjacentVerse;
+  const surahVoiceTargetNumRef = useRef<number | null>(surahVoiceTargetNum);
+  surahVoiceTargetNumRef.current = surahVoiceTargetNum;
+  const surahSubModeRef = useRef<SurahOrderSubMode>(surahSubMode);
+  surahSubModeRef.current = surahSubMode;
+  const surahAnswerRevealedRef = useRef<boolean>(surahAnswerRevealed);
+  surahAnswerRevealedRef.current = surahAnswerRevealed;
+  const surahMapRef = useRef(surahMap);
+  surahMapRef.current = surahMap;
   const quizVoiceResetRef = useRef<() => void>(() => {});
 
   const quizVoice = useVoiceReveal({
@@ -276,11 +356,58 @@ export function QuizView({
       setVoiceFeedback('none');
     },
     onTranscript: (text, isFinal) => {
-      // Once the current card's answer is fully revealed, ignore stray speech until the user taps Got it / Next
-      if (answerRevealedRef.current) return;
-      const target = quizVoiceTargetRef.current;
+      // Mode 5: Surah Order & Numbers voice checking (num_to_name & chain_next only!)
+      if (quizTypeRef.current === 'surah_order') {
+        const targetNum = surahVoiceTargetNumRef.current;
+        if (!targetNum) return;
+        if (surahSubModeRef.current === 'num_to_name' && surahAnswerRevealedRef.current) return;
+        const sm = surahMapRef.current.get(targetNum);
+        if (!sm) return;
+
+        if (matchSpokenSurahName(text, sm.number, sm.nameAr)) {
+          if (surahSubModeRef.current === 'chain_next') {
+            // Advance immediately to the recited Surah so the user can keep reciting the chain hands-free!
+            setSurahChainTrail((prev) => [...prev.slice(-7), targetNum]);
+            setActiveSurahNum(targetNum);
+            setSurahAnswerRevealed(false);
+            setKnownCount((c) => c + 1);
+            setStreak((s) => s + 1);
+            setSessionItems((prev) => [
+              ...prev,
+              {
+                surah: sm.number,
+                ayah: 1,
+                verseText: `سورة ${sm.nameAr}`,
+                quizType: 'surah_order',
+                outcome: 'known',
+                timestamp: Date.now(),
+              },
+            ]);
+            setVoiceFeedback('matched');
+            quizVoiceResetRef.current();
+          } else {
+            setSurahAnswerRevealed(true);
+            setVoiceFeedback('matched');
+          }
+        } else if (isFinal && tokenizeSpokenArabic(text).length >= 1) {
+          setVoiceFeedback('not-close');
+        }
+        return;
+      }
+
+      // Modes 1, 2, 3: Primary target verse OR active chained verse (when continuous voice chaining is enabled)
+      const isChaining =
+        answerRevealedRef.current &&
+        continueVoiceChainRef.current &&
+        Boolean(activeChainVerseRef.current);
+
+      if (answerRevealedRef.current && !isChaining) return;
+
+      const target = isChaining ? activeChainVerseRef.current : quizVoiceTargetRef.current;
       if (!target) return;
-      const evalRes = evaluateQuizVoiceRecitation(text, target, quizStarterSkipRef.current);
+      const skipCount = isChaining ? 0 : quizStarterSkipRef.current;
+
+      const evalRes = evaluateQuizVoiceRecitation(text, target, skipCount);
 
       if (evalRes.revealedTokenIndices.length > 0) {
         setVoiceRevealedIndices((prev) => {
@@ -299,32 +426,35 @@ export function QuizView({
       }
 
       if (evalRes.matched) {
-        setRevealed((prev) => {
-          const next = new Set(prev);
-          next.add('answer');
-          return next;
-        });
-        setVoiceFeedback('matched');
-        // Keep mic continuously ON (do NOT stop!) so user can tap "Got it" and recite the next card right away
+        const delta: 1 | -1 = quizTypeRef.current === 'prev_verse' ? -1 : 1;
+        if (!isChaining) {
+          setRevealed((prev) => {
+            const next = new Set(prev);
+            next.add('answer');
+            return next;
+          });
+          if (continueVoiceChainRef.current) {
+            const nextHidden = getAdjacentVerseRef.current(target, delta);
+            setActiveChainVerse(nextHidden);
+            setVoiceRevealedIndices(new Set());
+            quizVoiceResetRef.current();
+          }
+          setVoiceFeedback('matched');
+        } else {
+          // Chained verse matched! Commit it and queue the next (or previous) hidden verse seamlessly
+          setCompletedChainVerses((prev) => [...prev, target]);
+          const nextHidden = getAdjacentVerseRef.current(target, delta);
+          setActiveChainVerse(nextHidden);
+          setVoiceRevealedIndices(new Set());
+          setVoiceFeedback('matched');
+          quizVoiceResetRef.current();
+        }
       } else if (isFinal && tokenizeSpokenArabic(text).length >= 2) {
         setVoiceFeedback('not-close');
       }
     },
   });
   quizVoiceResetRef.current = quizVoice.resetSession;
-
-  const surahMap = useMemo(
-    () => new Map((activeDataset?.surahs ?? []).map((s) => [s.number, s])),
-    [activeDataset],
-  );
-  const verseIndexMap = useMemo(() => {
-    const map = new Map<string, number>();
-    const list = activeDataset?.verses ?? [];
-    for (let i = 0; i < list.length; i++) {
-      map.set(`${list[i].surah}:${list[i].ayah}`, i);
-    }
-    return map;
-  }, [activeDataset]);
   const hafsSpanLookup = useMemo(
     () => buildHafsSpanLookup(activeDataset),
     [activeDataset],
@@ -418,6 +548,8 @@ export function QuizView({
       setVoiceFeedback('none');
       setVoiceRevealedIndices(new Set());
       setRevealed(new Set());
+      setCompletedChainVerses([]);
+      setActiveChainVerse(null);
       setShowPrevHint(false);
       setExtraAfterCount(0);
       if (pool.length === 0) {
@@ -442,8 +574,56 @@ export function QuizView({
     [pool, reviewQueue],
   );
 
+  // Surah Order & Numbers helpers
+  const drawNextSurahCard = useCallback(
+    (avoidNum?: number) => {
+      const lo = Math.max(1, Math.min(surahOrderFrom, surahOrderTo));
+      const hi = Math.min(114, Math.max(surahOrderFrom, surahOrderTo));
+      quizVoiceResetRef.current();
+      setVoiceFeedback('none');
+      setSurahAnswerRevealed(false);
+      setSurahNumberInput('');
+      setSurahInputFeedback('none');
+
+      if (surahSubMode === 'chain_next') {
+        const clampedStart = Math.max(lo, Math.min(hi, surahChainStart));
+        const startNum =
+          surahOrderRandom && hi > lo
+            ? lo + Math.floor(Math.random() * (hi - lo))
+            : clampedStart;
+        setActiveSurahNum(startNum);
+        setSurahChainTrail([]);
+        return;
+      }
+
+      if (surahOrderRandom) {
+        const span = hi - lo + 1;
+        if (span <= 1) {
+          setActiveSurahNum(lo);
+        } else {
+          let pick = lo + Math.floor(Math.random() * span);
+          if (avoidNum !== undefined && pick === avoidNum) {
+            pick = lo + ((pick - lo + 1) % span);
+          }
+          setActiveSurahNum(pick);
+        }
+      } else {
+        if (avoidNum === undefined || avoidNum < lo || avoidNum >= hi) {
+          setActiveSurahNum(lo);
+        } else {
+          setActiveSurahNum(avoidNum + 1);
+        }
+      }
+    },
+    [surahOrderFrom, surahOrderTo, surahSubMode, surahOrderRandom, surahChainStart],
+  );
+
   useEffect(() => {
-    drawNextCard();
+    if (quizType === 'surah_order') {
+      drawNextSurahCard();
+    } else {
+      drawNextCard();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     source,
@@ -458,7 +638,44 @@ export function QuizView({
     surahNum,
     ayahFrom,
     ayahTo,
+    surahOrderFrom,
+    surahOrderTo,
+    surahSubMode,
+    surahOrderRandom,
+    surahChainStart,
     activeDataset?.meta.id,
+  ]);
+
+  // Keep continuous voice chaining synced if the user toggles the checkbox mid-card
+  useEffect(() => {
+    if (quizType !== 'guess_verse' && quizType !== 'next_verse' && quizType !== 'prev_verse') {
+      return;
+    }
+    if (!continueVoiceChain) {
+      setActiveChainVerse(null);
+      return;
+    }
+    if (revealed.has('answer') && !activeChainVerse && activeVoiceTargetVerse) {
+      const delta: 1 | -1 = quizType === 'prev_verse' ? -1 : 1;
+      const lastAnchor =
+        completedChainVerses.length > 0
+          ? completedChainVerses[completedChainVerses.length - 1]
+          : activeVoiceTargetVerse;
+      const nextHidden = getAdjacentVerse(lastAnchor, delta);
+      if (nextHidden) {
+        setActiveChainVerse(nextHidden);
+        setVoiceRevealedIndices(new Set());
+        quizVoiceResetRef.current();
+      }
+    }
+  }, [
+    continueVoiceChain,
+    revealed,
+    activeChainVerse,
+    activeVoiceTargetVerse,
+    completedChainVerses,
+    quizType,
+    getAdjacentVerse,
   ]);
 
   const toggleReveal = (key: string) => {
@@ -468,10 +685,37 @@ export function QuizView({
     }
     setRevealed((prev) => {
       const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
+      if (next.has(key)) {
+        next.delete(key);
+        if (key === 'answer') {
+          setCompletedChainVerses([]);
+          setActiveChainVerse(null);
+        }
+      } else {
+        next.add(key);
+        if (key === 'answer' && continueVoiceChain && activeVoiceTargetVerse) {
+          const delta: 1 | -1 = quizType === 'prev_verse' ? -1 : 1;
+          setActiveChainVerse(getAdjacentVerse(activeVoiceTargetVerse, delta));
+          quizVoiceResetRef.current();
+        }
+      }
       return next;
     });
+  };
+
+  const revealActiveChainVerseManually = () => {
+    if (!activeChainVerse) return;
+    const delta: 1 | -1 = quizType === 'prev_verse' ? -1 : 1;
+    const revealedNow = activeChainVerse;
+    setCompletedChainVerses((prev) => [...prev, revealedNow]);
+    setVoiceRevealedIndices(new Set());
+    setVoiceFeedback('none');
+    quizVoiceResetRef.current();
+    if (continueVoiceChain) {
+      setActiveChainVerse(getAdjacentVerse(revealedNow, delta));
+    } else {
+      setActiveChainVerse(null);
+    }
   };
 
   const recordAttempt = (card: QuizCandidate, outcome: 'known' | 'missed') => {
@@ -489,7 +733,54 @@ export function QuizView({
     setSessionItems((prev) => [...prev, item]);
   };
 
+  const handleSurahOrderOutcome = (outcome: 'known' | 'missed') => {
+    const targetNum =
+      surahSubMode === 'chain_next'
+        ? Math.min(surahOrderTo, activeSurahNum + 1)
+        : activeSurahNum;
+    const sm = surahMap.get(targetNum);
+    if (sm) {
+      setSessionItems((prev) => [
+        ...prev,
+        {
+          surah: sm.number,
+          ayah: 1,
+          verseText: `سورة ${sm.nameAr}`,
+          quizType: 'surah_order',
+          outcome,
+          timestamp: Date.now(),
+        },
+      ]);
+    }
+    if (outcome === 'known') {
+      setKnownCount((c) => c + 1);
+      setStreak((s) => s + 1);
+    } else {
+      setMissedCount((c) => c + 1);
+      setStreak(0);
+    }
+
+    if (surahSubMode === 'chain_next') {
+      if (activeSurahNum < surahOrderTo) {
+        const nextNum = activeSurahNum + 1;
+        setSurahChainTrail((prev) => [...prev.slice(-7), nextNum]);
+        setActiveSurahNum(nextNum);
+        setSurahAnswerRevealed(false);
+        setVoiceFeedback('none');
+        quizVoiceResetRef.current();
+      } else {
+        drawNextSurahCard();
+      }
+    } else {
+      drawNextSurahCard(activeSurahNum);
+    }
+  };
+
   const handleGotIt = () => {
+    if (quizType === 'surah_order') {
+      handleSurahOrderOutcome('known');
+      return;
+    }
     if (!currentCard) return;
     recordAttempt(currentCard, 'known');
     setKnownCount((c) => c + 1);
@@ -499,6 +790,10 @@ export function QuizView({
   };
 
   const handlePracticeAgain = () => {
+    if (quizType === 'surah_order') {
+      handleSurahOrderOutcome('missed');
+      return;
+    }
     if (!currentCard) return;
     recordAttempt(currentCard, 'missed');
     setMissedCount((c) => c + 1);
@@ -516,9 +811,15 @@ export function QuizView({
     setReviewQueue([]);
     setSessionItems([]);
     setRevealed(new Set());
+    setCompletedChainVerses([]);
+    setActiveChainVerse(null);
     setShowPrevHint(false);
     setExtraAfterCount(0);
-    drawNextCard();
+    if (quizType === 'surah_order') {
+      drawNextSurahCard();
+    } else {
+      drawNextCard();
+    }
   };
 
   const handleSaveCurrentSession = async () => {
@@ -549,7 +850,359 @@ export function QuizView({
     return Math.min(max, Math.max(min, Math.trunc(n)));
   };
 
+  const renderSurahOrderCard = () => {
+    const activeSurah = surahMap.get(activeSurahNum);
+    if (!activeSurah) {
+      return (
+        <div className="state-card">
+          <GraduationCap size={34} style={{ color: 'var(--text-muted)' }} />
+          <p>{t.quiz.noQuranVerses}</p>
+        </div>
+      );
+    }
+
+    const nextInChain =
+      surahSubMode === 'chain_next' && activeSurahNum < surahOrderTo
+        ? surahMap.get(activeSurahNum + 1) ?? null
+        : null;
+    const chainDone = surahSubMode === 'chain_next' && !nextInChain;
+
+    const formatSurahFull = (num: number) => {
+      const s = surahMap.get(num);
+      if (!s) return `${formatNumber(num, lang)}`;
+      return lang === 'ar'
+        ? `${formatNumber(s.number, lang)}. سورة ${s.nameAr}`
+        : `${formatNumber(s.number, lang)}. ${s.nameEn} · ${s.nameAr}`;
+    };
+
+    const submitSurahNumberCheck = () => {
+      const parsed = Number(surahNumberInput.trim());
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 114) {
+        setSurahInputFeedback('wrong');
+        return;
+      }
+      if (parsed === activeSurah.number) {
+        setSurahInputFeedback('correct');
+        setSurahAnswerRevealed(true);
+      } else {
+        setSurahInputFeedback('wrong');
+      }
+    };
+
+    const errMsg = quizVoice.errorCode
+      ? quizVoice.errorCode === 'not-supported'
+        ? t.voiceReveal.errorNotSupported
+        : quizVoice.errorCode === 'permission-denied'
+          ? t.voiceReveal.errorPermissionDenied
+          : quizVoice.errorCode === 'no-mic'
+            ? t.voiceReveal.errorNoMic
+            : quizVoice.errorCode === 'network'
+              ? t.voiceReveal.errorNetwork
+              : t.voiceReveal.errorUnknown
+      : null;
+
+    return (
+      <div className="quiz-card">
+        <div className="quiz-card-prompt-row">
+          <span className="quiz-prompt-label">
+            {surahSubMode === 'num_to_name' && t.quiz.surahPromptNumToName}
+            {surahSubMode === 'name_to_num' && t.quiz.surahPromptNameToNum}
+            {surahSubMode === 'chain_next' && t.quiz.surahPromptChain}
+          </span>
+          <span className="meta-pill">
+            {formatNumber(surahOrderFrom, lang)}–{formatNumber(surahOrderTo, lang)}
+          </span>
+        </div>
+
+        {/* Sub-mode A: Number -> Surah Name (WITH Voice + Reveal) */}
+        {surahSubMode === 'num_to_name' && (
+          <>
+            <div className="quiz-surah-hero-box">
+              <span className="quiz-surah-big-number">
+                #{formatNumber(activeSurah.number, lang)}
+              </span>
+            </div>
+
+            <div className="quiz-voice-row">
+              <button
+                type="button"
+                className={`icon-btn ${quizVoice.isActive ? 'primary' : ''}`}
+                onClick={quizVoice.toggle}
+                aria-pressed={quizVoice.isActive}
+              >
+                {quizVoice.isActive ? <MicOff size={15} /> : <Mic size={15} />}
+                <span>{quizVoice.isActive ? t.quiz.voiceStopBtn : t.quiz.voiceCheckBtn}</span>
+              </button>
+              {quizVoice.isActive && !surahAnswerRevealed && (
+                <span className="voice-inline-badge">
+                  <span className="voice-live-dot" />
+                  <span>{t.quiz.surahVoiceListening}</span>
+                </span>
+              )}
+              {voiceFeedback === 'matched' && surahAnswerRevealed && (
+                <span className="status-chip ok">{t.quiz.surahVoiceMatched}</span>
+              )}
+              {voiceFeedback === 'not-close' && !surahAnswerRevealed && (
+                <span className="meta-pill">{t.quiz.surahVoiceNotClose}</span>
+              )}
+              {errMsg && (
+                <span className="voice-inline-badge is-error">
+                  <span>{errMsg}</span>
+                  <button
+                    type="button"
+                    className="tiny-icon-btn"
+                    onClick={quizVoice.clearError}
+                    aria-label={t.notebook.close}
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              )}
+            </div>
+
+            {surahAnswerRevealed ? (
+              <div className="quiz-answer-reveal-box quiz-surah-answer-box">
+                <div className="quran-text quiz-surah-name-ar" dir="rtl" lang="ar">
+                  سورة {activeSurah.nameAr}
+                </div>
+                {lang !== 'ar' && (
+                  <div className="quiz-surah-name-en">{activeSurah.nameEn}</div>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="study-full-verse-cover"
+                onClick={() => setSurahAnswerRevealed(true)}
+              >
+                <Eye size={18} />
+                <span>{t.quiz.surahRevealNameBtn}</span>
+              </button>
+            )}
+          </>
+        )}
+
+        {/* Sub-mode B: Surah Name -> Number (NO Voice — Type Number with Wrong feedback OR Reveal) */}
+        {surahSubMode === 'name_to_num' && (
+          <>
+            <div className="quiz-surah-hero-box">
+              <div className="quran-text quiz-surah-name-ar" dir="rtl" lang="ar">
+                سورة {activeSurah.nameAr}
+              </div>
+              {lang !== 'ar' && (
+                <div className="quiz-surah-name-en">{activeSurah.nameEn}</div>
+              )}
+            </div>
+
+            <form
+              className="quiz-surah-input-row"
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitSurahNumberCheck();
+              }}
+            >
+              <input
+                type="number"
+                className={`range-input quiz-surah-num-input ${
+                  surahInputFeedback === 'wrong'
+                    ? 'is-wrong'
+                    : surahInputFeedback === 'correct'
+                      ? 'is-correct'
+                      : ''
+                }`}
+                min={1}
+                max={114}
+                inputMode="numeric"
+                placeholder={t.quiz.surahNumberInputPlaceholder}
+                value={surahNumberInput}
+                onChange={(e) => {
+                  setSurahNumberInput(e.target.value);
+                  if (surahInputFeedback !== 'none') setSurahInputFeedback('none');
+                }}
+              />
+              <button type="submit" className="icon-btn primary">
+                <CheckCircle2 size={15} />
+                <span>{t.quiz.surahCheckBtn}</span>
+              </button>
+              {!surahAnswerRevealed && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setSurahAnswerRevealed(true)}
+                >
+                  <Eye size={15} />
+                  <span>{t.quiz.surahRevealNumberBtn}</span>
+                </button>
+              )}
+            </form>
+
+            {surahInputFeedback === 'wrong' && !surahAnswerRevealed && (
+              <div className="quiz-surah-feedback is-wrong" role="alert">
+                <XCircle size={15} />
+                <span>{t.quiz.surahWrongBadge}</span>
+              </div>
+            )}
+
+            {surahAnswerRevealed && (
+              <div className="quiz-answer-reveal-box quiz-surah-answer-box">
+                <span className="quiz-surah-big-number">
+                  #{formatNumber(activeSurah.number, lang)}
+                </span>
+                {surahInputFeedback === 'correct' && (
+                  <span className="status-chip ok">{t.quiz.surahCorrectBadge}</span>
+                )}
+              </div>
+            )}
+          </>
+        )}
+
+        {/* Sub-mode C: Sequential Order Chain (Start anywhere / Random + Voice + Reveal Next Name) */}
+        {surahSubMode === 'chain_next' && (
+          <>
+            {surahChainTrail.length > 0 && (
+              <div className="quiz-surah-trail">
+                {surahChainTrail.map((n, idx) => (
+                  <span key={`${n}-${idx}`} className="status-chip ok">
+                    {formatSurahFull(n)}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="quiz-surah-hero-box">
+              <span className="surah-ref-badge" style={{ fontSize: '0.95rem' }}>
+                #{formatNumber(activeSurah.number, lang)}
+              </span>
+              <div className="quran-text quiz-surah-name-ar" dir="rtl" lang="ar">
+                سورة {activeSurah.nameAr}
+              </div>
+              {lang !== 'ar' && (
+                <div className="quiz-surah-name-en">{activeSurah.nameEn}</div>
+              )}
+            </div>
+
+            {chainDone ? (
+              <div className="quiz-answer-reveal-box quiz-surah-answer-box">
+                <span className="status-chip ok">
+                  {formatTemplate(t.quiz.surahChainComplete, {
+                    to: formatNumber(surahOrderTo, lang),
+                  })}
+                </span>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.6rem' }}>
+                  <button
+                    type="button"
+                    className="icon-btn primary"
+                    onClick={() => drawNextSurahCard()}
+                  >
+                    <RotateCcw size={14} />
+                    <span>{t.quiz.surahRestartChainBtn}</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              nextInChain && (
+                <>
+                  <div className="quiz-voice-row">
+                    <button
+                      type="button"
+                      className={`icon-btn ${quizVoice.isActive ? 'primary' : ''}`}
+                      onClick={quizVoice.toggle}
+                      aria-pressed={quizVoice.isActive}
+                    >
+                      {quizVoice.isActive ? <MicOff size={15} /> : <Mic size={15} />}
+                      <span>{quizVoice.isActive ? t.quiz.voiceStopBtn : t.quiz.voiceCheckBtn}</span>
+                    </button>
+                    {quizVoice.isActive && (
+                      <span className="voice-inline-badge">
+                        <span className="voice-live-dot" />
+                        <span>{t.quiz.surahVoiceListening}</span>
+                      </span>
+                    )}
+                    {voiceFeedback === 'matched' && (
+                      <span className="status-chip ok">{t.quiz.surahVoiceMatched}</span>
+                    )}
+                    {voiceFeedback === 'not-close' && !surahAnswerRevealed && (
+                      <span className="meta-pill">{t.quiz.surahVoiceNotClose}</span>
+                    )}
+                    {errMsg && (
+                      <span className="voice-inline-badge is-error">
+                        <span>{errMsg}</span>
+                        <button
+                          type="button"
+                          className="tiny-icon-btn"
+                          onClick={quizVoice.clearError}
+                          aria-label={t.notebook.close}
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    )}
+                  </div>
+
+                  {surahAnswerRevealed ? (
+                    <div className="quiz-answer-reveal-box quiz-surah-answer-box">
+                      <span className="surah-ref-badge">
+                        #{formatNumber(nextInChain.number, lang)}
+                      </span>
+                      <div className="quran-text quiz-surah-name-ar" dir="rtl" lang="ar">
+                        سورة {nextInChain.nameAr}
+                      </div>
+                      {lang !== 'ar' && (
+                        <div className="quiz-surah-name-en">{nextInChain.nameEn}</div>
+                      )}
+                      <button
+                        type="button"
+                        className="icon-btn primary"
+                        style={{ marginTop: '0.65rem' }}
+                        onClick={() => handleSurahOrderOutcome('known')}
+                      >
+                        <CheckCircle2 size={15} />
+                        <span>{t.quiz.surahNextStepBtn}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="study-full-verse-cover"
+                      onClick={() => setSurahAnswerRevealed(true)}
+                    >
+                      <Eye size={18} />
+                      <span>{t.quiz.surahRevealNextBtn}</span>
+                    </button>
+                  )}
+                </>
+              )
+            )}
+          </>
+        )}
+
+        <div className="quiz-footer-actions">
+          <button type="button" className="icon-btn" onClick={handlePracticeAgain}>
+            <RotateCcw size={15} />
+            <span>{t.quiz.practiceAgainBtn}</span>
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => drawNextSurahCard(activeSurahNum)}
+          >
+            <Shuffle size={15} />
+            <span>{t.quiz.newCardBtn}</span>
+          </button>
+          <button type="button" className="icon-btn primary" onClick={handleGotIt}>
+            <CheckCircle2 size={15} />
+            <span>{t.quiz.knewItBtn}</span>
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   const renderCardContent = () => {
+    if (quizType === 'surah_order') {
+      return renderSurahOrderCard();
+    }
+
     if (!currentCard) {
       return (
         <div className="state-card">
@@ -572,7 +1225,6 @@ export function QuizView({
     const hizbLabel = `${formatTemplate(t.verse.hizb, { hizb: formatNumber(v.hizb, lang) })}${
       quarterKey > 1 ? ` · ${t.verse.quarters[quarterKey]}` : ''
     }`;
-    const cat = currentCard.entry ? categoryMap.get(currentCard.entry.categoryId) : undefined;
 
     const nextVerse = activeVerseLookup.get(`${v.surah}:${v.ayah + 1}`);
     const prevVerse = activeVerseLookup.get(`${v.surah}:${v.ayah - 1}`);
@@ -662,6 +1314,10 @@ export function QuizView({
                 : t.voiceReveal.errorUnknown
         : null;
 
+      const isActivelyListening =
+        quizVoice.isActive &&
+        (!revealed.has('answer') || (continueVoiceChain && Boolean(activeChainVerse)));
+
       return (
         <div className="quiz-voice-row">
           <button
@@ -674,10 +1330,29 @@ export function QuizView({
             <span>{quizVoice.isActive ? t.quiz.voiceStopBtn : t.quiz.voiceCheckBtn}</span>
           </button>
 
-          {quizVoice.isActive && !revealed.has('answer') && (
+          <label className="quiz-chain-toggle">
+            <input
+              type="checkbox"
+              checked={continueVoiceChain}
+              onChange={(e) => setContinueVoiceChain(e.target.checked)}
+            />
+            <span>
+              {quizType === 'prev_verse'
+                ? t.quiz.continueVoicePrevLabel
+                : t.quiz.continueVoiceNextLabel}
+            </span>
+          </label>
+
+          {isActivelyListening && (
             <span className="voice-inline-badge">
               <span className="voice-live-dot" />
-              <span>{t.quiz.voiceListening}</span>
+              <span>
+                {revealed.has('answer') && activeChainVerse
+                  ? quizType === 'prev_verse'
+                    ? t.quiz.voiceChainPrevBadge
+                    : t.quiz.voiceChainNextBadge
+                  : t.quiz.voiceListening}
+              </span>
             </span>
           )}
 
@@ -685,7 +1360,7 @@ export function QuizView({
             <span className="status-chip ok">{t.quiz.voiceMatched}</span>
           )}
 
-          {voiceFeedback === 'not-close' && !revealed.has('answer') && (
+          {voiceFeedback === 'not-close' && isActivelyListening && (
             <span className="meta-pill">{t.quiz.voiceNotClose}</span>
           )}
 
@@ -706,15 +1381,22 @@ export function QuizView({
       );
     };
 
-    const renderPartialVoiceOrCover = (targetVerse: QuranVerse, extraMarginBottom?: string) => {
-      const showWordByWord = quizVoice.isActive || voiceRevealedIndices.size > 0;
+    const renderPartialVoiceOrCover = (
+      targetVerse: QuranVerse,
+      extraMarginBottom?: string,
+      onManualReveal?: () => void,
+      forceWordByWord?: boolean,
+      headerBadge?: string,
+    ) => {
+      const revealAction = onManualReveal ?? (() => toggleReveal('answer'));
+      const showWordByWord = forceWordByWord || quizVoice.isActive || voiceRevealedIndices.size > 0;
       if (!showWordByWord) {
         return (
           <button
             type="button"
             className="study-full-verse-cover"
             style={extraMarginBottom ? { marginBottom: extraMarginBottom } : undefined}
-            onClick={() => toggleReveal('answer')}
+            onClick={revealAction}
           >
             <Eye size={18} />
             <span>{t.quiz.revealAnswer}</span>
@@ -728,6 +1410,7 @@ export function QuizView({
           className="quiz-answer-reveal-box"
           style={extraMarginBottom ? { marginBottom: extraMarginBottom } : undefined}
         >
+          {headerBadge && <div className="field-label">{headerBadge}</div>}
           <div className="quran-text quiz-voice-partial-line" dir="rtl" lang="ar">
             {targetTokens.map((tok, idx) => {
               const searchable = isSearchableToken(tok);
@@ -768,11 +1451,71 @@ export function QuizView({
             type="button"
             className="mini-btn"
             style={{ marginTop: '0.65rem' }}
-            onClick={() => toggleReveal('answer')}
+            onClick={revealAction}
           >
             <Eye size={13} />
             <span>{t.quiz.revealAnswer}</span>
           </button>
+        </div>
+      );
+    };
+
+    const renderChainedVersesBlock = (direction: 'forward' | 'backward') => {
+      if (completedChainVerses.length === 0 && !activeChainVerse) return null;
+      const orderedCompleted =
+        direction === 'backward' ? [...completedChainVerses].reverse() : completedChainVerses;
+
+      const renderCompletedList = () =>
+        orderedCompleted.map((cv) => {
+          const cvSurah = surahMap.get(cv.surah);
+          return (
+            <div key={cv.id} className="quiz-chain-completed-item">
+              <div className="field-label">
+                {cvSurah
+                  ? lang === 'ar'
+                    ? `سورة ${cvSurah.nameAr}`
+                    : `${cvSurah.nameEn} · ${cvSurah.nameAr}`
+                  : cv.surah}{' '}
+                ({formatNumber(cv.surah, lang)}:{formatNumber(cv.ayah, lang)})
+              </div>
+              <div className="quran-text" dir="rtl" lang="ar">
+                {cv.text}
+                <span className="ayah-end-ornament">﴿{toArabicDigits(cv.ayah)}﴾</span>
+              </div>
+            </div>
+          );
+        });
+
+      const activeHeader = activeChainVerse
+        ? `${direction === 'backward' ? t.quiz.voiceChainPrevBadge : t.quiz.voiceChainNextBadge} (${formatNumber(activeChainVerse.surah, lang)}:${formatNumber(activeChainVerse.ayah, lang)})`
+        : undefined;
+
+      const renderActiveHidden = () =>
+        activeChainVerse ? (
+          <div style={{ marginTop: direction === 'forward' ? '0.65rem' : 0, marginBottom: direction === 'backward' ? '0.65rem' : 0 }}>
+            {renderPartialVoiceOrCover(
+              activeChainVerse,
+              undefined,
+              revealActiveChainVerseManually,
+              true,
+              activeHeader,
+            )}
+          </div>
+        ) : null;
+
+      return (
+        <div className="quiz-chain-stack">
+          {direction === 'backward' ? (
+            <>
+              {renderActiveHidden()}
+              {renderCompletedList()}
+            </>
+          ) : (
+            <>
+              {renderCompletedList()}
+              {renderActiveHidden()}
+            </>
+          )}
         </div>
       );
     };
@@ -854,33 +1597,32 @@ export function QuizView({
               >
                 {revealed.has('page') ? <EyeOff size={14} /> : <Eye size={14} />}
                 <span>
-                  {revealed.has('page')
-                    ? `${pageLabel} · ${juzLabel} · ${hizbLabel}`
-                    : t.quiz.revealPage}
+                  {revealed.has('page') ? pageLabel : t.quiz.revealPage}
                 </span>
               </button>
 
-              {cat && (
-                <button
-                  type="button"
-                  className={`quiz-answer-pill ${revealed.has('cat') ? 'revealed' : ''}`}
-                  onClick={() => toggleReveal('cat')}
-                >
-                  {revealed.has('cat') ? <EyeOff size={14} /> : <Eye size={14} />}
-                  <span>
-                    {revealed.has('cat')
-                      ? getCategoryDisplayName(cat, lang)
-                      : t.quiz.revealCategory}
-                  </span>
-                </button>
-              )}
-            </div>
+              <button
+                type="button"
+                className={`quiz-answer-pill ${revealed.has('juz') ? 'revealed' : ''}`}
+                onClick={() => toggleReveal('juz')}
+              >
+                {revealed.has('juz') ? <EyeOff size={14} /> : <Eye size={14} />}
+                <span>
+                  {revealed.has('juz') ? juzLabel : t.quiz.revealJuz}
+                </span>
+              </button>
 
-            {revealed.has('cat') && currentCard.entry?.note.trim() && (
-              <div className="quiz-note-box">
-                <strong>{t.quiz.yourNoteLabel}</strong> {currentCard.entry.note}
-              </div>
-            )}
+              <button
+                type="button"
+                className={`quiz-answer-pill ${revealed.has('hizb') ? 'revealed' : ''}`}
+                onClick={() => toggleReveal('hizb')}
+              >
+                {revealed.has('hizb') ? <EyeOff size={14} /> : <Eye size={14} />}
+                <span>
+                  {revealed.has('hizb') ? hizbLabel : t.quiz.revealHizb}
+                </span>
+              </button>
+            </div>
 
             {renderExtraContinuation(v.surah, v.ayah)}
           </>
@@ -924,7 +1666,8 @@ export function QuizView({
                   {v.text}
                   <span className="ayah-end-ornament">﴿{toArabicDigits(v.ayah)}﴾</span>
                 </div>
-                {renderExtraContinuation(v.surah, v.ayah)}
+                {renderChainedVersesBlock('forward')}
+                {!continueVoiceChain && renderExtraContinuation(v.surah, v.ayah)}
                 <button
                   type="button"
                   className="mini-btn"
@@ -976,7 +1719,8 @@ export function QuizView({
                   {nextVerse.text}
                   <span className="ayah-end-ornament">﴿{toArabicDigits(nextVerse.ayah)}﴾</span>
                 </div>
-                {renderExtraContinuation(nextVerse.surah, nextVerse.ayah)}
+                {renderChainedVersesBlock('forward')}
+                {!continueVoiceChain && renderExtraContinuation(nextVerse.surah, nextVerse.ayah)}
                 <button
                   type="button"
                   className="mini-btn"
@@ -1006,25 +1750,28 @@ export function QuizView({
             })()}
             {renderQuizVoiceBar()}
             {revealed.has('answer') ? (
-              <div className="quiz-answer-reveal-box" style={{ marginBottom: '0.85rem' }}>
-                <div className="field-label">
-                  {t.quiz.answerLabel} ({formatNumber(prevVerse.surah, lang)}:
-                  {formatNumber(prevVerse.ayah, lang)})
+              <>
+                {renderChainedVersesBlock('backward')}
+                <div className="quiz-answer-reveal-box" style={{ marginBottom: '0.85rem' }}>
+                  <div className="field-label">
+                    {t.quiz.answerLabel} ({formatNumber(prevVerse.surah, lang)}:
+                    {formatNumber(prevVerse.ayah, lang)})
+                  </div>
+                  <div className="quran-text" dir="rtl" lang="ar">
+                    {prevVerse.text}
+                    <span className="ayah-end-ornament">﴿{toArabicDigits(prevVerse.ayah)}﴾</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    style={{ marginTop: '0.65rem' }}
+                    onClick={() => toggleReveal('answer')}
+                  >
+                    <EyeOff size={13} />
+                    <span>{t.quiz.hideAnswer}</span>
+                  </button>
                 </div>
-                <div className="quran-text" dir="rtl" lang="ar">
-                  {prevVerse.text}
-                  <span className="ayah-end-ornament">﴿{toArabicDigits(prevVerse.ayah)}﴾</span>
-                </div>
-                <button
-                  type="button"
-                  className="mini-btn"
-                  style={{ marginTop: '0.65rem' }}
-                  onClick={() => toggleReveal('answer')}
-                >
-                  <EyeOff size={13} />
-                  <span>{t.quiz.hideAnswer}</span>
-                </button>
-              </div>
+              </>
             ) : (
               renderPartialVoiceOrCover(prevVerse, '0.85rem')
             )}
@@ -1135,43 +1882,45 @@ export function QuizView({
 
         {/* Source & Mode Selector */}
         <div className="controls-grid" style={{ marginTop: '0.85rem' }}>
-          <div className="control-group">
-            <span className="group-label">{t.quiz.sourceLabel}</span>
-            <button
-              type="button"
-              className={`pill-btn ${source === 'notebook' ? 'active' : ''}`}
-              onClick={() => {
-                setSource('notebook');
-                setSelectedCatId('ALL');
-              }}
-            >
-              {t.quiz.sourceNotebook} ({formatNumber(entries.length, lang)})
-            </button>
-            {showPreloadedNotebook && (
+          {quizType !== 'surah_order' && (
+            <div className="control-group">
+              <span className="group-label">{t.quiz.sourceLabel}</span>
               <button
                 type="button"
-                className={`pill-btn ${source === 'preloaded' ? 'active' : ''}`}
+                className={`pill-btn ${source === 'notebook' ? 'active' : ''}`}
                 onClick={() => {
-                  setSource('preloaded');
+                  setSource('notebook');
                   setSelectedCatId('ALL');
                 }}
               >
-                {t.quiz.sourcePreloaded} ({formatNumber(preloadedEntries.length, lang)})
+                {t.quiz.sourceNotebook} ({formatNumber(entries.length, lang)})
               </button>
-            )}
-            <button
-              type="button"
-              className={`pill-btn ${source === 'quran' ? 'active' : ''}`}
-              onClick={() => setSource('quran')}
-            >
-              {t.quiz.sourceQuran}
-            </button>
-          </div>
+              {showPreloadedNotebook && (
+                <button
+                  type="button"
+                  className={`pill-btn ${source === 'preloaded' ? 'active' : ''}`}
+                  onClick={() => {
+                    setSource('preloaded');
+                    setSelectedCatId('ALL');
+                  }}
+                >
+                  {t.quiz.sourcePreloaded} ({formatNumber(preloadedEntries.length, lang)})
+                </button>
+              )}
+              <button
+                type="button"
+                className={`pill-btn ${source === 'quran' ? 'active' : ''}`}
+                onClick={() => setSource('quran')}
+              >
+                {t.quiz.sourceQuran}
+              </button>
+            </div>
+          )}
 
           <div className="control-group">
             <span className="group-label">{t.quiz.typeLabel}</span>
             {(
-              ['guess_verse', 'next_verse', 'prev_verse', 'guess_surah'] as QuizType[]
+              ['guess_verse', 'next_verse', 'prev_verse', 'guess_surah', 'surah_order'] as QuizType[]
             ).map((qt) => (
               <button
                 key={qt}
@@ -1184,7 +1933,118 @@ export function QuizView({
             ))}
           </div>
 
-          {source === 'notebook' || source === 'preloaded' ? (
+          {quizType === 'surah_order' ? (
+            <>
+              <div className="control-group">
+                <span className="group-label">{t.quiz.surahSubModeLabel}</span>
+                {(
+                  [
+                    { id: 'num_to_name', label: t.quiz.surahModeNumToName },
+                    { id: 'name_to_num', label: t.quiz.surahModeNameToNum },
+                    { id: 'chain_next', label: t.quiz.surahModeChain },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`pill-btn ${surahSubMode === opt.id ? 'active' : ''}`}
+                    onClick={() => setSurahSubMode(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="quiz-quran-scope-row">
+                <div className="quiz-mini-range">
+                  <span>{t.quiz.surahRangeLabel}:</span>
+                  <select
+                    className="range-input"
+                    style={{ width: 'auto', maxWidth: '12rem' }}
+                    aria-label={t.search.from}
+                    value={surahOrderFrom}
+                    onChange={(e) => {
+                      const nextFrom = Math.min(114, Math.max(1, Number(e.target.value) || 1));
+                      setSurahOrderFrom(nextFrom);
+                      if (nextFrom > surahOrderTo) setSurahOrderTo(nextFrom);
+                      if (surahChainStart < nextFrom) setSurahChainStart(nextFrom);
+                    }}
+                  >
+                    {(activeDataset?.surahs ?? []).map((s) => (
+                      <option key={s.number} value={s.number}>
+                        {formatNumber(s.number, lang)}. {lang === 'ar' ? s.nameAr : `${s.nameEn} · ${s.nameAr}`}
+                      </option>
+                    ))}
+                  </select>
+                  <span>–</span>
+                  <select
+                    className="range-input"
+                    style={{ width: 'auto', maxWidth: '12rem' }}
+                    aria-label={t.search.to}
+                    value={surahOrderTo}
+                    onChange={(e) => {
+                      const nextTo = Math.min(114, Math.max(1, Number(e.target.value) || 114));
+                      setSurahOrderTo(nextTo);
+                      if (nextTo < surahOrderFrom) setSurahOrderFrom(nextTo);
+                      if (surahChainStart > nextTo) setSurahChainStart(nextTo);
+                    }}
+                  >
+                    {(activeDataset?.surahs ?? []).map((s) => (
+                      <option key={s.number} value={s.number}>
+                        {formatNumber(s.number, lang)}. {lang === 'ar' ? s.nameAr : `${s.nameEn} · ${s.nameAr}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {surahSubMode === 'chain_next' && (
+                  <div className="quiz-mini-range">
+                    <span>{t.quiz.surahStartFromLabel}:</span>
+                    <select
+                      className="range-input"
+                      style={{ width: 'auto', maxWidth: '12rem' }}
+                      disabled={surahOrderRandom}
+                      value={Math.max(surahOrderFrom, Math.min(surahOrderTo, surahChainStart))}
+                      onChange={(e) => {
+                        const n = Number(e.target.value) || surahOrderFrom;
+                        setSurahChainStart(n);
+                      }}
+                    >
+                      {(activeDataset?.surahs ?? [])
+                        .filter((s) => s.number >= surahOrderFrom && s.number <= surahOrderTo)
+                        .map((s) => (
+                          <option key={s.number} value={s.number}>
+                            {formatNumber(s.number, lang)}. {lang === 'ar' ? s.nameAr : `${s.nameEn} · ${s.nameAr}`}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="control-group" style={{ gap: '0.35rem' }}>
+                  <button
+                    type="button"
+                    className={`pill-btn ${!surahOrderRandom ? 'active' : ''}`}
+                    onClick={() => setSurahOrderRandom(false)}
+                  >
+                    {t.quiz.surahOrderSeq}
+                  </button>
+                  <button
+                    type="button"
+                    className={`pill-btn ${surahOrderRandom ? 'active' : ''}`}
+                    onClick={() => setSurahOrderRandom(true)}
+                  >
+                    <Shuffle size={13} />
+                    <span>
+                      {surahSubMode === 'chain_next'
+                        ? t.quiz.surahRandomStartBtn
+                        : t.quiz.surahOrderRandom}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : source === 'notebook' || source === 'preloaded' ? (
             <div className="control-group">
               <span className="group-label">{t.quiz.categoryFilter}</span>
               <select

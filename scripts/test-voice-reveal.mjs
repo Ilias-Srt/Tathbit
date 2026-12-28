@@ -11,6 +11,7 @@ import {
   levenshteinDistance,
   matchSpokenAgainstHidden,
   matchSpokenOnActivePage,
+  matchSpokenSurahName,
   normalizedSimilarity,
   prepareTargetWord,
 } from '../src/services/voiceReveal/guidedMatcher.ts';
@@ -161,6 +162,35 @@ const page2Words = hafs.verses
     r.revealedKeys,
     ['2:2:0', '2:2:2', '2:2:3'],
     'Strict Hifz Voice Reveal must NOT reveal skipped/unheard word 2:2:1',
+  );
+  for (const k of r.revealedKeys) hiddenSet.delete(k);
+
+  // Repeat Rescan on Hifz page: repeating the earlier verse unlocks ONLY the missed word "الكتاب" (2:2:1)!
+  const pageWith2Verses = [
+    ...verse,
+    ...prepVerse('2:3', 'ٱلَّذِينَ يُؤْمِنُونَ بِٱلْغَيْبِ وَيُقِيمُونَ ٱلصَّلَوٰةَ'),
+  ];
+  const hidden2 = new Set(pageWith2Verses.map((w) => w.key));
+  // Simulate skipping 2:2:1 ("الكتاب") while finishing the rest of 2:2, so cursor is now on 2:3:0
+  for (const w of verse) {
+    if (w.key !== '2:2:1') hidden2.delete(w.key);
+  }
+  const cursorAt23 = pageWith2Verses.findIndex((w) => w.verseKey === '2:3');
+  const rRepeatEarlier = matchSpokenOnActivePage(
+    'ذلك الكتاب لا ريب فيه',
+    pageWith2Verses,
+    hidden2,
+    { cursorIndex: cursorAt23, allowInitialAnchor: false },
+  );
+  assert.deepEqual(
+    rRepeatEarlier.revealedKeys,
+    ['2:2:1'],
+    'Repeating earlier incomplete verse 2:2 must unlock the missed hidden word 2:2:1!',
+  );
+  assert.equal(
+    pageWith2Verses[rRepeatEarlier.nextCursorIndex].verseKey,
+    '2:3',
+    'Cursor must remain ready at 2:3 after filling the earlier gap',
   );
 
   // Short-word strictness
@@ -313,6 +343,30 @@ const page2Words = hafs.verses
   const qSkippedMiddle = evaluateQuizVoiceRecitation('ذلك الكتاب لا فيه هدى للمتقين', vBaq2);
   assert.equal(qSkippedMiddle.matched, false, 'Missing a word in a 7-word verse must NOT mark full match');
   assert.ok(qSkippedMiddle.revealedTokenIndices.length >= 5 && qSkippedMiddle.revealedTokenIndices.length < 7);
+
+  // Quiz Repeat Rescan: repeating the verse (or missed phrase) after skipping a word unlocks the gap & marks matched!
+  const qRepeatFull = evaluateQuizVoiceRecitation(
+    'ذلك الكتاب لا فيه هدى للمتقين ذلك الكتاب لا ريب فيه هدى للمتقين',
+    vBaq2,
+  );
+  assert.equal(qRepeatFull.matched, true, 'Repeating verse in Quiz must fill the missed word and match');
+  assert.equal(qRepeatFull.revealedTokenIndices.length, 7);
+
+  const qRepeatPhrase = evaluateQuizVoiceRecitation(
+    'ذلك الكتاب لا فيه هدى للمتقين لا ريب فيه',
+    vBaq2,
+  );
+  assert.equal(qRepeatPhrase.matched, true, 'Repeating missed phrase in Quiz must fill the gap and match');
+
+  // Surah Name Voice Matching (including Muqatta'at & optional "سورة" prefix)
+  assert.equal(matchSpokenSurahName('سورة البقرة', 2, 'البقرة'), true);
+  assert.equal(matchSpokenSurahName('البقره', 2, 'البقرة'), true);
+  assert.equal(matchSpokenSurahName('سورة ياسين', 36, 'يس'), true);
+  assert.equal(matchSpokenSurahName('يا سين', 36, 'يس'), true);
+  assert.equal(matchSpokenSurahName('طاها', 20, 'طه'), true);
+  assert.equal(matchSpokenSurahName('سورة قاف', 50, 'ق'), true);
+  assert.equal(matchSpokenSurahName('سورة آل عمران', 3, 'آل عمران'), true);
+  assert.equal(matchSpokenSurahName('سورة الناس', 2, 'البقرة'), false);
 
   const qFullLong = evaluateQuizVoiceRecitation('ذلك الكتاب لا ريب فيه هدى للمتقين', vBaq2);
   assert.equal(qFullLong.matched, true, 'Full recitation of 2:2 must match');
