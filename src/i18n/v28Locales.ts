@@ -8,7 +8,11 @@ import type { TranslationDict } from './en';
  */
 export const v28Locales: Partial<Record<Language, DeepPartial<TranslationDict>>> = {
   fr: {
+    search: { recentSearchesLabel: 'Récentes :' },
     quiz: {
+      hintShortBtn: 'Indice',
+      skipBtn: 'Passer',
+      singleSurahOnly: 'Même sourate',
       types: {
         guess_surah: 'Verset → Deviner Sourate, Page, Juz & Hizb',
         surah_order: 'Ordre et numéros des Sourates',
@@ -49,7 +53,11 @@ export const v28Locales: Partial<Record<Language, DeepPartial<TranslationDict>>>
     },
   },
   es: {
+    search: { recentSearchesLabel: 'Recientes:' },
     quiz: {
+      hintShortBtn: 'Pista',
+      skipBtn: 'Saltar',
+      singleSurahOnly: 'Misma sura',
       types: {
         guess_surah: 'Aleya → Adivinar Sura, Página, Juz y Hizb',
         surah_order: 'Orden y números de las Suras',
@@ -90,7 +98,11 @@ export const v28Locales: Partial<Record<Language, DeepPartial<TranslationDict>>>
     },
   },
   it: {
+    search: { recentSearchesLabel: 'Recenti:' },
     quiz: {
+      hintShortBtn: 'Indizio',
+      skipBtn: 'Salta',
+      singleSurahOnly: 'Stessa sura',
       types: {
         guess_surah: 'Versetto → Indovina Sura, Pagina, Juz e Hizb',
         surah_order: 'Ordine e numeri delle Sure',
@@ -131,7 +143,11 @@ export const v28Locales: Partial<Record<Language, DeepPartial<TranslationDict>>>
     },
   },
   nl: {
+    search: { recentSearchesLabel: 'Recent:' },
     quiz: {
+      hintShortBtn: 'Hint',
+      skipBtn: 'Overslaan',
+      singleSurahOnly: 'Zelfde soera',
       types: {
         guess_surah: 'Vers → Raad Soera, Pagina, Juz & Hizb',
         surah_order: 'Soera-volgorde & nummers',
@@ -172,7 +188,11 @@ export const v28Locales: Partial<Record<Language, DeepPartial<TranslationDict>>>
     },
   },
   tr: {
+    search: { recentSearchesLabel: 'Son:' },
     quiz: {
+      hintShortBtn: 'İpucu',
+      skipBtn: 'Atla',
+      singleSurahOnly: 'Aynı sure',
       types: {
         guess_surah: 'Ayet → Sure, Sayfa, Cüz ve Hizb Tahmin Et',
         surah_order: 'Sure Sırası ve Numaraları',
@@ -213,7 +233,11 @@ export const v28Locales: Partial<Record<Language, DeepPartial<TranslationDict>>>
     },
   },
   ru: {
+    search: { recentSearchesLabel: 'Недавние:' },
     quiz: {
+      hintShortBtn: 'Подсказка',
+      skipBtn: 'Пропустить',
+      singleSurahOnly: 'Та же сура',
       types: {
         guess_surah: 'Аят → Угадать Суру, Страницу, Джуз и Хизб',
         surah_order: 'Порядок и номера Сур',
@@ -254,7 +278,11 @@ export const v28Locales: Partial<Record<Language, DeepPartial<TranslationDict>>>
     },
   },
   uk: {
+    search: { recentSearchesLabel: 'Недавні:' },
     quiz: {
+      hintShortBtn: 'Підказка',
+      skipBtn: 'Пропустити',
+      singleSurahOnly: 'Та сама сура',
       types: {
         guess_surah: 'Аят → Вгадати Суру, Сторінку, Джуз і Хізб',
         surah_order: 'Порядок і номери Сур',
@@ -295,7 +323,11 @@ export const v28Locales: Partial<Record<Language, DeepPartial<TranslationDict>>>
     },
   },
   bs: {
+    search: { recentSearchesLabel: 'Nedavno:' },
     quiz: {
+      hintShortBtn: 'Pomoć',
+      skipBtn: 'Preskoči',
+      singleSurahOnly: 'Ista sura',
       types: {
         guess_surah: 'Ajet → Pogodi Suru, Stranicu, Džuz i Hizb',
         surah_order: 'Redoslijed i brojevi Sura',
@@ -336,7 +368,11 @@ export const v28Locales: Partial<Record<Language, DeepPartial<TranslationDict>>>
     },
   },
   id: {
+    search: { recentSearchesLabel: 'Terakhir:' },
     quiz: {
+      hintShortBtn: 'Petunjuk',
+      skipBtn: 'Lewati',
+      singleSurahOnly: 'Surah yang sama',
       types: {
         guess_surah: 'Ayat → Tebak Surah, Halaman, Juz & Hizb',
         surah_order: 'Urutan & Nomor Surah',
@@ -377,7 +413,11 @@ export const v28Locales: Partial<Record<Language, DeepPartial<TranslationDict>>>
     },
   },
   ms: {
+    search: { recentSearchesLabel: 'Terkini:' },
     quiz: {
+      hintShortBtn: 'Petunjuk',
+      skipBtn: 'Langkau',
+      singleSurahOnly: 'Surah sama',
       types: {
         guess_surah: 'Ayat → Teka Surah, Halaman, Juz & Hizb',
         surah_order: 'Turutan & Nombor Surah',
@@ -418,7 +458,11 @@ export const v28Locales: Partial<Record<Language, DeepPartial<TranslationDict>>>
     },
   },
   zh: {
+    search: { recentSearchesLabel: '最近:' },
     quiz: {
+      hintShortBtn: '提示',
+      skipBtn: '跳过',
+      singleSurahOnly: '仅本章',
       types: {
         guess_surah: '经文 → 猜章名、页码、卷(Juz)与分(Hizb)',
         surah_order: '章节顺序与编号',
@@ -459,7 +503,11 @@ export const v28Locales: Partial<Record<Language, DeepPartial<TranslationDict>>>
     },
   },
   ur: {
+    search: { recentSearchesLabel: 'حالیہ:' },
     quiz: {
+      hintShortBtn: 'اشارہ',
+      skipBtn: 'چھوڑیں',
+      singleSurahOnly: 'وہی سورت',
       types: {
         guess_surah: 'آیت ← سورت، صفحہ، پارہ اور حزب بوجھیں',
         surah_order: 'سورتوں کی ترتیب اور نمبر',
@@ -500,7 +548,11 @@ export const v28Locales: Partial<Record<Language, DeepPartial<TranslationDict>>>
     },
   },
   bn: {
+    search: { recentSearchesLabel: 'সাম্প্রতিক:' },
     quiz: {
+      hintShortBtn: 'ইঙ্গিত',
+      skipBtn: 'এড়িয়ে যান',
+      singleSurahOnly: 'একই সূরা',
       types: {
         guess_surah: 'আয়াত → সূরা, পৃষ্ঠা, জুয ও হিযব অনুমান করুন',
         surah_order: 'সূরার ক্রম ও নম্বর',
@@ -541,7 +593,11 @@ export const v28Locales: Partial<Record<Language, DeepPartial<TranslationDict>>>
     },
   },
   fa: {
+    search: { recentSearchesLabel: 'اخیر:' },
     quiz: {
+      hintShortBtn: 'راهنما',
+      skipBtn: 'رد کردن',
+      singleSurahOnly: 'همان سوره',
       types: {
         guess_surah: 'آیه ← حدس سوره، صفحه، جزء و حزب',
         surah_order: 'ترتیب و شماره سوره‌ها',

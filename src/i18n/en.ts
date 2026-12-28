@@ -101,6 +101,7 @@ export const en = {
   search: {
     placeholder: 'Search in Arabic or Latin letters (e.g. الصلاة، غفور رحيم، ghafur rahim، 3alim 7akim)...',
     clear: 'Clear',
+    recentSearchesLabel: 'Recent:',
     voiceSearchBtn: 'Voice',
     voiceSearchListening: 'Listening… recite Arabic words to search',
     keyboardBtn: 'Arabic Keyboard',
@@ -379,6 +380,9 @@ export const en = {
     surahVoiceListening: 'Listening… speak the Surah name in Arabic',
     surahVoiceMatched: 'Surah matched ✓',
     surahVoiceNotClose: 'Not recognized yet — repeat the Surah name or reveal',
+    hintShortBtn: 'Hint',
+    skipBtn: 'Skip',
+    singleSurahOnly: 'Same Surah',
   },
   tour: {
     startBtn: 'Start Interactive Tour',

@@ -94,6 +94,7 @@ export const de: TranslationDict = mergeDict(en, {
   search: {
     placeholder: 'Suche auf Arabisch oder in lateinischen Buchstaben (z. B. الصلاة، غفور رحيم، ghafur rahim، zukhruf)...',
     clear: 'Leeren',
+    recentSearchesLabel: 'Zuletzt:',
     voiceSearchBtn: 'Sprache',
     voiceSearchListening: 'Hört zu… sprich arabische Wörter zum Suchen',
     keyboardBtn: 'Arabische Tastatur',
@@ -365,6 +366,9 @@ export const de: TranslationDict = mergeDict(en, {
     surahVoiceListening: 'Hört zu… sprich den arabischen Suren-Namen',
     surahVoiceMatched: 'Sure erkannt ✓',
     surahVoiceNotClose: 'Noch nicht erkannt — Suren-Namen wiederholen oder aufdecken',
+    hintShortBtn: 'Hinweis',
+    skipBtn: 'Überspringen',
+    singleSurahOnly: 'Nur diese Sure',
   },
   tour: {
     startBtn: 'Interaktive Tour starten',

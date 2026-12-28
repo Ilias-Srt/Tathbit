@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookA, Filter, HelpCircle, Keyboard, Mic, MicOff, Search, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BookA, Clock, Filter, HelpCircle, Keyboard, Mic, MicOff, Search, X } from 'lucide-react';
 import type {
   Language,
   MatchPosition,
@@ -44,6 +44,23 @@ interface SearchToolbarProps {
   onChangePreferredFilterUnits: (units: NavigationUnit[]) => void;
 }
 
+const RECENT_SEARCHES_KEY = 'tathbit_recent_searches_v1';
+const MAX_RECENT_SEARCHES = 5;
+
+function loadRecentSearches(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+      .slice(0, MAX_RECENT_SEARCHES);
+  } catch {
+    return [];
+  }
+}
+
 const QUICK_EXAMPLES = [
   'الصلاة',
   'الرحمن',
@@ -80,7 +97,44 @@ export function SearchToolbar({
   const [latinGuideOpen, setLatinGuideOpen] = useState(false);
   const [surahFilterText, setSurahFilterText] = useState('');
   const [dismissedDidYouMean, setDismissedDidYouMean] = useState(false);
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => loadRecentSearches());
   const verseIndexCacheRef = useRef<{ id: string; index: PreparedVerseSearchEntry[] } | null>(null);
+
+  const pushRecentSearch = useCallback((rawTerm: string) => {
+    const clean = rawTerm.trim();
+    if (clean.length < 2) return;
+    setRecentSearches((prev) => {
+      const next = [clean, ...prev.filter((item) => item !== clean)].slice(0, MAX_RECENT_SEARCHES);
+      try {
+        localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
+
+  const removeRecentSearch = useCallback((term: string) => {
+    setRecentSearches((prev) => {
+      const next = prev.filter((item) => item !== term);
+      try {
+        localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
+
+  // Save completed searches (debounced 900ms after typing pauses) — keeps the last 5 searches
+  useEffect(() => {
+    const clean = query.trim();
+    if (clean.length < 2) return;
+    const timer = window.setTimeout(() => {
+      pushRecentSearch(clean);
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [query, pushRecentSearch]);
 
   // Voice Search — ONLY enabled when a No-Tashkeel mode is active (never in exact_tashkeel)!
   const voiceSearchAllowed = options.mode !== 'exact_tashkeel';
@@ -233,6 +287,11 @@ export function SearchToolbar({
             value={query}
             placeholder={t.search.placeholder}
             onChange={(e) => onQueryChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && query.trim().length >= 2) {
+                pushRecentSearch(query);
+              }
+            }}
           />
           {query && (
             <button
@@ -395,6 +454,36 @@ export function SearchToolbar({
           onClear={() => onQueryChange('')}
           onClose={() => setKeyboardOpen(false)}
         />
+      )}
+
+      {/* Recent Searches (Last 5, persisted across reloads) */}
+      {recentSearches.length > 0 && (
+        <div className="quick-examples recent-searches-row">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem' }}>
+            <Clock size={12} />
+            <span>{t.search.recentSearchesLabel}</span>
+          </span>
+          {recentSearches.map((term) => (
+            <span key={term} className="recent-search-chip">
+              <button
+                type="button"
+                className="recent-search-chip-btn"
+                dir="auto"
+                onClick={() => onQueryChange(term)}
+              >
+                {term}
+              </button>
+              <button
+                type="button"
+                className="recent-search-chip-remove"
+                aria-label={t.search.clear}
+                onClick={() => removeRecentSearch(term)}
+              >
+                <X size={11} />
+              </button>
+            </span>
+          ))}
+        </div>
       )}
 
       {/* Quick Example Chips */}

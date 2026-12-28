@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tathbit-shell-v29';
+const CACHE_NAME = 'tathbit-shell-v30';
 const DATA_CACHE_NAME = 'tathbit-static-data-v1';
 const PRELOADED_CACHE_NAME = 'tathbit-preloaded-v3';
 const PRESERVED_CACHES = new Set([

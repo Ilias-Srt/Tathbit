@@ -3210,6 +3210,78 @@ html[lang='ar'] .group-label {
   gap: 0.38rem;
 }
 
+.quiz-surah-range-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  width: 100%;
+  max-width: 22rem;
+}
+
+.quiz-surah-range-line {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.quiz-range-sublabel {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.quiz-surah-select {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+.recent-searches-row {
+  margin-bottom: 0.35rem;
+}
+
+.recent-search-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface-elevated);
+  overflow: hidden;
+}
+
+.recent-search-chip-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  padding: 0.22rem 0.45rem 0.22rem 0.62rem;
+  cursor: pointer;
+}
+
+.recent-search-chip-btn:hover {
+  color: var(--accent);
+}
+
+.recent-search-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 0.22rem 0.42rem 0.22rem 0.18rem;
+  cursor: pointer;
+}
+
+.recent-search-chip-remove:hover {
+  color: #dc2626;
+}
+
 /* === Phase 5: Quran Browser, Qari Pairs, Word Marking, Quiz Sessions & Interactive Spotlight Tour === */
 
 .qari-pairs-bar {

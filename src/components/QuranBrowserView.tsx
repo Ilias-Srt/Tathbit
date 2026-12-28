@@ -67,6 +67,53 @@ import {
   type RecitedVerseMatch,
 } from '../services/voiceReveal';
 
+const QURAN_LAST_POS_KEY = 'tathbit_quran_last_pos_v1';
+
+interface SavedQuranPosition {
+  page: number;
+  surah: number;
+  juz: number;
+  hizb: number;
+  browseUnit: NavigationUnit;
+  viewMode?: QuranViewMode;
+}
+
+function loadSavedQuranPosition(): SavedQuranPosition | null {
+  try {
+    const raw = localStorage.getItem(QURAN_LAST_POS_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as Partial<SavedQuranPosition>;
+    const page =
+      typeof p.page === 'number' && Number.isInteger(p.page) && p.page >= 1 && p.page <= 604
+        ? p.page
+        : 1;
+    const surah =
+      typeof p.surah === 'number' && Number.isInteger(p.surah) && p.surah >= 1 && p.surah <= 114
+        ? p.surah
+        : 1;
+    const juz =
+      typeof p.juz === 'number' && Number.isInteger(p.juz) && p.juz >= 1 && p.juz <= 30 ? p.juz : 1;
+    const hizb =
+      typeof p.hizb === 'number' && Number.isInteger(p.hizb) && p.hizb >= 1 && p.hizb <= 60
+        ? p.hizb
+        : 1;
+    const browseUnit: NavigationUnit =
+      p.browseUnit === 'surah' ||
+      p.browseUnit === 'page' ||
+      p.browseUnit === 'juz' ||
+      p.browseUnit === 'hizb'
+        ? p.browseUnit
+        : 'page';
+    const viewMode: QuranViewMode | undefined =
+      p.viewMode === 'mushaf_page' || p.viewMode === 'continuous' || p.viewMode === 'cards'
+        ? p.viewMode
+        : undefined;
+    return { page, surah, juz, hizb, browseUnit, viewMode };
+  } catch {
+    return null;
+  }
+}
+
 const QARI_PAIRS: Array<{ key: 'asim' | 'nafi' | 'abuAmr' | 'ibnKathir'; ids: string[] }> = [
   { key: 'asim', ids: ['hafs', 'shubah'] },
   { key: 'nafi', ids: ['warsh', 'qalun'] },
@@ -141,12 +188,18 @@ export function QuranBrowserView({
   onClearMushafMarksForVerses,
   externalJumpRequest,
 }: QuranBrowserViewProps) {
+  const [initialSavedPos] = useState<SavedQuranPosition | null>(() => loadSavedQuranPosition());
   // View Mode Switcher: Fixed 15-Line Mushaf (604) | Seamless Continuous Flow | Verse Cards
   const [viewMode, setViewMode] = useState<QuranViewMode>(
-    () => settings.defaultQuranViewMode ?? 'mushaf_page',
+    () => initialSavedPos?.viewMode ?? settings.defaultQuranViewMode ?? 'mushaf_page',
   );
+  const prevDefaultViewModeRef = useRef<QuranViewMode | undefined>(settings.defaultQuranViewMode);
   useEffect(() => {
-    if (settings.defaultQuranViewMode) {
+    if (
+      settings.defaultQuranViewMode &&
+      settings.defaultQuranViewMode !== prevDefaultViewModeRef.current
+    ) {
+      prevDefaultViewModeRef.current = settings.defaultQuranViewMode;
       setViewMode(settings.defaultQuranViewMode);
     }
   }, [settings.defaultQuranViewMode]);
@@ -446,14 +499,34 @@ export function QuranBrowserView({
     onVoiceActiveChange?.(voiceReveal.isActive || voiceJump.isActive);
     return () => onVoiceActiveChange?.(false);
   }, [voiceReveal.isActive, voiceJump.isActive, onVoiceActiveChange]);
-  // Mutually exclusive browse unit: ONLY ONE is active at a time
-  const [browseUnit, setBrowseUnit] = useState<NavigationUnit>(() =>
-    preferredFilterUnits.includes('surah') ? 'surah' : preferredFilterUnits[0] ?? 'surah',
-  );
-  const [selectedSurah, setSelectedSurah] = useState<number>(1);
-  const [selectedPage, setSelectedPage] = useState<number>(1);
-  const [selectedJuz, setSelectedJuz] = useState<number>(1);
-  const [selectedHizb, setSelectedHizb] = useState<number>(1);
+  // Mutually exclusive browse unit: ONLY ONE is active at a time (restores last read page & unit!)
+  const [browseUnit, setBrowseUnit] = useState<NavigationUnit>(() => {
+    if (initialSavedPos && preferredFilterUnits.includes(initialSavedPos.browseUnit)) {
+      return initialSavedPos.browseUnit;
+    }
+    return preferredFilterUnits.includes('surah') ? 'surah' : preferredFilterUnits[0] ?? 'surah';
+  });
+  const [selectedSurah, setSelectedSurah] = useState<number>(() => initialSavedPos?.surah ?? 1);
+  const [selectedPage, setSelectedPage] = useState<number>(() => initialSavedPos?.page ?? 1);
+  const [selectedJuz, setSelectedJuz] = useState<number>(() => initialSavedPos?.juz ?? 1);
+  const [selectedHizb, setSelectedHizb] = useState<number>(() => initialSavedPos?.hizb ?? 1);
+
+  // Persist last read Quran page, Surah, Juz, Hizb, unit & view mode across app reloads
+  useEffect(() => {
+    try {
+      const payload: SavedQuranPosition = {
+        page: selectedPage,
+        surah: selectedSurah,
+        juz: selectedJuz,
+        hizb: selectedHizb,
+        browseUnit,
+        viewMode,
+      };
+      localStorage.setItem(QURAN_LAST_POS_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [selectedPage, selectedSurah, selectedJuz, selectedHizb, browseUnit, viewMode]);
 
   const [selectedVerseIds, setSelectedVerseIds] = useState<Set<string>>(new Set());
   const [markingVerseId, setMarkingVerseId] = useState<string | null>(null);
@@ -607,9 +680,9 @@ export function QuranBrowserView({
   const riwayaMetaMap = useMemo(() => new Map(riwayatList.map((r) => [r.id, r])), [riwayatList]);
 
   // Bidirectional continuous scroll window for Cards mode (when enabled in Settings)
-  const [cardsPageWindow, setCardsPageWindow] = useState<{ start: number; end: number }>({
-    start: 1,
-    end: 3,
+  const [cardsPageWindow, setCardsPageWindow] = useState<{ start: number; end: number }>(() => {
+    const p = initialSavedPos?.page ?? 1;
+    return { start: Math.max(1, p - 1), end: Math.min(604, p + 2) };
   });
   const cardsListRef = useRef<HTMLDivElement | null>(null);
   const cardsTopSentinelRef = useRef<HTMLDivElement | null>(null);

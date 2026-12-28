@@ -103,6 +103,7 @@ export const ar: TranslationDict = {
   search: {
     placeholder: 'ابحث بالعربية أو بالحروف اللاتينية (مثل: الصلاة، غفور رحيم، ghafur rahim، 3alim 7akim)...',
     clear: 'مسح',
+    recentSearchesLabel: 'الأخيرة:',
     voiceSearchBtn: 'صوت',
     voiceSearchListening: 'جارٍ الاستماع… انطق كلمات عربية للبحث',
     keyboardBtn: 'لوحة عربية',
@@ -381,6 +382,9 @@ export const ar: TranslationDict = {
     surahVoiceListening: 'جارٍ الاستماع… انطق اسم السورة بالعربية',
     surahVoiceMatched: 'تم التعرف على السورة ✓',
     surahVoiceNotClose: 'لم يتم التعرف بعد — كرّر اسم السورة أو اكشفه',
+    hintShortBtn: 'تلميح',
+    skipBtn: 'تخطي',
+    singleSurahOnly: 'نفس السورة',
   },
   tour: {
     startBtn: 'بدء الجولة التفاعلية',
