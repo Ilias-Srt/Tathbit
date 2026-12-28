@@ -522,15 +522,18 @@ export function matchSpokenOnActivePage(
     let cursor = findNextHiddenIndex(pageWords, remainingHidden, startIdx);
     let consumedSpokenCount = 0;
 
-    const revealIndicesUpTo = (targetPageIdx: number) => {
-      for (let k = cursor; k <= targetPageIdx && k < pageWords.length; k++) {
+    // Strict exact-word reveal (just like Quiz): ONLY reveals words that were genuinely heard!
+    // Never auto-reveals skipped/unheard words in between so the learner sees exact gaps.
+    const revealExactIndices = (indices: number[], advanceAfterIdx: number) => {
+      for (const k of indices) {
+        if (k < 0 || k >= pageWords.length) continue;
         const key = pageWords[k].key;
         if (remainingHidden.has(key)) {
           remainingHidden.delete(key);
           revealedKeys.push(key);
         }
       }
-      cursor = findNextHiddenIndex(pageWords, remainingHidden, targetPageIdx + 1);
+      cursor = findNextHiddenIndex(pageWords, remainingHidden, advanceAfterIdx + 1);
     };
 
     for (let sIdx = 0; sIdx < spokenTokens.length && cursor < pageWords.length; sIdx++) {
@@ -561,7 +564,7 @@ export function matchSpokenOnActivePage(
         if (offset === 0 && target.muqattaatSequence) {
           const muqSpan = matchMuqattaatTokens(spokenTokens, sIdx, target);
           if (muqSpan > 0) {
-            revealIndicesUpTo(targetIdx);
+            revealExactIndices([targetIdx], targetIdx);
             sIdx += muqSpan - 1;
             consumedSpokenCount = sIdx + 1;
             break;
@@ -570,21 +573,21 @@ export function matchSpokenOnActivePage(
 
         // 1. Check 2-spoken -> 1-target contraction (e.g. "يا أيها" -> "يَـٰٓأَيُّهَا")
         if (nextSForms && matchesTwoSpokenToOneTarget(sForms, nextSForms, target, offset)) {
-          revealIndicesUpTo(targetIdx);
+          revealExactIndices([targetIdx], targetIdx);
           sIdx += 1;
           consumedSpokenCount = sIdx + 1;
           break;
         }
 
-        // 2. Standard 1-spoken -> 1-target match
+        // 2. Standard 1-spoken -> 1-target match (reveals ONLY targetIdx, never skipped cursor!)
         const { score, maxLen } = bestVariantPairScore(sForms, target.singleVariants);
         if (isAcceptableWordMatch(score, maxLen, offset)) {
-          revealIndicesUpTo(targetIdx);
+          revealExactIndices([targetIdx], targetIdx);
           consumedSpokenCount = sIdx + 1;
           break;
         }
 
-        // 3. Short-word offset-1 confirmation inside the same Ayah
+        // 3. Short-word offset-1 confirmation inside the same Ayah (reveals ONLY the 2 spoken words!)
         if (
           offset === 1 &&
           maxLen <= 2 &&
@@ -596,7 +599,7 @@ export function matchSpokenOnActivePage(
         ) {
           const nextCheck = bestVariantPairScore(nextSForms, pageWords[targetIdx + 1].singleVariants);
           if (isAcceptableWordMatch(nextCheck.score, nextCheck.maxLen, 0)) {
-            revealIndicesUpTo(targetIdx + 1);
+            revealExactIndices([targetIdx, targetIdx + 1], targetIdx + 1);
             sIdx += 1;
             consumedSpokenCount = sIdx + 1;
             break;
@@ -610,7 +613,7 @@ export function matchSpokenOnActivePage(
           remainingHidden.has(pageWords[targetIdx + 1].key) &&
           matchesOneSpokenToTwoTargets(sForms, target, pageWords[targetIdx + 1], offset)
         ) {
-          revealIndicesUpTo(targetIdx + 1);
+          revealExactIndices([targetIdx, targetIdx + 1], targetIdx + 1);
           consumedSpokenCount = sIdx + 1;
           break;
         }

@@ -205,12 +205,19 @@ export interface NotebookCategory {
   updatedAt: number;
 }
 
+export interface NotebookSubgroupVariant {
+  id: string;
+  nameAr: string;
+  count: number;
+}
+
 export interface NotebookSubgroup {
   id: string;
   categoryId: string;
   name: string;
   description: string;
   note?: string; // Collapsible subgroup-level mnemonic note
+  children?: NotebookSubgroupVariant[]; // Optional 2nd-level exact-form sub-variants (Preloaded Mutashabihat)
   createdAt: number;
   updatedAt: number;
 }
@@ -229,6 +236,7 @@ export interface SavedVerseEntry {
   hafsRef?: string;
   categoryId: string;
   subgroupId: string | null;
+  subVariantId?: string; // Optional 2nd-level exact-form variant ID inside Preloaded Mutashabihat
   note: string;
   matchedTerm?: string;
   highlightedWordIndices?: number[]; // Optional manual word highlights chosen by the user

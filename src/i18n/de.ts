@@ -441,6 +441,8 @@ export const de: TranslationDict = mergeDict(en, {
     title: 'Mutashabihat-Notizbuch',
     subtitle: 'Streng in Koran-Reihenfolge (Sure & Vers) · Automatisch auf deinem Gerät gespeichert',
     allVerses: 'Alle gespeicherten Verse',
+    myCategoriesHeading: 'Meine Kategorien',
+    preloadedCategoriesHeading: 'Fertige Kategorien',
     myNotebookTab: 'Mein Notizbuch',
     preloadedTab: 'Fertige Mutashabihat',
     preloadedDesc:

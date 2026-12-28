@@ -456,6 +456,8 @@ export const en = {
     title: 'Mutashabihat Notebook',
     subtitle: 'Ordered by Quran sequence (Surah & Ayah) · Automatically saved on your device',
     allVerses: 'All Saved Verses',
+    myCategoriesHeading: 'My Categories',
+    preloadedCategoriesHeading: 'Preloaded Categories',
     myNotebookTab: 'My Notebook',
     preloadedTab: 'Preloaded Mutashabihat',
     preloadedDesc:

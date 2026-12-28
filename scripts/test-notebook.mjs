@@ -76,11 +76,15 @@ for (const rid of ['hafs', 'warsh', 'qalun', 'shubah', 'duri', 'susi', 'bazzi', 
   );
   assert.equal(preloadedJson.generatedFrom, rid, `Preloaded JSON must match ${rid}`);
   assert.equal(preloadedJson.categories.length, 4, `${rid} Preloaded JSON must populate 4 categories`);
-  assert.ok(preloadedJson.subgroups.length >= 170, `${rid} Preloaded JSON must include >= 170 subgroups`);
-  assert.ok(preloadedJson.entries.length >= 2400, `${rid} Preloaded JSON must include >= 2400 verse references`);
+  assert.ok(preloadedJson.subgroups.length >= 180, `${rid} Preloaded JSON must include >= 180 parent groups`);
+  assert.ok(preloadedJson.entries.length >= 2900, `${rid} Preloaded JSON must include >= 2900 verse references`);
+  const ghafur = preloadedJson.subgroups.find((s) => s.nameAr === 'غفور رحيم');
+  assert.ok(ghafur && Array.isArray(ghafur.children) && ghafur.children.length >= 4, `${rid} غفور رحيم must have 2nd-level sub-variants`);
+  assert.ok(ghafur.children.some((c) => c.nameAr === 'الرحيم الغفور'), `${rid} غفور رحيم must include الرحيم الغفور sub-variant`);
+  assert.ok(ghafur.children.some((c) => c.nameAr === 'غفورا رحيما'), `${rid} غفور رحيم must include غفورا رحيما sub-variant`);
 }
 console.log(
-  '  ✓ 5 harmonized default categories (17 langs) & per-Riwaya preloaded Mutashabihat JSONs (all 8 Riwayat) verified',
+  '  ✓ 5 harmonized default categories (17 langs) & 2-level hierarchical per-Riwaya Mutashabihat JSONs (all 8 Riwayat) verified',
 );
 
 // 2. Canonical Quran ordering (surah ASC, ayah ASC) regardless of insertion order

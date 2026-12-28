@@ -154,17 +154,21 @@ const page2Words = hafs.verses
 // 8. Same-Ayah 1-word Auto-Catchup & Short-Word Safety
 {
   const verse = prepVerse('2:2', 'ذَٰلِكَ ٱلْكِتَـٰبُ لَا رَيْبَ فِيهِ هُدًى لِّلْمُتَّقِينَ');
-  // Skip 1 word ("الكتاب") inside the same Ayah -> saying "ذلك لا ريب" catches up!
+  // Strict Hifz Voice Reveal: skipping "الكتاب" (index 1) reveals ONLY the 3 spoken words [0, 2, 3], leaving "الكتاب" HIDDEN!
   const hiddenSet = new Set(verse.map((w) => w.key));
   const r = matchSpokenOnActivePage('ذلك لا ريب', verse, hiddenSet, { cursorIndex: 0 });
-  assert.equal(r.revealedKeys.length, 4, 'Same-Ayah 1-word catchup with 2-word confirmation must reveal words 0..3');
+  assert.deepEqual(
+    r.revealedKeys,
+    ['2:2:0', '2:2:2', '2:2:3'],
+    'Strict Hifz Voice Reveal must NOT reveal skipped/unheard word 2:2:1',
+  );
 
   // Short-word strictness
   const shortTargets = prepVerse('test:short', 'فِى مِن لَا مَا قُلْ لَكُمْ');
   assert.equal(matchSpokenAgainstHidden('من', shortTargets).revealedKeys.length, 0);
   assert.equal(matchSpokenAgainstHidden('كل', [shortTargets[4]]).revealedKeys.length, 0);
   assert.equal(matchSpokenAgainstHidden('بكم', [shortTargets[5]]).revealedKeys.length, 0);
-  console.log('  ✓ Same-Ayah 1-word auto-catchup & short-word strictness verified');
+  console.log('  ✓ Strict no-auto-skip Voice Reveal & short-word strictness verified');
 }
 
 // 8b. Al-Huruf al-Muqatta'at (disconnected opening letters across Surahs & Riwayat)

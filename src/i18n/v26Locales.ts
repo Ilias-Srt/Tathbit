@@ -11,6 +11,8 @@ export interface V26LocalePatch {
     autoScrollFaster: string;
   };
   notebook: {
+    myCategoriesHeading: string;
+    preloadedCategoriesHeading: string;
     myNotebookTab: string;
     preloadedTab: string;
     preloadedDesc: string;
@@ -35,6 +37,8 @@ export const v26Locales: Partial<Record<Language, V26LocalePatch>> = {
       autoScrollFaster: 'Plus rapide',
     },
     notebook: {
+      myCategoriesHeading: 'Mes catégories',
+      preloadedCategoriesHeading: 'Catégories prêtes',
       myNotebookTab: 'Mon carnet',
       preloadedTab: 'Mutashabihat prêts',
       preloadedDesc:
@@ -56,6 +60,8 @@ export const v26Locales: Partial<Record<Language, V26LocalePatch>> = {
       autoScrollFaster: 'Más rápido',
     },
     notebook: {
+      myCategoriesHeading: 'Mis categorías',
+      preloadedCategoriesHeading: 'Categorías listas',
       myNotebookTab: 'Mi cuaderno',
       preloadedTab: 'Mutashabihat listos',
       preloadedDesc:
@@ -77,6 +83,8 @@ export const v26Locales: Partial<Record<Language, V26LocalePatch>> = {
       autoScrollFaster: 'Più veloce',
     },
     notebook: {
+      myCategoriesHeading: 'Le mie categorie',
+      preloadedCategoriesHeading: 'Categorie pronte',
       myNotebookTab: 'Il mio quaderno',
       preloadedTab: 'Mutashabihat pronti',
       preloadedDesc:
@@ -98,6 +106,8 @@ export const v26Locales: Partial<Record<Language, V26LocalePatch>> = {
       autoScrollFaster: 'Sneller',
     },
     notebook: {
+      myCategoriesHeading: 'Mijn categorieën',
+      preloadedCategoriesHeading: 'Vooraf geladen',
       myNotebookTab: 'Mijn notitieboek',
       preloadedTab: 'Vooraf geladen',
       preloadedDesc:
@@ -119,6 +129,8 @@ export const v26Locales: Partial<Record<Language, V26LocalePatch>> = {
       autoScrollFaster: 'Daha hızlı',
     },
     notebook: {
+      myCategoriesHeading: 'Kategorilerim',
+      preloadedCategoriesHeading: 'Hazır Kategoriler',
       myNotebookTab: 'Defterim',
       preloadedTab: 'Hazır Müteşabihat',
       preloadedDesc:
@@ -140,6 +152,8 @@ export const v26Locales: Partial<Record<Language, V26LocalePatch>> = {
       autoScrollFaster: 'Быстрее',
     },
     notebook: {
+      myCategoriesHeading: 'Мои категории',
+      preloadedCategoriesHeading: 'Готовые категории',
       myNotebookTab: 'Моя тетрадь',
       preloadedTab: 'Готовые муташабихат',
       preloadedDesc:
@@ -161,6 +175,8 @@ export const v26Locales: Partial<Record<Language, V26LocalePatch>> = {
       autoScrollFaster: 'Швидше',
     },
     notebook: {
+      myCategoriesHeading: 'Мої категорії',
+      preloadedCategoriesHeading: 'Готові категорії',
       myNotebookTab: 'Мій зошит',
       preloadedTab: 'Готові муташабіхат',
       preloadedDesc:
@@ -182,6 +198,8 @@ export const v26Locales: Partial<Record<Language, V26LocalePatch>> = {
       autoScrollFaster: 'Brže',
     },
     notebook: {
+      myCategoriesHeading: 'Moje kategorije',
+      preloadedCategoriesHeading: 'Gotove kategorije',
       myNotebookTab: 'Moja bilježnica',
       preloadedTab: 'Gotovi mutešabihat',
       preloadedDesc:
@@ -203,6 +221,8 @@ export const v26Locales: Partial<Record<Language, V26LocalePatch>> = {
       autoScrollFaster: 'Lebih cepat',
     },
     notebook: {
+      myCategoriesHeading: 'Kategori Saya',
+      preloadedCategoriesHeading: 'Kategori Siap Pakai',
       myNotebookTab: 'Buku Catatan Saya',
       preloadedTab: 'Mutasyabihat Siap Pakai',
       preloadedDesc:
@@ -224,6 +244,8 @@ export const v26Locales: Partial<Record<Language, V26LocalePatch>> = {
       autoScrollFaster: 'Lebih laju',
     },
     notebook: {
+      myCategoriesHeading: 'Kategori Saya',
+      preloadedCategoriesHeading: 'Kategori Sedia Ada',
       myNotebookTab: 'Buku Nota Saya',
       preloadedTab: 'Mutasyabihat Sedia Ada',
       preloadedDesc:
@@ -245,6 +267,8 @@ export const v26Locales: Partial<Record<Language, V26LocalePatch>> = {
       autoScrollFaster: '加速',
     },
     notebook: {
+      myCategoriesHeading: '我的分类',
+      preloadedCategoriesHeading: '预置分类',
       myNotebookTab: '我的笔记',
       preloadedTab: '预置相似经文',
       preloadedDesc:
@@ -266,6 +290,8 @@ export const v26Locales: Partial<Record<Language, V26LocalePatch>> = {
       autoScrollFaster: 'تیز',
     },
     notebook: {
+      myCategoriesHeading: 'میری اقسام',
+      preloadedCategoriesHeading: 'تیار اقسام',
       myNotebookTab: 'میری نوٹ بک',
       preloadedTab: 'تیار متشابہات',
       preloadedDesc:
@@ -287,6 +313,8 @@ export const v26Locales: Partial<Record<Language, V26LocalePatch>> = {
       autoScrollFaster: 'দ্রুত',
     },
     notebook: {
+      myCategoriesHeading: 'আমার বিভাগসমূহ',
+      preloadedCategoriesHeading: 'প্রস্তুত বিভাগসমূহ',
       myNotebookTab: 'আমার নোটবুক',
       preloadedTab: 'প্রস্তুত মুতাশাবিহাত',
       preloadedDesc:
@@ -308,6 +336,8 @@ export const v26Locales: Partial<Record<Language, V26LocalePatch>> = {
       autoScrollFaster: 'سریع‌تر',
     },
     notebook: {
+      myCategoriesHeading: 'دسته‌های من',
+      preloadedCategoriesHeading: 'دسته‌های آماده',
       myNotebookTab: 'دفتر من',
       preloadedTab: 'متشابهات آماده',
       preloadedDesc:

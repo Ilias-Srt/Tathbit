@@ -7,12 +7,19 @@ import type {
 } from '../types/quran';
 import { createDefaultCategories } from './notebookLogic';
 
+export interface PreloadedSubgroupChildRaw {
+  id: string;
+  nameAr: string;
+  count: number;
+}
+
 export interface PreloadedSubgroupRaw {
   id: string;
   categoryId: string;
   nameAr: string;
   meaningEn?: string;
   count: number;
+  children?: PreloadedSubgroupChildRaw[];
 }
 
 export interface PreloadedEntryRaw {
@@ -20,6 +27,7 @@ export interface PreloadedEntryRaw {
   ayah: number;
   categoryId: string;
   subgroupId: string;
+  subVariantId?: string;
   highlightedWordIndices?: number[];
 }
 
@@ -106,6 +114,7 @@ export function buildPreloadedNotebookView(
       categoryId: sg.categoryId,
       name: sg.nameAr,
       description: lang === 'ar' ? '' : (sg.meaningEn ?? ''),
+      ...(sg.children && sg.children.length > 1 ? { children: sg.children } : {}),
       createdAt: 0,
       updatedAt: 0,
     });
@@ -122,6 +131,7 @@ export function buildPreloadedNotebookView(
       riwayaId: raw.generatedFrom || 'hafs',
       categoryId: e.categoryId,
       subgroupId: e.subgroupId,
+      ...(e.subVariantId ? { subVariantId: e.subVariantId } : {}),
       note: '',
       highlightedWordIndices: e.highlightedWordIndices,
       verseTextSnapshot: v?.text ?? '',

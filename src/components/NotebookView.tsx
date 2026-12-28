@@ -137,6 +137,7 @@ export function NotebookView({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [surahSearch, setSurahSearch] = useState('');
   const [visibleLimit, setVisibleLimit] = useState(60);
+  const [selectedSubVariantId, setSelectedSubVariantId] = useState<'ALL' | string>('ALL');
 
   const [studyMode, setStudyMode] = useState<StudyModeConfig>(INITIAL_STUDY_MODE);
   const [revealedKeys, setRevealedKeys] = useState<Set<string>>(new Set());
@@ -189,34 +190,56 @@ export function NotebookView({
       ? (subgroupMap.get(selectedSubgroupFilter) ?? null)
       : null;
 
-  const baseScopedEntries = useMemo(
-    () =>
-      filterNotebookEntries(
-        entries,
-        selectedCategoryId,
-        selectedSubgroupFilter,
-        EMPTY_NOTEBOOK_FILTERS,
-      ),
-    [entries, selectedCategoryId, selectedSubgroupFilter],
-  );
+  const activeSubVariant =
+    activeSubgroup?.children && selectedSubVariantId !== 'ALL'
+      ? (activeSubgroup.children.find((ch) => ch.id === selectedSubVariantId) ?? null)
+      : null;
 
-  const visibleEntries = useMemo(
-    () =>
-      filterNotebookEntries(
-        entries,
-        selectedCategoryId,
-        selectedSubgroupFilter,
-        filters,
-        (e) => resolveEntryDisplay(e),
-      ),
+  useEffect(() => {
+    setSelectedSubVariantId('ALL');
+  }, [notebookSource, selectedCategoryId, selectedSubgroupFilter]);
+
+  const baseScopedEntries = useMemo(() => {
+    const base = filterNotebookEntries(
+      entries,
+      selectedCategoryId,
+      selectedSubgroupFilter,
+      EMPTY_NOTEBOOK_FILTERS,
+    );
+    if (selectedSubVariantId !== 'ALL' && activeSubVariant) {
+      return base.filter((e) => e.subVariantId === selectedSubVariantId);
+    }
+    return base;
+  }, [entries, selectedCategoryId, selectedSubgroupFilter, selectedSubVariantId, activeSubVariant]);
+
+  const visibleEntries = useMemo(() => {
+    const filtered = filterNotebookEntries(
+      entries,
+      selectedCategoryId,
+      selectedSubgroupFilter,
+      filters,
+      (e) => resolveEntryDisplay(e),
+    );
+    if (selectedSubVariantId !== 'ALL' && activeSubVariant) {
+      return filtered.filter((e) => e.subVariantId === selectedSubVariantId);
+    }
+    return filtered;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [entries, selectedCategoryId, selectedSubgroupFilter, filters, activeVerseLookup, activeByHafsSpanLookup],
-  );
+  }, [
+    entries,
+    selectedCategoryId,
+    selectedSubgroupFilter,
+    selectedSubVariantId,
+    activeSubVariant,
+    filters,
+    activeVerseLookup,
+    activeByHafsSpanLookup,
+  ]);
 
-  // Reset rendered page size when switching category, subgroup, or filters
+  // Reset rendered page size when switching category, subgroup, sub-variant, or filters
   useEffect(() => {
     setVisibleLimit(60);
-  }, [selectedCategoryId, selectedSubgroupFilter, filters, studyMode.enabled]);
+  }, [selectedCategoryId, selectedSubgroupFilter, selectedSubVariantId, filters, studyMode.enabled]);
 
   // Expand all entries automatically before printing a study sheet to PDF
   useEffect(() => {
@@ -1159,7 +1182,14 @@ export function NotebookView({
               <button
                 type="button"
                 className="mini-btn"
-                onClick={() => onCopyPreloadedEntries(visibleEntries, activeSubgroup.name)}
+                onClick={() =>
+                  onCopyPreloadedEntries(
+                    visibleEntries,
+                    activeSubVariant
+                      ? `${activeSubgroup.name} · ${activeSubVariant.nameAr}`
+                      : activeSubgroup.name,
+                  )
+                }
               >
                 <CopyPlus size={12} style={{ verticalAlign: 'middle' }} />{' '}
                 {t.notebook.copyToMyNotebook} ({formatNumber(visibleEntries.length, lang)})
@@ -1175,6 +1205,34 @@ export function NotebookView({
                 <Plus size={12} style={{ verticalAlign: 'middle' }} /> {t.notebook.newSubgroup}
               </button>
             )}
+          </div>
+        )}
+
+        {/* 2nd-Level Exact-Form Sub-Variants Bar (e.g. غفور رحيم -> غفور رحيم | غفورا رحيما | الغفور الرحيم | الرحيم الغفور) */}
+        {isPreloaded && activeSubgroup?.children && activeSubgroup.children.length > 1 && (
+          <div className="subvariant-pills-bar" role="region" aria-label={activeSubgroup.name}>
+            <button
+              type="button"
+              className={`pill-btn compact ${selectedSubVariantId === 'ALL' ? 'active' : ''}`}
+              onClick={() => setSelectedSubVariantId('ALL')}
+            >
+              {t.notebook.allInCategory} (
+              {formatNumber(subgroupCounts.get(activeSubgroup.id) ?? 0, lang)})
+            </button>
+            {activeSubgroup.children.map((child) => (
+              <button
+                key={child.id}
+                type="button"
+                dir="rtl"
+                lang="ar"
+                className={`pill-btn compact subvariant-pill ${
+                  selectedSubVariantId === child.id ? 'active' : ''
+                }`}
+                onClick={() => setSelectedSubVariantId(child.id)}
+              >
+                {child.nameAr} ({formatNumber(child.count, lang)})
+              </button>
+            ))}
           </div>
         )}
 

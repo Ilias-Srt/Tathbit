@@ -6,6 +6,7 @@ import {
   FileText,
   Heart,
   HelpCircle,
+  Languages,
   Layers,
   RefreshCw,
   RotateCcw,
@@ -23,7 +24,7 @@ import type {
   UserSettings,
 } from '../types/quran';
 import type { TranslationDict } from '../i18n/en';
-import { formatNumber, formatTemplate } from '../i18n';
+import { formatNumber, formatTemplate, SUPPORTED_LANGUAGES } from '../i18n';
 import { CloudSyncPanel } from './CloudSyncPanel';
 import { VoiceRevealSettingsBox } from './mushaf/VoiceRevealSettingsBox';
 import { APP_VERSION, applyAppUpdate, type UpdateCheckResult } from '../utils/updateChecker';
@@ -230,6 +231,28 @@ export function BackupModal({
 
         <div className="modal-body">
           {feedback && <div className={`alert-banner ${feedback.kind}`}>{feedback.message}</div>}
+
+          {/* UI Language Picker right at the VERY TOP of Settings for instant access on PC & Mobile */}
+          <div className="backup-box">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', margin: 0 }}>
+                <Languages size={16} />
+                <span>{t.onboarding.languageLabel}</span>
+              </h3>
+              <select
+                className="mushaf-edition-select"
+                aria-label={t.onboarding.languageLabel}
+                value={settings.language}
+                onChange={(e) => onUpdateSettings({ language: e.target.value as Language })}
+              >
+                {SUPPORTED_LANGUAGES.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.nativeLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
 
           {/* Reading & Mushaf Preferences (centralized here so Quran bar stays calm & minimal) */}
           <div className="backup-box">

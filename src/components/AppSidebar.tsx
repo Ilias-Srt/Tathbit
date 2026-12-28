@@ -1,8 +1,10 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   BookMarked,
   BookOpen,
   CalendarDays,
+  ChevronDown,
+  ChevronRight,
   Database,
   Download,
   Edit3,
@@ -36,6 +38,8 @@ interface AppSidebarProps {
   activeView: ActiveView;
   notebookSource: 'mine' | 'preloaded';
   showPreloadedNotebook: boolean;
+  preloadedCategories: NotebookCategory[];
+  preloadedEntries: SavedVerseEntry[];
   preloadedCount: number;
   categories: NotebookCategory[];
   subgroups: NotebookSubgroup[];
@@ -51,7 +55,7 @@ interface AppSidebarProps {
   onSelectBrowse: () => void;
   onSelectPlanner: () => void;
   onSelectQuiz: () => void;
-  onSelectPreloadedNotebook: () => void;
+  onSelectPreloadedNotebook: (catId?: string | 'ALL') => void;
   onSelectNotebookCategory: (catId: string | 'ALL', sgFilter?: 'ALL' | 'NONE' | string) => void;
   onOpenNewCategory: () => void;
   onOpenEditCategory: (cat: NotebookCategory) => void;
@@ -71,6 +75,8 @@ export function AppSidebar({
   activeView,
   notebookSource,
   showPreloadedNotebook,
+  preloadedCategories,
+  preloadedEntries,
   preloadedCount,
   categories,
   subgroups,
@@ -101,6 +107,17 @@ export function AppSidebar({
   onChangeLanguage,
   onCloseMobile,
 }: AppSidebarProps) {
+  const [myCatsOpen, setMyCatsOpen] = useState(false);
+  const [preloadedCatsOpen, setPreloadedCatsOpen] = useState(false);
+
+  const preloadedCategoryCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const e of preloadedEntries) {
+      map.set(e.categoryId, (map.get(e.categoryId) ?? 0) + 1);
+    }
+    return map;
+  }, [preloadedEntries]);
+
   const categoryCounts = useMemo(() => {
     const map = new Map<string, number>();
     for (const e of entries) map.set(e.categoryId, (map.get(e.categoryId) ?? 0) + 1);
@@ -240,134 +257,200 @@ export function AppSidebar({
 
         <div className="sidebar-divider" />
 
-        {/* Categories Tree with color dots & verse counts */}
+        {/* Decluttered Collapsible Categories Tree: ONLY "My Categories" & "Preloaded Categories" until tapped! */}
         <div data-tour="sidebar-categories">
         <div className="sidebar-section-header">
           <span className="sidebar-section-title">{t.notebook.categoriesHeading}</span>
         </div>
 
+        {/* 1. Collapsible "My Categories" */}
         <button
           type="button"
-          className={`sidebar-cat-item ${activeView === 'notebook' && notebookSource === 'mine' && selectedCategoryId === 'ALL' ? 'active' : ''}`}
-          onClick={() => {
-            onSelectNotebookCategory('ALL', 'ALL');
-            onCloseMobile();
-          }}
+          className={`sidebar-cat-item ${myCatsOpen ? 'active' : ''}`}
+          aria-expanded={myCatsOpen}
+          onClick={() => setMyCatsOpen((v) => !v)}
         >
           <span className="sidebar-cat-label">
+            {myCatsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
             <Layers size={14} />
-            <span>{t.notebook.allVerses}</span>
+            <span>{t.notebook.myCategoriesHeading}</span>
           </span>
           <span className="sidebar-count">{formatNumber(entries.length, lang)}</span>
         </button>
 
-        {showPreloadedNotebook && (
-          <button
-            type="button"
-            className={`sidebar-cat-item ${activeView === 'notebook' && notebookSource === 'preloaded' ? 'active' : ''}`}
-            onClick={() => {
-              onSelectPreloadedNotebook();
-              onCloseMobile();
-            }}
-          >
-            <span className="sidebar-cat-label">
-              <Sparkles size={14} />
-              <span>{t.notebook.preloadedTab}</span>
-            </span>
-            <span className="sidebar-count">{formatNumber(preloadedCount, lang)}</span>
-          </button>
-        )}
+        {myCatsOpen && (
+          <div className="sidebar-subgroups" style={{ marginTop: '0.2rem', marginBottom: '0.35rem' }}>
+            <button
+              type="button"
+              className={`sidebar-cat-item ${activeView === 'notebook' && notebookSource === 'mine' && selectedCategoryId === 'ALL' ? 'active' : ''}`}
+              onClick={() => {
+                onSelectNotebookCategory('ALL', 'ALL');
+                onCloseMobile();
+              }}
+            >
+              <span className="sidebar-cat-label">
+                <Layers size={13} />
+                <span>{t.notebook.allVerses}</span>
+              </span>
+              <span className="sidebar-count">{formatNumber(entries.length, lang)}</span>
+            </button>
 
-        <div className="sidebar-cat-list">
-          {categories.map((cat) => {
-            const isSelected = activeView === 'notebook' && notebookSource === 'mine' && selectedCategoryId === cat.id;
-            const catCount = categoryCounts.get(cat.id) ?? 0;
-            const catSgs = subgroupsByCat.get(cat.id) ?? [];
-            const catName = getCategoryDisplayName(cat, lang);
-            return (
-              <div key={cat.id} className="sidebar-cat-group">
-                <div className={`sidebar-cat-row ${isSelected ? 'active' : ''}`}>
-                  <button
-                    type="button"
-                    className="sidebar-cat-main-btn"
-                    onClick={() => {
-                      onSelectNotebookCategory(cat.id, 'ALL');
-                      onCloseMobile();
-                    }}
-                  >
-                    <span className="cat-color-badge" style={{ backgroundColor: cat.color }}>
-                      {cat.icon || '•'}
-                    </span>
-                    <span className="sidebar-cat-name">{catName}</span>
-                    <span className="sidebar-count">{formatNumber(catCount, lang)}</span>
-                  </button>
-
-                  <div className="sidebar-cat-actions">
-                    <button
-                      type="button"
-                      className="tiny-icon-btn"
-                      title={t.notebook.editCategory}
-                      onClick={() => onOpenEditCategory(cat)}
-                    >
-                      <Edit3 size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      className="tiny-icon-btn danger"
-                      title={t.notebook.deleteCategory}
-                      onClick={() => onDeleteCategory(cat)}
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                </div>
-
-                {catSgs.length > 0 && isSelected && (
-                  <div className="sidebar-subgroups">
-                    {catSgs.map((sg) => (
+            <div className="sidebar-cat-list">
+              {categories.map((cat) => {
+                const isSelected = activeView === 'notebook' && notebookSource === 'mine' && selectedCategoryId === cat.id;
+                const catCount = categoryCounts.get(cat.id) ?? 0;
+                const catSgs = subgroupsByCat.get(cat.id) ?? [];
+                const catName = getCategoryDisplayName(cat, lang);
+                return (
+                  <div key={cat.id} className="sidebar-cat-group">
+                    <div className={`sidebar-cat-row ${isSelected ? 'active' : ''}`}>
                       <button
-                        key={sg.id}
                         type="button"
-                        className={`sidebar-sg-item ${selectedSubgroupFilter === sg.id ? 'active' : ''}`}
+                        className="sidebar-cat-main-btn"
                         onClick={() => {
-                          onSelectNotebookCategory(cat.id, sg.id);
+                          onSelectNotebookCategory(cat.id, 'ALL');
                           onCloseMobile();
                         }}
                       >
-                        <span>› {sg.name}</span>
-                        <span className="sidebar-count">
-                          {formatNumber(subgroupCounts.get(sg.id) ?? 0, lang)}
+                        <span className="cat-color-badge" style={{ backgroundColor: cat.color }}>
+                          {cat.icon || '•'}
                         </span>
+                        <span className="sidebar-cat-name">{catName}</span>
+                        <span className="sidebar-count">{formatNumber(catCount, lang)}</span>
                       </button>
-                    ))}
+
+                      <div className="sidebar-cat-actions">
+                        <button
+                          type="button"
+                          className="tiny-icon-btn"
+                          title={t.notebook.editCategory}
+                          onClick={() => onOpenEditCategory(cat)}
+                        >
+                          <Edit3 size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          className="tiny-icon-btn danger"
+                          title={t.notebook.deleteCategory}
+                          onClick={() => onDeleteCategory(cat)}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {catSgs.length > 0 && isSelected && (
+                      <div className="sidebar-subgroups">
+                        {catSgs.map((sg) => (
+                          <button
+                            key={sg.id}
+                            type="button"
+                            className={`sidebar-sg-item ${selectedSubgroupFilter === sg.id ? 'active' : ''}`}
+                            onClick={() => {
+                              onSelectNotebookCategory(cat.id, sg.id);
+                              onCloseMobile();
+                            }}
+                          >
+                            <span>› {sg.name}</span>
+                            <span className="sidebar-count">
+                              {formatNumber(subgroupCounts.get(sg.id) ?? 0, lang)}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              className="sidebar-add-cat-btn"
+              onClick={() => {
+                onOpenNewCategory();
+                onCloseMobile();
+              }}
+            >
+              <FolderPlus size={14} />
+              <span>{t.notebook.newCategory}</span>
+            </button>
+
+            {categories.length < 5 && (
+              <button
+                type="button"
+                className="sidebar-add-cat-btn"
+                onClick={onRestoreDefaultCategories}
+              >
+                <RotateCcw size={13} />
+                <span>{t.notebook.restoreDefaults}</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* 2. Collapsible "Preloaded Categories" */}
+        {showPreloadedNotebook && (
+          <>
+            <button
+              type="button"
+              className={`sidebar-cat-item ${preloadedCatsOpen ? 'active' : ''}`}
+              aria-expanded={preloadedCatsOpen}
+              onClick={() => setPreloadedCatsOpen((v) => !v)}
+            >
+              <span className="sidebar-cat-label">
+                {preloadedCatsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                <Sparkles size={14} />
+                <span>{t.notebook.preloadedCategoriesHeading}</span>
+              </span>
+              <span className="sidebar-count">{formatNumber(preloadedCount, lang)}</span>
+            </button>
+
+            {preloadedCatsOpen && (
+              <div className="sidebar-subgroups" style={{ marginTop: '0.2rem', marginBottom: '0.35rem' }}>
+                <button
+                  type="button"
+                  className={`sidebar-cat-item ${activeView === 'notebook' && notebookSource === 'preloaded' && selectedCategoryId === 'ALL' ? 'active' : ''}`}
+                  onClick={() => {
+                    onSelectPreloadedNotebook('ALL');
+                    onCloseMobile();
+                  }}
+                >
+                  <span className="sidebar-cat-label">
+                    <Sparkles size={13} />
+                    <span>{t.notebook.allInCategory}</span>
+                  </span>
+                  <span className="sidebar-count">{formatNumber(preloadedCount, lang)}</span>
+                </button>
+                {preloadedCategories.map((cat) => {
+                  const isSel =
+                    activeView === 'notebook' &&
+                    notebookSource === 'preloaded' &&
+                    selectedCategoryId === cat.id;
+                  const cnt = preloadedCategoryCounts.get(cat.id) ?? 0;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      className={`sidebar-cat-item ${isSel ? 'active' : ''}`}
+                      onClick={() => {
+                        onSelectPreloadedNotebook(cat.id);
+                        onCloseMobile();
+                      }}
+                    >
+                      <span className="sidebar-cat-label">
+                        <span className="cat-color-badge" style={{ backgroundColor: cat.color }}>
+                          {cat.icon || '•'}
+                        </span>
+                        <span className="sidebar-cat-name">{getCategoryDisplayName(cat, lang)}</span>
+                      </span>
+                      <span className="sidebar-count">{formatNumber(cnt, lang)}</span>
+                    </button>
+                  );
+                })}
               </div>
-            );
-          })}
-        </div>
-
-        <button
-          type="button"
-          className="sidebar-add-cat-btn"
-          onClick={() => {
-            onOpenNewCategory();
-            onCloseMobile();
-          }}
-        >
-          <FolderPlus size={14} />
-          <span>{t.notebook.newCategory}</span>
-        </button>
-
-        {categories.length < 5 && (
-          <button
-            type="button"
-            className="sidebar-add-cat-btn"
-            onClick={onRestoreDefaultCategories}
-          >
-            <RotateCcw size={13} />
-            <span>{t.notebook.restoreDefaults}</span>
-          </button>
+            )}
+          </>
         )}
         </div>
 

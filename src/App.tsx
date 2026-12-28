@@ -515,6 +515,58 @@ export function App() {
         await setMetaFlag('notebook_v2_seeded', true);
       }
 
+      // 1-time safe declutter migration for existing users (v2.7.0):
+      // Remove empty retired default categories (Verb Endings & Grammar, Hereafter, Parables),
+      // keep non-empty ones untouched (zero data loss!), ensure new "Verse Endings" exists,
+      // and update unmodified "Verse Openings & Transitions" -> "Verse Openings".
+      const v27Migrated = await getMetaFlag('notebook_v27_cats_cleaned');
+      if (!v27Migrated && loadedCats.length > 0) {
+        const retiredIds = new Set([
+          'cat-verb-endings',
+          'cat-hereafter-warnings',
+          'cat-parables-oaths',
+        ]);
+        const usedCatIds = new Set<string>();
+        for (const e of loadedEntries) usedCatIds.add(e.categoryId);
+        for (const sg of loadedSgs) usedCatIds.add(sg.categoryId);
+
+        const keptCats: NotebookCategory[] = [];
+        for (const c of loadedCats) {
+          if (retiredIds.has(c.id) && !usedCatIds.has(c.id)) {
+            await deleteCategoryCascade(c.id);
+            continue;
+          }
+          if (
+            c.id === 'cat-openings-transitions' &&
+            c.isDefault &&
+            c.nameEn === 'Verse Openings & Transitions'
+          ) {
+            const updated: NotebookCategory = {
+              ...c,
+              nameEn: 'Verse Openings',
+              nameAr: 'بدايات الآيات',
+              descriptionEn: 'Recurring verse openings such as Wa idh qala, Ya ayyuha alladhina amanu.',
+              descriptionAr: 'فواتح وبدايات الآيات المتكررة مثل: وإذ قال، يا أيها الذين آمنوا.',
+            };
+            await putCategory(updated);
+            keptCats.push(updated);
+            continue;
+          }
+          keptCats.push(c);
+        }
+
+        if (!keptCats.some((c) => c.id === 'cat-verse-endings')) {
+          const verseEndingsDef = createDefaultCategories().find((c) => c.id === 'cat-verse-endings');
+          if (verseEndingsDef) {
+            await putCategory(verseEndingsDef);
+            keptCats.push(verseEndingsDef);
+          }
+        }
+        keptCats.sort((a, b) => a.order - b.order);
+        loadedCats = keptCats;
+        await setMetaFlag('notebook_v27_cats_cleaned', true);
+      }
+
       if (cancelled) return;
 
       const combinedMeta = [...manifest.riwayat, ...customRiwayat.map((d) => d.meta)];
@@ -1994,6 +2046,8 @@ export function App() {
           activeView={activeView}
           notebookSource={notebookSource}
           showPreloadedNotebook={showPreloadedNotebook}
+          preloadedCategories={preloadedNotebook.categories}
+          preloadedEntries={preloadedNotebook.entries}
           preloadedCount={preloadedNotebook.entries.length}
           categories={categories}
           subgroups={subgroups}
@@ -2009,9 +2063,9 @@ export function App() {
           onSelectBrowse={() => setActiveView('browse')}
           onSelectPlanner={() => setActiveView('planner')}
           onSelectQuiz={() => setActiveView('quiz')}
-          onSelectPreloadedNotebook={() => {
+          onSelectPreloadedNotebook={(catId = 'ALL') => {
             setNotebookSource('preloaded');
-            setSelectedCategoryId('ALL');
+            setSelectedCategoryId(catId);
             setSelectedSubgroupFilter('ALL');
             setActiveView('notebook');
           }}

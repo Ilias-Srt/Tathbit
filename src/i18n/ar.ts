@@ -458,6 +458,8 @@ export const ar: TranslationDict = {
     title: 'دفتر المتشابهات',
     subtitle: 'مرتّب بترتيب المصحف الشريف (السورة ثم الآية) · يُحفظ تلقائيًا على جهازك',
     allVerses: 'جميع الآيات المحفوظة',
+    myCategoriesHeading: 'تصنيفاتي',
+    preloadedCategoriesHeading: 'تصنيفات جاهزة',
     myNotebookTab: 'دفتري',
     preloadedTab: 'متشابهات جاهزة',
     preloadedDesc:
